@@ -85,6 +85,7 @@
 - [x] Tranche term sheet panels (fixed/floating + seniority), decisions in reference/origin-templates/origin-bdt-crosswalk.md
 
 ## Backlog
+- [ ] Potential follow-up: each bond type with its own bond term-sheet template could have a dedicated DTS sub-agent. Explore this alongside the variable-field template workflow; an idea for evaluation only, not an approved architecture or implementation.
 - [ ] Follow-up: for any DTS deal, return term-sheet templates that present the variable fields users need to populate during Execution, pricing and subsequent settlement. Include tranche size, coupon, spread, price, final maturity, call/put dates, issue yield, settlement date, FX and any other applicable terms not yet set. Use the deal's BDT fields and tranche types, preserve already recorded terms, leave unset values blank, and distinguish internal/unpublished values from agreed public terms. Pipeline item only; implementation deferred.
 - [ ] FX rate capture at deal set-up and at pricing: snapshot rate + source + timestamp on the deal at creation and at pricing, used for USD-equivalent totals. Free daily reference: ECB euro reference rates (https://www.ecb.europa.eu/stats/policy_and_exchange_rates/euro_reference_exchange_rates/html/index.en.html, ~16:00 CET, information only) via Frankfurter API (https://frankfurter.dev, free, historical by date). Intraday at-pricing rate needs a licensed feed (Bloomberg B-PIPE / LSEG).
 
