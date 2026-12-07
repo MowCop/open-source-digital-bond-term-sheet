@@ -18,7 +18,6 @@ import TranchePanel, { type TrancheSave } from './TranchePanel';
 import { dealBorrowerName } from '@/lib/borrowerName';
 import { emitDtsSaved } from '@/lib/dtsSaveEvent';
 import { bdtToDealCache } from '@/lib/bdt-bridge';
-import { SENIORITY_LABEL } from '@/lib/trancheFields';
 import type { Deal } from '@/types/bond';
 import {
   type DealWorkspace, type Tranche, fromLegacy, duplicateTranche, newTrancheId,
@@ -123,7 +122,7 @@ export default function DealTermSheets({ deal, canEdit, canEditField, onOpenAllF
                 <td className="py-1.5 font-medium">{t.label}<FieldStatusSummary state={st}/></td>
                 <td>{t.currency || '—'} {fmt(t.amount)}</td>
                 <td className="text-muted-foreground">{fmt(usd.perTranche[t.id])}</td>
-                <td>{TEMPLATE_LABELS[t.rateType]} · <span className="text-muted-foreground">{SENIORITY_LABEL[t.seniority ?? 'senior_unsecured']}</span></td>
+                <td>{TEMPLATE_LABELS[t.rateType]}</td>
                 <td className="text-muted-foreground">{guidanceText(st.f) || '—'}</td>
                 <td>{t.tenor || '—'}</td>
                 <td className="text-right">

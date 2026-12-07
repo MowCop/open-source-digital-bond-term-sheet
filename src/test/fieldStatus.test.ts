@@ -12,11 +12,15 @@ describe('Reviewed document templates',()=>{
  it('selects FRN from a parsed floating document',()=>expect(selectTemplate('10Y FRN 3m EURIBOR + 95bp')).toBe('floating'));
  it('selects zero coupon from a parsed discount document',()=>expect(selectTemplate('USD zero-coupon notes issued at a discount')).toBe('zero'));
  it('zero coupon excludes fixed/floating interest fields',()=>{const paths=templatePaths('zero');expect(paths).not.toContain(P.coupon);expect(paths.some(p=>p.includes('FloatingRatePayment'))).toBe(false);});
- it('displays a floating tranche as FRN while the stored BDT value stays FLOATING',()=>{
+ it('displays floating as FRN and fixed as FXD while the stored BDT values stay FLOATING / FIXED',()=>{
   expect(TEMPLATE_LABELS.floating).toBe('FRN');
+  expect(TEMPLATE_LABELS.fixed).toBe('FXD');
   const ws=fromLegacy(null,'USD',500000000);
   ws.tranches.push({...ws.tranches[0],id:'b',label:'B',rateType:'floating'});
   expect(trancheBdtState(base(),ws,1).f[P.interestType]).toBe('FLOATING');
+  const fixed=fromLegacy(null,'USD',500000000);
+  fixed.tranches.push({...fixed.tranches[0],id:'c',label:'C',rateType:'fixed'});
+  expect(trancheBdtState(base(),fixed,1).f[P.interestType]).toBe('FIXED');
  });
 });
 describe('Field certainty',()=>{
