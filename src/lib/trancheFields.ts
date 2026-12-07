@@ -112,7 +112,10 @@ export function trancheFields(rate: RateType, seniority: Seniority = 'senior_uns
     .filter(r => r.fd);
 }
 
-export const scopeOf = (p: string): Scope | undefined => ROWS.find(r => r.p === p)?.scope;
+// Execution indications have tranche scope even though they are edited outside
+// the dictionary-based tranche panel. Never inherit A's pricing talk.
+export const scopeOf = (p: string): Scope | undefined =>
+  ['x:iptSpread', 'x:guidance', 'x:spreadSet'].includes(p) ? 'own' : ROWS.find(r => r.p === p)?.scope;
 
 /**
  * Value shown for a field in a tranche panel.

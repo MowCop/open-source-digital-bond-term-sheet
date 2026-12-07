@@ -45,9 +45,9 @@ describe('guidanceText', () => {
     expect(guidanceText({})).toBe('');
     expect(guidanceText({ [P.guidance]: '   ' })).toBe('');
   });
-  it('a tranche with no own guidance shows the deal-wide value; its own value wins', () => {
+  it('a tranche with no own guidance stays blank instead of inheriting A', () => {
     const state = { ...main, f: { ...main.f, [P.ipt]: 'MS + 110 area' } };
-    expect(guidanceText(trancheBdtState(state, ws, 1).f)).toBe('MS + 110 area');
+    expect(guidanceText(trancheBdtState(state, ws, 1).f)).toBe('');
     const withOwn = { ...ws, tranches: [ws.tranches[0], { ...ws.tranches[1], values: { ...ws.tranches[1].values, [P.guidance]: 'MS + 65 (±2) WPIR' } }] };
     expect(guidanceText(trancheBdtState(state, withOwn, 1).f)).toBe('MS + 65 (±2) WPIR');
     expect(state.f[P.guidance]).toBeUndefined();
@@ -65,14 +65,28 @@ describe('editable structure guidance', () => {
   it('writes a separate B indication, keeping A unchanged and unpublished', () => {
     const state = { ...main, f: { ...main.f, [P.guidance]: 'MS + 85bp' } };
     const edited = editStructureGuidance(state, ws, 1, 'MS + 65bp');
-    expect(edited.ws.tranches[1].values[P.guidance]).toBe('MS + 65bp');
+    expect(edited.ws.tranches[1].values[P.ipt]).toBe('MS + 65bp');
     expect(edited.state.f[P.guidance]).toBe('MS + 85bp');
     expect(guidanceText(trancheBdtState(edited.state, edited.ws, 1).f)).toBe('MS + 65bp');
-    expect(externalState(trancheBdtState(edited.state, edited.ws, 1)).f[P.guidance]).toBeUndefined();
+    expect(externalState(trancheBdtState(edited.state, edited.ws, 1)).f[P.ipt]).toBeUndefined();
   });
   it('allows a tranche indication to be cleared without restoring an inherited value', () => {
     const state = { ...main, f: { ...main.f, [P.ipt]: 'MS + 75bp' } };
     const edited = editStructureGuidance(state, ws, 1, '');
     expect(guidanceText(trancheBdtState(edited.state, edited.ws, 1).f)).toBe('');
+  });
+  it('typing 50bp into A leaves B through E blank and each subsequent edit independent', () => {
+    const workspace = { ...ws, tranches: ['A', 'B', 'C', 'D', 'E'].map((label, i) => ({ ...ws.tranches[0], id: `t${i}`, label, values: {} })) };
+    let edited = editStructureGuidance(main, workspace, 0, '50bp');
+    expect(workspace.tranches.map((_, i) => guidanceText(trancheBdtState(edited.state, edited.ws, i).f))).toEqual(['50bp', '', '', '', '']);
+    edited = editStructureGuidance(edited.state, edited.ws, 2, '75bp');
+    expect(workspace.tranches.map((_, i) => guidanceText(trancheBdtState(edited.state, edited.ws, i).f))).toEqual(['50bp', '', '75bp', '', '']);
+  });
+  it.each([P.ipt, P.guidance, P.spreadSet])('does not inherit %s or its confirmation metadata into B', path => {
+    const state = { ...main, f: { ...main.f, [path]: '50bp' }, fieldMeta: { [path]: { status: 'set' as const, source: 'test', by: '', at: '' } } };
+    const projected = trancheBdtState(state, ws, 1);
+    expect(projected.f[path]).toBeUndefined();
+    expect(projected.fieldMeta?.[path]).toBeUndefined();
+    expect(guidanceText(projected.f)).toBe('');
   });
 });

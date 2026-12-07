@@ -14,6 +14,7 @@ export function trancheBdtState(main: BdtState, ws: DealWorkspace | null, index:
     if (v == null || v === '') delete f[k]; else f[k] = String(v);
   }
   const fieldMeta = { ...main.fieldMeta };
+  for (const k of Object.keys(fieldMeta)) if (scopeOf(k) === 'own') delete fieldMeta[k];
   for (const k of Object.keys(f)) { const own = main.fieldMeta?.[metadataKey(k,t.id)]; if (own) fieldMeta[k] = own; else if (scopeOf(k) === 'own') delete fieldMeta[k]; }
   // A tranche export must never retain A's issuance total. Use its own nominal
   // amount, preserving that field's publication status on the projected alias.
@@ -36,8 +37,8 @@ export function trancheBdtState(main: BdtState, ws: DealWorkspace | null, index:
 export const GUIDANCE_ORDER = [P.spreadSet, P.guidance, P.ipt] as const;
 
 /**
- * Spread guidance shown for one tranche row. A tranche's own recorded value wins;
- * otherwise the deal-wide IPT / guidance value (All fields) applies to every tranche.
+ * Spread guidance shown for one tranche row; only that tranche's recorded
+ * indications are included by trancheBdtState. Missing values stay blank.
  */
 export function guidanceText(f: BdtState['f']): string {
   for (const p of GUIDANCE_ORDER) { const v = f[p]?.trim(); if (v) return v; }

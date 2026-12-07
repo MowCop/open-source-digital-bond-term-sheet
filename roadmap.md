@@ -9,6 +9,7 @@
 - This iteration is fixed-rate single tranche only. No coupon-type switcher.
 
 ## Tasks
+- [x] Fix spread inheritance so typing into A never fills B–E; 43 tests passed; signed-in Sasol A=50bp/C=75bp left B/D/E blank, cancellation preserved saved terms.
 - [x] Remove Deal structure duplicate buttons and add editable IPTs/Spread per tranche; 18 tests passed and signed-in Sasol independent draft entry/cancel checked without saving real terms.
 - [x] Correct selected-tranche Standard Text currency, Size and tenor; remove inherited A totals from non-A exports while retaining confirmation filtering; refresh non-A DLT overrides. 41 tests passed; signed-in Sasol A–E and C XML verified. Review: reference/tranche-display-sync.md. No records changed or messages sent.
 - [x] Fix specialist research-limit HTTP 500 with eight research rounds plus tools-disabled synthesis and explicit incomplete-review reports; regression tests, Cloud type checks and a signed-in Sasol pricing-specialist reply verified. No deal terms changed or external messages sent.
