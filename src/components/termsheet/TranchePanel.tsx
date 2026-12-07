@@ -1,6 +1,6 @@
 import { useAuth } from '@/context/AuthContext';
 import { FieldStatusProvider, FieldStatusSummary, FieldStatusMark } from './FieldStatusContext';
-import { confirmExpected, fieldRecord, transitionField, withExpected, metadataKey, type FieldMetadata } from '@/lib/fieldStatus';
+import { confirmExpected, fieldRecord, transitionField, withExpected, metadataKey, TEMPLATE_LABELS, type FieldMetadata } from '@/lib/fieldStatus';
 import type { BdtState } from '@/lib/bdt-bridge';
 import { useMemo, useState } from 'react';
 import { Button } from '@/components/ui/button';
@@ -102,7 +102,7 @@ export default function TranchePanel({ tranche, isFirst, issuer, main, fieldMeta
                 <span>Rate type</span>
                 <Select value={details.rateType} disabled={!canEdit} onValueChange={rateType => { if (rateType === 'fixed' || rateType === 'floating' || rateType === 'zero') changeDetails({ rateType }); }}>
                   <SelectTrigger aria-label="Tranche rate type" className="h-9 text-foreground"><SelectValue /></SelectTrigger>
-                  <SelectContent><SelectItem value="fixed">Fixed rate</SelectItem><SelectItem value="floating">Floating rate</SelectItem><SelectItem value="zero">Zero coupon</SelectItem></SelectContent>
+                  <SelectContent>{Object.entries(TEMPLATE_LABELS).map(([k, l]) => <SelectItem key={k} value={k}>{l}</SelectItem>)}</SelectContent>
                 </Select>
               </div>
             </div>}

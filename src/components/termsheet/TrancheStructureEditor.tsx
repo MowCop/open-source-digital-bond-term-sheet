@@ -3,6 +3,7 @@ import { Input } from '@/components/ui/input';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Copy, Trash2, ArrowUp, ArrowDown, Plus } from 'lucide-react';
 import { type DealWorkspace, type Tranche, duplicateTranche, newTrancheId } from '@/lib/dealWorkspace';
+import { TEMPLATE_LABELS } from '@/lib/fieldStatus';
 
 const letter = (i: number) => String.fromCharCode(65 + i);
 export const parseStructureAmount = (s: string): number | null => {
@@ -41,7 +42,7 @@ export default function TrancheStructureEditor({ value: d, onChange }: { value: 
               <td className="pr-2 py-1">
                 <Select value={t.rateType} onValueChange={v => upd(i, { rateType: v as Tranche['rateType'] })}>
                   <SelectTrigger className="h-8 w-28"><SelectValue /></SelectTrigger>
-                  <SelectContent><SelectItem value="fixed">Fixed</SelectItem><SelectItem value="floating">Floating</SelectItem><SelectItem value="zero">Zero coupon</SelectItem></SelectContent>
+                  <SelectContent>{Object.entries(TEMPLATE_LABELS).map(([k, l]) => <SelectItem key={k} value={k}>{l}</SelectItem>)}</SelectContent>
                 </Select>
               </td>
               <td className="pr-2"><Input className="h-8 w-20" value={t.currency} maxLength={3} onChange={e => upd(i, { currency: e.target.value.toUpperCase() })} /></td>

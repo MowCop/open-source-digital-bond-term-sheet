@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { trancheBdtState } from './trancheState';
+import { trancheBdtState, guidanceText } from './trancheState';
 import { ROWS_FOR_TEST } from './trancheState.fixture';
 import { P } from './bdt-bridge';
 import { externalState, metadataKey } from './fieldStatus';
@@ -31,5 +31,25 @@ describe('trancheBdtState', () => {
     const exported = externalState(trancheBdtState(state, workspace, 1));
     expect(exported.f[P.totalAmount]).toBeUndefined();
     expect(exported.f[P.nominalAmount]).toBeUndefined();
+  });
+});
+
+describe('guidanceText', () => {
+  const { main, ws } = ROWS_FOR_TEST;
+  it('shows the most advanced recorded spread indication', () => {
+    expect(guidanceText({ [P.ipt]: 'MS + 110 area' })).toBe('MS + 110 area');
+    expect(guidanceText({ [P.ipt]: 'MS + 110 area', [P.guidance]: 'MS + 85 area (+/- 3)' })).toBe('MS + 85 area (+/- 3)');
+    expect(guidanceText({ [P.ipt]: 'MS + 110 area', [P.guidance]: 'MS + 85 area (+/- 3)', [P.spreadSet]: 'MS + 82' })).toBe('MS + 82');
+  });
+  it('is blank when nothing is recorded', () => {
+    expect(guidanceText({})).toBe('');
+    expect(guidanceText({ [P.guidance]: '   ' })).toBe('');
+  });
+  it('a tranche with no own guidance shows the deal-wide value; its own value wins', () => {
+    const state = { ...main, f: { ...main.f, [P.ipt]: 'MS + 110 area' } };
+    expect(guidanceText(trancheBdtState(state, ws, 1).f)).toBe('MS + 110 area');
+    const withOwn = { ...ws, tranches: [ws.tranches[0], { ...ws.tranches[1], values: { ...ws.tranches[1].values, [P.guidance]: 'MS + 65 (±2) WPIR' } }] };
+    expect(guidanceText(trancheBdtState(state, withOwn, 1).f)).toBe('MS + 65 (±2) WPIR');
+    expect(state.f[P.guidance]).toBeUndefined();
   });
 });

@@ -31,3 +31,15 @@ export function trancheBdtState(main: BdtState, ws: DealWorkspace | null, index:
   f['IssuanceDataGroup/Product/InterestPayment/InterestType']=t.rateType==='floating'?'FLOATING':t.rateType==='zero'?'ZERO_COUPON':'FIXED';
   return { ...main, f, fieldMeta, template: t.rateType };
 }
+
+/** IPT → guidance → spread set: the most advanced recorded spread indication wins. */
+export const GUIDANCE_ORDER = [P.spreadSet, P.guidance, P.ipt] as const;
+
+/**
+ * Spread guidance shown for one tranche row. A tranche's own recorded value wins;
+ * otherwise the deal-wide IPT / guidance value (All fields) applies to every tranche.
+ */
+export function guidanceText(f: BdtState['f']): string {
+  for (const p of GUIDANCE_ORDER) { const v = f[p]?.trim(); if (v) return v; }
+  return '';
+}

@@ -1,6 +1,6 @@
 import InfoTip from '@/components/InfoTip';
 import { FieldStatusSummary } from './FieldStatusContext';
-import { trancheBdtState } from '@/lib/trancheState';
+import { trancheBdtState, guidanceText } from '@/lib/trancheState';
 import { dealToBdtState } from '@/lib/bdt-bridge';
 import { TEMPLATE_LABELS, externalState, selectTemplate } from '@/lib/fieldStatus';
 import { useEffect, useMemo, useState } from 'react';
@@ -112,16 +112,19 @@ export default function DealTermSheets({ deal, canEdit, canEditField, onOpenAllF
       <div className="overflow-x-auto">
         <table className="w-full text-sm">
           <thead className="text-xs text-muted-foreground border-b border-border">
-            <tr><th className="text-left py-1.5">Tranche</th><th className="text-left">Ccy / Amount</th><th className="text-left">USD eq.</th><th className="text-left">Type</th><th className="text-left">Tenor</th><th /></tr>
+            <tr><th className="text-left py-1.5">Tranche</th><th className="text-left">Ccy / Amount</th><th className="text-left">USD eq.</th><th className="text-left">Type</th><th className="text-left">IPT/Spread Guidance</th><th className="text-left">Tenor</th><th /></tr>
           </thead>
           <tbody>
-            {ws.tranches.map((t, i) => (
+            {ws.tranches.map((t, i) => {
+              const st = trancheBdtState(dealToBdtState(deal), ws, i);
+              return (
               <Fragment key={t.id}>
               <tr onClick={() => setSelected(i)} onDoubleClick={() => setExpanded(expanded === t.id ? null : t.id)} className={`cursor-pointer select-none border-b border-border/50 ${sel?.id === t.id ? 'bg-accent/40' : 'hover:bg-accent/20'}`}>
-                <td className="py-1.5 font-medium">{t.label}<FieldStatusSummary state={trancheBdtState(dealToBdtState(deal),ws,i)}/></td>
+                <td className="py-1.5 font-medium">{t.label}<FieldStatusSummary state={st}/></td>
                 <td>{t.currency || '—'} {fmt(t.amount)}</td>
                 <td className="text-muted-foreground">{fmt(usd.perTranche[t.id])}</td>
-                <td className="capitalize">{t.rateType} · <span className="text-muted-foreground normal-case">{SENIORITY_LABEL[t.seniority ?? 'senior_unsecured']}</span></td>
+                <td>{TEMPLATE_LABELS[t.rateType]} · <span className="text-muted-foreground">{SENIORITY_LABEL[t.seniority ?? 'senior_unsecured']}</span></td>
+                <td className="text-muted-foreground">{guidanceText(st.f) || '—'}</td>
                 <td>{t.tenor || '—'}</td>
                 <td className="text-right">
                   <Button size="icon" variant="ghost" className="h-7 w-7" aria-label={expanded === t.id ? `Collapse tranche ${t.label}` : `Expand tranche ${t.label}`} onClick={e => { e.stopPropagation(); setExpanded(expanded === t.id ? null : t.id); }}>
@@ -130,13 +133,14 @@ export default function DealTermSheets({ deal, canEdit, canEditField, onOpenAllF
                 </td>
               </tr>
               {expanded === t.id && (
-                <tr className="border-b border-border"><td colSpan={6} className="bg-muted/20">
+                <tr className="border-b border-border"><td colSpan={7} className="bg-muted/20">
                   <TranchePanel key={t.id + (deal.updatedAt?.toString() ?? '')} tranche={t} isFirst={i === 0} issuer={dealBorrowerName(deal)} main={main} fieldMeta={bdt?.fieldMeta} canEdit={canEdit && !!bdt} canEditField={canEditField}
                     onSave={s => saveTranche(t, i === 0, s)} onPopOut={() => setPopped(t.id)} />
                 </td></tr>
               )}
               </Fragment>
-            ))}
+              );
+            })}
           </tbody>
         </table>
       </div>

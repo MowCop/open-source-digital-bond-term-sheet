@@ -2,7 +2,7 @@
 import {describe,it,expect} from 'vitest';
 import {emptyState} from '@/lib/termsheet/index.js';
 import {P,type BdtState} from '@/lib/bdt-bridge';
-import {selectTemplate,withExpected,confirmExpected,transitionField,externalState,pricingCompleteness,templatePaths,metadataKey} from '@/lib/fieldStatus';
+import {selectTemplate,withExpected,confirmExpected,transitionField,externalState,pricingCompleteness,templatePaths,metadataKey,TEMPLATE_LABELS} from '@/lib/fieldStatus';
 import {buildMsgText} from '@/lib/msgFormat';
 import {trancheBdtState} from '@/lib/trancheState';
 import {fromLegacy} from '@/lib/dealWorkspace';
@@ -12,6 +12,12 @@ describe('Reviewed document templates',()=>{
  it('selects FRN from a parsed floating document',()=>expect(selectTemplate('10Y FRN 3m EURIBOR + 95bp')).toBe('floating'));
  it('selects zero coupon from a parsed discount document',()=>expect(selectTemplate('USD zero-coupon notes issued at a discount')).toBe('zero'));
  it('zero coupon excludes fixed/floating interest fields',()=>{const paths=templatePaths('zero');expect(paths).not.toContain(P.coupon);expect(paths.some(p=>p.includes('FloatingRatePayment'))).toBe(false);});
+ it('displays a floating tranche as FRN while the stored BDT value stays FLOATING',()=>{
+  expect(TEMPLATE_LABELS.floating).toBe('FRN');
+  const ws=fromLegacy(null,'USD',500000000);
+  ws.tranches.push({...ws.tranches[0],id:'b',label:'B',rateType:'floating'});
+  expect(trancheBdtState(base(),ws,1).f[P.interestType]).toBe('FLOATING');
+ });
 });
 describe('Field certainty',()=>{
  it('confirm changes Expected to Set, preserving source and approver',()=>{const s=base();s.f[P.currency]='EUR';s.f[P.interestType]='FIXED';const expected=withExpected(s);expect(expected.fieldMeta?.[P.dayCount].status).toBe('expected');expect(expected.f[P.dayCount]).toBeUndefined();const confirmed=confirmExpected(expected,P.dayCount,'human');expect(confirmed.f[P.dayCount]).toBe('ICMA_ACT/ACT');expect(confirmed.fieldMeta?.[P.dayCount].status).toBe('set');expect(confirmed.fieldMeta?.[P.dayCount].by).toBe('human');});

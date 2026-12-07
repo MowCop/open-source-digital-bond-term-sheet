@@ -16,3 +16,8 @@ Selecting a tranche must show that tranche's currency, amount (Size) and tenor, 
 
 ## Verification and preservation
 41 affected tests passed. Signed-in Sasol Standard Text selection and C XML checked; screenshots inspected. No deal values, historical releases, sent messages, permissions, settings or example data were changed. Root architecture notes were not expanded because their size budget is exhausted.
+
+## Tranche row guidance column and rate wording (added after the selected-tranche fix)
+- **IPT/Spread Guidance column:** sits between Type and Tenor in the Deal term sheets table. `guidanceText` in `src/lib/trancheState.ts` picks the most advanced recorded spread indication — spread set, then guidance, then IPT — from the selected tranche's projected state, so a tranche's own recorded value wins and the deal-wide value (All fields) otherwise applies to every tranche. Nothing recorded stays `—`; Sasol shows `—` for A–E because no IPT, guidance or spread set is recorded for that deal.
+- **Rate wording:** `TEMPLATE_LABELS` in `src/lib/fieldStatus/index.ts` is the single display map for a tranche's rate type. Floating now reads **FRN** in the tranche table, the tranche panel's rate-type selector and the Deal structure dialog. The stored BDT value stays FLOATING and the vendored dictionary is untouched; whole-deal alert prose still spells out "Floating rate".
+- **Checked live:** signed-in Sasol table headers `Tranche · Ccy / Amount · USD eq. · Type · IPT/Spread Guidance · Tenor`, rows A–E showing `FRN · Senior unsecured` (D `Fixed rate · Senior unsecured`), and the Deal structure dialog showing FRN / Fixed rate.
