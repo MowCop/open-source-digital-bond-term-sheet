@@ -23,14 +23,15 @@ export default function LiveMsgPanel({ deal, onSend, canSend }: { deal: Deal; on
     return () => { active = false; };
   }, [deal.id]);
   const key = `dealMsgDraft:${deal.id}`;
-  const [draft, setDraft] = useState<{ to: string; cc: string; bcc: string; notes: string }>(() => {
-    try { return { to: '', cc: '', bcc: '', notes: '', ...JSON.parse(localStorage.getItem(key) ?? '{}') }; } catch { return { to: '', cc: '', bcc: '', notes: '' }; }
+  const [draft, setDraft] = useState<{ to: string; cc: string; bcc: string; subject: string; notes: string }>(() => {
+    try { return { to: '', cc: '', bcc: '', subject: '', notes: '', ...JSON.parse(localStorage.getItem(key) ?? '{}') }; } catch { return { to: '', cc: '', bcc: '', subject: '', notes: '' }; }
   });
   const update = (k: keyof typeof draft, v: string) => setDraft(d => { const n = { ...d, [k]: v }; try { localStorage.setItem(key, JSON.stringify(n)); } catch { /* ignore */ } return n; });
   const defaultBcc = bccList(addresses, status?.syndicateMailbox ?? '');
+  const autoSubject = live.state ? buildSubject(live.state, eventForStage(live.stage), '', live.ws?.tranches[0]?.tenor ?? '') : '';
   const envelope = <div className="rounded-md border bg-card p-2 space-y-1.5 text-sm" aria-label="Message recipients">
-    {([['to', 'To:', status?.sender.email || 'Recipient addresses'], ['cc', 'Cc:', 'Optional'], ['bcc', 'Bcc:', defaultBcc.length ? `${defaultBcc.length} distribution address${defaultBcc.length === 1 ? '' : 'es'} (default)` : 'Optional']] as const).map(([k, label, ph]) =>
-      <label key={k} className="flex items-center gap-2"><span className="w-10 shrink-0 font-medium text-muted-foreground">{label}</span>
+    {([['to', 'To:', status?.sender.email || 'Recipient addresses'], ['cc', 'Cc:', 'Optional'], ['bcc', 'Bcc:', defaultBcc.length ? `${defaultBcc.length} distribution address${defaultBcc.length === 1 ? '' : 'es'} (default)` : 'Optional'], ['subject', 'Subject:', autoSubject || 'Subject generated from saved terms']] as const).map(([k, label, ph]) =>
+      <label key={k} className="flex items-center gap-2"><span className="w-16 shrink-0 font-medium text-muted-foreground">{label}</span>
         <Input value={draft[k]} onChange={e => update(k, e.target.value)} placeholder={ph} aria-label={label.replace(':', '')} className="h-8" /></label>)}
   </div>;
   if (live.error) return <p role="alert" className="text-sm text-destructive">Message unavailable: {live.error}</p>;
