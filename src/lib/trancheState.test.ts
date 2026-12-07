@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { trancheBdtState, guidanceText } from './trancheState';
+import { trancheBdtState, guidanceText, editStructureGuidance } from './trancheState';
 import { ROWS_FOR_TEST } from './trancheState.fixture';
 import { P } from './bdt-bridge';
 import { externalState, metadataKey } from './fieldStatus';
@@ -51,5 +51,28 @@ describe('guidanceText', () => {
     const withOwn = { ...ws, tranches: [ws.tranches[0], { ...ws.tranches[1], values: { ...ws.tranches[1].values, [P.guidance]: 'MS + 65 (±2) WPIR' } }] };
     expect(guidanceText(trancheBdtState(state, withOwn, 1).f)).toBe('MS + 65 (±2) WPIR');
     expect(state.f[P.guidance]).toBeUndefined();
+  });
+});
+
+describe('editable structure guidance', () => {
+  const { main, ws } = ROWS_FOR_TEST;
+  it('writes A IPTs to the main record and leaves the original unchanged', () => {
+    const edited = editStructureGuidance(main, ws, 0, 'MS + 75bp');
+    expect(edited.state.f[P.ipt]).toBe('MS + 75bp');
+    expect(main.f[P.ipt]).toBeUndefined();
+    expect(externalState(edited.state).f[P.ipt]).toBeUndefined();
+  });
+  it('writes a separate B indication, keeping A unchanged and unpublished', () => {
+    const state = { ...main, f: { ...main.f, [P.guidance]: 'MS + 85bp' } };
+    const edited = editStructureGuidance(state, ws, 1, 'MS + 65bp');
+    expect(edited.ws.tranches[1].values[P.guidance]).toBe('MS + 65bp');
+    expect(edited.state.f[P.guidance]).toBe('MS + 85bp');
+    expect(guidanceText(trancheBdtState(edited.state, edited.ws, 1).f)).toBe('MS + 65bp');
+    expect(externalState(trancheBdtState(edited.state, edited.ws, 1)).f[P.guidance]).toBeUndefined();
+  });
+  it('allows a tranche indication to be cleared without restoring an inherited value', () => {
+    const state = { ...main, f: { ...main.f, [P.ipt]: 'MS + 75bp' } };
+    const edited = editStructureGuidance(state, ws, 1, '');
+    expect(guidanceText(trancheBdtState(edited.state, edited.ws, 1).f)).toBe('');
   });
 });

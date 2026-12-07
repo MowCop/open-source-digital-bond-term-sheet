@@ -1,6 +1,6 @@
 import { P, type BdtState } from '@/lib/bdt-bridge';
 import type { DealWorkspace } from '@/lib/dealWorkspace';
-import { metadataKey } from '@/lib/fieldStatus';
+import { metadataKey, transitionField } from '@/lib/fieldStatus';
 import { scopeOf } from '@/lib/trancheFields';
 
 /** BDT state for one tranche: Tranche A = main state; others overlay their own/copied values. */
@@ -42,4 +42,21 @@ export const GUIDANCE_ORDER = [P.spreadSet, P.guidance, P.ipt] as const;
 export function guidanceText(f: BdtState['f']): string {
   for (const p of GUIDANCE_ORDER) { const v = f[p]?.trim(); if (v) return v; }
   return '';
+}
+
+/** Edit the displayed indication without publishing it or changing other tranches. */
+export function editStructureGuidance(main: BdtState, ws: DealWorkspace, index: number, value: string) {
+  const tranche = ws.tranches[index];
+  if (!tranche) return { state: main, ws };
+  const projected = trancheBdtState(main, ws, index);
+  const path = GUIDANCE_ORDER.find(p => projected.f[p]?.trim()) ?? P.ipt;
+  const edited = transitionField(projected, path, value, '', 'Deal structure manual entry');
+  const record = edited.fieldMeta?.[path];
+  const state = {
+    ...main,
+    f: index === 0 ? edited.f : main.f,
+    fieldMeta: { ...main.fieldMeta, ...(record ? { [metadataKey(path, index === 0 ? undefined : tranche.id)]: { ...record, status: 'expected' as const, latest: false } } : {}) },
+  };
+  const next = index === 0 ? ws : { ...ws, tranches: ws.tranches.map((t, i) => i === index ? { ...t, values: { ...t.values, [path]: value } } : t) };
+  return { state, ws: next };
 }

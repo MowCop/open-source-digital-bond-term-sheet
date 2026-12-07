@@ -1,7 +1,7 @@
 import InfoTip from '@/components/InfoTip';
 import { FieldStatusSummary } from './FieldStatusContext';
-import { trancheBdtState, guidanceText } from '@/lib/trancheState';
-import { dealToBdtState } from '@/lib/bdt-bridge';
+import { trancheBdtState, guidanceText, editStructureGuidance } from '@/lib/trancheState';
+import { dealToBdtState, P, type BdtState } from '@/lib/bdt-bridge';
 import { TEMPLATE_LABELS, externalState, selectTemplate } from '@/lib/fieldStatus';
 import { useEffect, useMemo, useState } from 'react';
 import { supabase } from '@/integrations/supabase/client';
@@ -90,10 +90,10 @@ export default function DealTermSheets({ deal, canEdit, canEditField, onOpenAllF
   const aggregate = useMemo(() => aggregateUsdEquivalent(ws), [ws]);
   const sel = ws.tranches[Math.min(selected, ws.tranches.length - 1)];
 
-  const save = async (next: DealWorkspace) => {
-    const { error } = await supabase.from('deals').update({ deal_workspace: next as never }).eq('id', deal.id).select('id').single();
+  const save = async (next: DealWorkspace, state: BdtState) => {
+    const { error } = await supabase.from('deals').update({ deal_workspace: next as never, bdt_state: state as never, ipt: state.f[P.ipt] || null, guidance: state.f[P.guidance] || null }).eq('id', deal.id).select('id').single();
     if (error) { toast.error(`Could not save deal structure: ${error.message}`); return false; }
-    setWs(next); emitDtsSaved({ dealId: deal.id, ws: next }); window.dispatchEvent(new Event('vdr:copilot-approved')); toast.success('Deal structure saved'); return true;
+    setWs(next); emitDtsSaved({ dealId: deal.id, ws: next, state }); window.dispatchEvent(new Event('vdr:copilot-approved')); toast.success('Deal structure saved'); return true;
   };
 
   return (
@@ -158,12 +158,13 @@ export default function DealTermSheets({ deal, canEdit, canEditField, onOpenAllF
         </Dialog>
       ); })()}
 
-      {editing && <StructureDialog ws={ws} onClose={() => setEditing(false)} onSave={async n => { if (await save(n)) setEditing(false); }} />}
+      {editing && <StructureDialog ws={ws} state={dealToBdtState(deal)} canEditGuidance={canEdit && (!canEditField || [P.ipt, P.guidance, P.spreadSet].every(canEditField))} onClose={() => setEditing(false)} onSave={async (n, state) => { if (await save(n, state)) setEditing(false); }} />}
     </div>
   );
 }
 
-function StructureDialog({ ws, onClose, onSave }: { ws: DealWorkspace; onClose: () => void; onSave: (w: DealWorkspace) => void }) {
+function StructureDialog({ ws, state, canEditGuidance, onClose, onSave }: { ws: DealWorkspace; state: BdtState; canEditGuidance: boolean; onClose: () => void; onSave: (w: DealWorkspace, state: BdtState) => void }) {
+  const [draftState, setDraftState] = useState(state);
   const [d, setD] = useState<DealWorkspace>(() => {
     const draft = structuredClone(ws);
     const currencies = [...new Set(draft.tranches.map(t => t.currency).filter(Boolean))];
@@ -175,7 +176,7 @@ function StructureDialog({ ws, onClose, onSave }: { ws: DealWorkspace; onClose: 
 
   return (
     <Dialog open onOpenChange={o => !o && onClose()}>
-      <DialogContent className="max-w-3xl max-h-[85vh] overflow-y-auto">
+      <DialogContent className="max-w-5xl max-h-[85vh] overflow-y-auto">
         <DialogHeader className="sm:flex-row sm:items-center sm:justify-between gap-3 sm:space-y-0 pr-6">
           <DialogTitle>Deal structure</DialogTitle>
           <div className="text-left space-y-1">
@@ -184,7 +185,7 @@ function StructureDialog({ ws, onClose, onSave }: { ws: DealWorkspace; onClose: 
           </div>
         </DialogHeader>
         <div className="space-y-4 text-sm">
-          <TrancheStructureEditor value={d} onChange={setD} />
+          <TrancheStructureEditor value={d} onChange={setD} guidance={{ value: i => guidanceText(trancheBdtState(draftState, d, i).f), canEdit: canEditGuidance, onChange: (i, value) => { const edited = editStructureGuidance(draftState, d, i, value); setD(edited.ws); setDraftState(edited.state); } }} />
 
           <div className="space-y-2 border-t border-border pt-3">
             <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
@@ -217,7 +218,7 @@ function StructureDialog({ ws, onClose, onSave }: { ws: DealWorkspace; onClose: 
         </div>
         <DialogFooter>
           <Button variant="outline" onClick={onClose}>Cancel</Button>
-          <Button onClick={() => onSave(d)}>Save structure</Button>
+          <Button onClick={() => onSave(d, draftState)}>Save structure</Button>
         </DialogFooter>
       </DialogContent>
     </Dialog>

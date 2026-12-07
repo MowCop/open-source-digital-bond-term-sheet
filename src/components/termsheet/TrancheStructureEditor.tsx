@@ -1,8 +1,8 @@
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
-import { Copy, Trash2, ArrowUp, ArrowDown, Plus } from 'lucide-react';
-import { type DealWorkspace, type Tranche, duplicateTranche, newTrancheId } from '@/lib/dealWorkspace';
+import { Trash2, ArrowUp, ArrowDown, Plus } from 'lucide-react';
+import { type DealWorkspace, type Tranche, newTrancheId } from '@/lib/dealWorkspace';
 import { TEMPLATE_LABELS } from '@/lib/fieldStatus';
 
 const letter = (i: number) => String.fromCharCode(65 + i);
@@ -16,7 +16,7 @@ export const parseStructureAmount = (s: string): number | null => {
 };
 
 /** Shared tranche table used by the Deal structure dialog and Create New Deal. */
-export default function TrancheStructureEditor({ value: d, onChange }: { value: DealWorkspace; onChange: (w: DealWorkspace) => void }) {
+export default function TrancheStructureEditor({ value: d, onChange, guidance }: { value: DealWorkspace; onChange: (w: DealWorkspace) => void; guidance?: { value: (index: number) => string; onChange: (index: number, value: string) => void; canEdit: boolean } }) {
   const set = (tranches: Tranche[]) => onChange({ ...d, tranches: tranches.map((t, i) => ({ ...t, label: letter(i) })) });
   const upd = (i: number, p: Partial<Tranche>) => set(d.tranches.map((t, j) => (j === i ? { ...t, ...p } : t)));
   const move = (i: number, dir: -1 | 1) => { const a = [...d.tranches]; const j = i + dir; if (j < 0 || j >= a.length) return; [a[i], a[j]] = [a[j], a[i]]; set(a); };
@@ -34,7 +34,7 @@ export default function TrancheStructureEditor({ value: d, onChange }: { value: 
         <Button type="button" size="sm" variant="outline" onClick={() => applyAll('floating')}>All floating</Button>
       </div>
       <div className="overflow-x-auto"><table className="w-full">
-        <thead className="text-xs text-muted-foreground"><tr><th className="text-left">Tranche</th><th className="text-left">Rate type</th><th className="text-left">Currency</th><th className="text-left">Amount (optional)</th><th className="text-left">Tenor</th><th /></tr></thead>
+        <thead className="text-xs text-muted-foreground"><tr><th className="text-left">Tranche</th><th className="text-left">Rate type</th><th className="text-left">Currency</th><th className="text-left">Amount (optional)</th>{guidance && <th className="text-left">IPTs/Spread</th>}<th className="text-left">Tenor</th><th /></tr></thead>
         <tbody>
           {d.tranches.map((t, i) => (
             <tr key={t.id}>
@@ -47,11 +47,11 @@ export default function TrancheStructureEditor({ value: d, onChange }: { value: 
               </td>
               <td className="pr-2"><Input className="h-8 w-20" value={t.currency} maxLength={3} onChange={e => upd(i, { currency: e.target.value.toUpperCase() })} /></td>
               <td className="pr-2"><Input className="h-8 w-36" placeholder="e.g. 500m" defaultValue={t.amount ?? ''} onBlur={e => upd(i, { amount: parseStructureAmount(e.target.value) })} /></td>
+              {guidance && <td className="pr-2"><Input aria-label={`Tranche ${t.label} IPTs/Spread`} className="h-8 w-36" value={guidance.value(i)} disabled={!guidance.canEdit} onChange={e => guidance.onChange(i, e.target.value)} /></td>}
               <td className="pr-2"><Input className="h-8 w-20" value={t.tenor ?? ''} onChange={e => upd(i, { tenor: e.target.value })} /></td>
               <td className="whitespace-nowrap">
                 <Button type="button" size="icon" variant="ghost" className="h-7 w-7" aria-label="Move up" onClick={() => move(i, -1)}><ArrowUp className="h-3.5 w-3.5" /></Button>
                 <Button type="button" size="icon" variant="ghost" className="h-7 w-7" aria-label="Move down" onClick={() => move(i, 1)}><ArrowDown className="h-3.5 w-3.5" /></Button>
-                <Button type="button" size="icon" variant="ghost" className="h-7 w-7" aria-label="Duplicate" disabled={d.tranches.length >= 10} onClick={() => set([...d.tranches.slice(0, i + 1), duplicateTranche(t, ''), ...d.tranches.slice(i + 1)])}><Copy className="h-3.5 w-3.5" /></Button>
                 <Button type="button" size="icon" variant="ghost" className="h-7 w-7" aria-label="Remove" disabled={d.tranches.length <= 1} onClick={() => remove(i)}><Trash2 className="h-3.5 w-3.5" /></Button>
               </td>
             </tr>
