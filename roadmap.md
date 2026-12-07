@@ -9,6 +9,7 @@
 - This iteration is fixed-rate single tranche only. No coupon-type switcher.
 
 ## Tasks
+- [x] Fix specialist research-limit HTTP 500 with eight research rounds plus tools-disabled synthesis and explicit incomplete-review reports; regression tests, Cloud type checks and a signed-in Sasol pricing-specialist reply verified. No deal terms changed or external messages sent.
 - [x] Save Karl's Set-up/Execution and public versus green/unpublished terms knowledge; no app changes or external messages.
 - [ ] Next session (27 November 2026, with Karl): review published versus green/unpublished DTS terms and Set-up's no-external-messaging behaviour; clarify the illustrative IPT range before using it as actual terms.
 - [x] Every deal (set-up, execution, closed) and every newly created deal opens on the DTS view — Deal term sheets — in full size; Co-Pilot and Message stay one click away. 3 default-view tests; signed-in open of Mandate/Books Open/Priced deals and a created deal verified.

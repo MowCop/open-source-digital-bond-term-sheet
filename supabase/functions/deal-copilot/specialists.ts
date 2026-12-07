@@ -8,7 +8,8 @@ import {
   type SpecialistReport,
 } from "./domain/specialists.ts";
 import type { Deal } from "./domain/deal.ts";
-import { AiFailure } from "./agent.ts";
+import { z } from "npm:zod@3";
+import { specialistMessage, type SpecialistMessages, type SpecialistTools, type SpecialistToolResults } from "./specialist-model.ts";
 import { knowledgeSpecs, runKnowledgeTool, type KnowledgeTool, type LiveCheck } from "./knowledge/tools.ts";
 
 const specialistKnowledge: Record<SpecialistId, KnowledgeTool[]> = {
@@ -70,85 +71,16 @@ async function callSpecialistModel(
   model: string,
   system: string,
   user: string,
-  tools?: any[],
+  tools?: SpecialistTools,
   live?: LiveCheck[],
-): Promise<string> {
-  const key = Deno.env.get("LOVABLE_API_KEY");
-  if (!key) throw new Error("AI is not configured");
-  const messages: any[] = [{ role: "user", content: user }];
-  for (let step = 0; step < 8; step++) {
-    const res = await fetch("https://ai.gateway.lovable.dev/v1/messages", {
-      method: "POST",
-      headers: {
-        "Lovable-API-Key": key,
-        Authorization: `Bearer ${key}`,
-        "anthropic-version": "2023-06-01",
-        "Content-Type": "application/json",
-        "X-Lovable-AIG-SDK": "fetch",
-      },
-      body: JSON.stringify({
-        model,
-        max_tokens: 16000,
-        stream: true,
-        system,
-        messages,
-        ...(tools ? { tools } : {}),
-      }),
-    });
-    if (!res.ok || !res.body) {
-      let msg = `AI request failed (${res.status})`;
-      try {
-        const b = await res.json();
-        msg = b.error?.message ?? b.message ?? msg;
-      } catch {
-        /* retain status */
-      }
-      throw new AiFailure(res.status, msg);
-    }
-    const blocks: any[] = [];
-    let buf = "";
-    const dec = new TextDecoder();
-    const reader = res.body.getReader();
-    for (;;) {
-      const { value, done } = await reader.read();
-      if (done) break;
-      buf += dec.decode(value, { stream: true });
-      let i: number;
-      while ((i = buf.indexOf("\n")) >= 0) {
-        const line = buf.slice(0, i).trim();
-        buf = buf.slice(i + 1);
-        if (!line.startsWith("data:")) continue;
-        let ev;
-        try {
-          ev = JSON.parse(line.slice(5));
-        } catch {
-          continue;
-        }
-        if (ev.type === "error")
-          throw new Error(ev.error?.message ?? "AI stream failed");
-        if (ev.type === "content_block_start")
-          blocks[ev.index] = { ...ev.content_block, partial: "" };
-        if (ev.type === "content_block_delta" && blocks[ev.index]) {
-          if (ev.delta.type === "text_delta")
-            blocks[ev.index].text = (blocks[ev.index].text ?? "") + ev.delta.text;
-          if (ev.delta.type === "input_json_delta")
-            blocks[ev.index].partial += ev.delta.partial_json;
-        }
-      }
-    }
-    const content = blocks
-      .filter(Boolean)
-      .map((b) =>
-        b.type === "tool_use"
-          ? {
-              type: b.type,
-              id: b.id,
-              name: b.name,
-              input: b.partial ? JSON.parse(b.partial) : b.input,
-            }
-          : { type: "text", text: b.text ?? "" },
-      )
-      .filter((b) => b.type === "tool_use" || b.text);
+): Promise<{ text: string; limited: boolean }> {
+  const messages: SpecialistMessages = [{ role: "user", content: user }];
+  for (let step = 0; step <= 8; step++) {
+    // Eight research rounds, then one synthesis-only turn using the gathered evidence.
+    const final = step === 8;
+    const content = await specialistMessage(model, system + (final
+      ? "\nResearch budget reached. Do not call tools. Finish the JSON report from evidence already gathered; explicitly disclose incomplete checks and missing evidence."
+      : ""), messages, tools, final);
     const calls = content.filter((b) => b.type === "tool_use");
     if (!calls.length) {
       const text = content
@@ -157,16 +89,17 @@ async function callSpecialistModel(
         .join("\n");
       const s = text.indexOf("{");
       const e = text.lastIndexOf("}");
-      return s >= 0 && e > s ? text.slice(s, e + 1) : text;
+      return { text: s >= 0 && e > s ? text.slice(s, e + 1) : text, limited: final };
     }
+    if (final) break; // Never execute tools after the research budget.
     messages.push({ role: "assistant", content });
-    const results = [];
+    const results: SpecialistToolResults = [];
     for (const call of calls) {
       let output;
       try {
-        if (call.name === "calculateAccrual") output = calculateAccrual(call.input);
+        if (call.name === "calculateAccrual") output = calculateAccrual(z.object({ start: z.string(), end: z.string(), convention: z.string(), principal: z.number(), annualRatePercent: z.number() }).parse(call.input));
         else if (call.name === "calculateSettlement")
-          output = calculateSettlement(call.input);
+          output = calculateSettlement(z.object({ tradeDate: z.string(), lag: z.number(), holidays: z.array(z.string()) }).parse(call.input));
         else if ((output = await runKnowledgeTool(call.name, call.input, live)) === undefined)
           throw new Error("Unknown tool");
       } catch (e) {
@@ -180,7 +113,7 @@ async function callSpecialistModel(
     }
     messages.push({ role: "user", content: results });
   }
-  throw new Error("Specialist reached its review limit.");
+  return { text: "", limited: true };
 }
 
 export async function runSpecialist(input: {
@@ -190,7 +123,7 @@ export async function runSpecialist(input: {
   evidence: string;
   live?: LiveCheck[];
 }): Promise<SpecialistReport> {
-  const text = await callSpecialistModel(
+  const response = await callSpecialistModel(
     input.model,
     common + instructions[input.id],
     JSON.stringify({ savedTerms: input.deal, evidence: input.evidence }),
@@ -205,8 +138,9 @@ export async function runSpecialist(input: {
       return { ok: false as const, why: `Invalid JSON: ${e instanceof Error ? e.message : e}` };
     }
   };
+  const text = response.text;
   let parsed = tryParse(text);
-  if (!parsed.ok) {
+  if (!parsed.ok && !response.limited) {
     // One repair pass: truncated or schema-mismatched JSON is common on long drafts.
     console.warn(`specialist ${input.id} unusable report, repairing:`, parsed.why);
     const repaired = await callSpecialistModel(
@@ -214,7 +148,19 @@ export async function runSpecialist(input: {
       common + "You are repairing your previous report. Return only one valid, complete JSON object matching the required shape; keep it concise.",
       JSON.stringify({ previousReport: text.slice(0, 20000), validationError: parsed.why, savedTerms: input.deal, evidence: input.evidence }),
     );
-    parsed = tryParse(repaired);
+    parsed = tryParse(repaired.text);
+  }
+  if (response.limited) {
+    const warning = "Research limit reached; this specialist review is incomplete. Request a narrower follow-up for unresolved checks. No changes were applied or messages sent.";
+    if (!parsed.ok) {
+      return { ...normalizeSpecialist(input.id, {
+        summary: warning, terms: [], findings: [], warnings: [warning],
+        missingEvidence: ["The specialist could not finish within the bounded research budget."],
+        bulletin: "", announcement: "",
+      }, input.evidence, input.deal), xmlDraft: "" };
+    }
+    parsed.data.warnings.unshift(warning);
+    parsed.data.missingEvidence.unshift("Further review is required for checks not completed within the research budget.");
   }
   if (!parsed.ok) {
     console.error(`specialist ${input.id} failed after repair:`, parsed.why);
