@@ -9,6 +9,7 @@
 - This iteration is fixed-rate single tranche only. No coupon-type switcher.
 
 ## Tasks
+- [x] Remove Deal structure duplicate buttons and add editable IPTs/Spread per tranche; 18 tests passed and signed-in Sasol independent draft entry/cancel checked without saving real terms.
 - [x] Correct selected-tranche Standard Text currency, Size and tenor; remove inherited A totals from non-A exports while retaining confirmation filtering; refresh non-A DLT overrides. 41 tests passed; signed-in Sasol A–E and C XML verified. Review: reference/tranche-display-sync.md. No records changed or messages sent.
 - [x] Fix specialist research-limit HTTP 500 with eight research rounds plus tools-disabled synthesis and explicit incomplete-review reports; regression tests, Cloud type checks and a signed-in Sasol pricing-specialist reply verified. No deal terms changed or external messages sent.
 - [x] Save Karl's Set-up/Execution and public versus green/unpublished terms knowledge; no app changes or external messages.
