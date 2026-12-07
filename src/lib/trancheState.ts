@@ -41,7 +41,8 @@ export const GUIDANCE_ORDER = [P.spreadSet, P.guidance, P.ipt] as const;
  * indications are included by trancheBdtState. Missing values stay blank.
  */
 export function guidanceText(f: BdtState['f']): string {
-  for (const p of GUIDANCE_ORDER) { const v = f[p]?.trim(); if (v) return v; }
+  // Check for a recorded value without trimming the editor's trailing space.
+  for (const p of GUIDANCE_ORDER) { const v = f[p]; if (v?.trim()) return v; }
   return '';
 }
 

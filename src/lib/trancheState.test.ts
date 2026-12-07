@@ -56,6 +56,17 @@ describe('guidanceText', () => {
 
 describe('editable structure guidance', () => {
   const { main, ws } = ROWS_FOR_TEST;
+  it.each(['50bp area', '50bp a'])('preserves spaces while typing %s in an individual tranche', text => {
+    let edited = { state: main, ws };
+    let typed = '';
+    for (const character of text) {
+      typed += character;
+      edited = editStructureGuidance(edited.state, edited.ws, 1, typed);
+      expect(guidanceText(trancheBdtState(edited.state, edited.ws, 1).f)).toBe(typed);
+    }
+    expect(edited.ws.tranches[1].values[P.ipt]).toBe(text);
+    expect(guidanceText(trancheBdtState(edited.state, edited.ws, 0).f)).toBe('');
+  });
   it('writes A IPTs to the main record and leaves the original unchanged', () => {
     const edited = editStructureGuidance(main, ws, 0, 'MS + 75bp');
     expect(edited.state.f[P.ipt]).toBe('MS + 75bp');
