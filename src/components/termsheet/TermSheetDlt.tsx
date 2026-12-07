@@ -31,6 +31,7 @@ function download(name: string, text: string, type: string) {
 export default function TermSheetDlt({ deal, canEdit, onSave, override }: Props) {
   const [state, setState] = useState<BdtState>(() => override ?? dealToBdtState(deal));
   const [dirty, setDirty] = useState(false);
+  useEffect(() => { if (!override) return; setState(override); setDirty(false); }, [override]);
   useEffect(() => { setState(override ?? dealToBdtState(deal)); setDirty(false); /* eslint-disable-next-line react-hooks/exhaustive-deps */ }, [deal.id]);
 
   const st = state as BdtState & { dlt?: Dlt };

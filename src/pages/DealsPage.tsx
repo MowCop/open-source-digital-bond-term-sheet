@@ -129,7 +129,7 @@ function DealDetail({ deal, canManage, fromBoard, requestedStage, requestedAt, o
   const idx = Math.min(trancheIdx, Math.max(0, (ws?.tranches.length ?? 1) - 1));
   const trancheState = useMemo(() => trancheBdtState(checkerState, ws, idx), [checkerState, ws, idx]);
   const savedTrancheState = useMemo(() => trancheBdtState(dealToBdtState(deal), ws, idx), [deal, ws, idx]);
-  const view = useMemo(() => termSheetView(trancheState), [trancheState]);
+  const view = useMemo(() => termSheetView(trancheState, ws?.tranches[idx]), [trancheState, ws, idx]);
   const switcher = (note?: string) => <TrancheSwitcher state={checkerState} ws={ws} selected={idx} onSelect={setTrancheIdx} note={note} />;
   const navigate = useNavigate();
   const fillRef = useRef<TermSheetFillHandle>(null);

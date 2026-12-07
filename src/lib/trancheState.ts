@@ -1,4 +1,4 @@
-import type { BdtState } from '@/lib/bdt-bridge';
+import { P, type BdtState } from '@/lib/bdt-bridge';
 import type { DealWorkspace } from '@/lib/dealWorkspace';
 import { metadataKey } from '@/lib/fieldStatus';
 import { scopeOf } from '@/lib/trancheFields';
@@ -15,6 +15,19 @@ export function trancheBdtState(main: BdtState, ws: DealWorkspace | null, index:
   }
   const fieldMeta = { ...main.fieldMeta };
   for (const k of Object.keys(f)) { const own = main.fieldMeta?.[metadataKey(k,t.id)]; if (own) fieldMeta[k] = own; else if (scopeOf(k) === 'own') delete fieldMeta[k]; }
+  // A tranche export must never retain A's issuance total. Use its own nominal
+  // amount, preserving that field's publication status on the projected alias.
+  if (!main.fieldMeta && !(P.nominalAmount in (t.values ?? {}))) {
+    f[P.nominalAmount] = t.amount == null ? '' : String(t.amount);
+  }
+  if (f[P.nominalAmount]) f[P.totalAmount] = f[P.nominalAmount];
+  else delete f[P.totalAmount];
+  delete fieldMeta[P.totalAmount];
+  if (fieldMeta[P.nominalAmount]) fieldMeta[P.totalAmount] = fieldMeta[P.nominalAmount];
+  if (!main.fieldMeta && !(P.currency in (t.values ?? {}))) f[P.currency] = t.currency;
+  f[P.nominalCurrency] = f[P.currency] ?? '';
+  delete fieldMeta[P.nominalCurrency];
+  if (fieldMeta[P.currency]) fieldMeta[P.nominalCurrency] = fieldMeta[P.currency];
   f['IssuanceDataGroup/Product/InterestPayment/InterestType']=t.rateType==='floating'?'FLOATING':t.rateType==='zero'?'ZERO_COUPON':'FIXED';
   return { ...main, f, fieldMeta, template: t.rateType };
 }

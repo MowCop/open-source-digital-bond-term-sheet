@@ -1,7 +1,8 @@
-import { bdtToDealCache, P, type BdtState } from '@/lib/bdt-bridge';
+import { bdtToDealCache, formatAmount, P, type BdtState } from '@/lib/bdt-bridge';
+import type { Tranche } from '@/lib/dealWorkspace';
 
 /** Read-only projection of the working term sheet, never the saved flat cache. */
-export function termSheetView(state: BdtState) {
+export function termSheetView(state: BdtState, tranche?: Pick<Tranche, 'currency' | 'amount' | 'tenor'>) {
   const cache = bdtToDealCache(state);
   const value = (path: string) => state.f[path]?.trim() ?? '';
   return {
@@ -11,8 +12,9 @@ export function termSheetView(state: BdtState) {
     ratingOutlook: cache.ratingOutlook ?? '',
     bookrunners: cache.bookrunners ?? [],
     issuanceType: value(P.issuanceType),
-    currency: cache.currency ?? '',
-    size: cache.size ?? '',
+    currency: tranche ? tranche.currency.trim() : cache.currency ?? '',
+    // The legacy cache prioritises the issuance total, not the selected tranche.
+    size: tranche ? (tranche.amount == null ? '' : formatAmount(tranche.amount, tranche.currency)) : cache.size ?? '',
     specifiedDenomination: cache.specifiedDenomination ?? '',
     coupon: cache.coupon ?? '',
     issuePrice: cache.issuePrice ?? '',
@@ -32,7 +34,7 @@ export function termSheetView(state: BdtState) {
     commonCode: cache.commonCode ?? '',
     formOfNote: value(P.legalTitleForm),
     statusOfNote: [value(P.seniority), value(P.subordinated), value(P.secured)].filter(Boolean).join(' / '),
-    tenor: cache.tenor ?? '',
+    tenor: tranche ? tranche.tenor?.trim() ?? '' : cache.tenor ?? '',
     maturityDate: cache.maturityDate ?? '',
     interestType: value(P.interestType),
     interestRate: value(P.coupon),

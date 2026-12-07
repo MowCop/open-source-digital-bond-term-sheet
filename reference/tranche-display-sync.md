@@ -1,0 +1,18 @@
+# Selected-tranche display review
+
+## Rule
+Selecting a tranche must show that tranche's currency, amount (Size) and tenor, not another tranche's or the deal's total. External exports must still withhold unconfirmed terms; this display correction does not approve publication.
+
+## Checked surfaces
+- **Deal term sheets, expanded and popped-out panels:** read `DealTermSheets.tsx`, `TranchePanel.tsx` and `TrancheSwitcher.tsx`. Their summary controls use the selected workspace tranche. Standard Text now uses those same details. Signed-in Sasol A–E selection verified: EUR 600m/5yr; USD 500m/10yr; USD 350m/25yr; USD 400m/30yr; USD 125m/50yr.
+- **Standard Text:** read `DealsPage.tsx`, `termSheetView.ts` and `bdt-bridge.ts`. The legacy cache prioritised TotalAggregateAmount, leaving A's 600m in C's view. Corrected the selected-tranche projection; blank workspace values remain blank, and tests cover edits/deletions.
+- **All fields / tranche save:** read the save wiring in `DealsPage.tsx` and `DealTermSheets.tsx`. All fields is the main BDT record, not an independently selected C sheet. Tranche saves retain separate workspace details and own BDT values; no save behaviour changed.
+- **XML, JSON and downloaded standard text:** read `BdtXmlPanel`, `trancheState.ts` and `taxonomy/exporter.ts`. Corrected the non-A projected issuance amount to its own nominal amount, carrying its confirmation metadata. Saved records are not modified. Live Sasol C XML no longer contains A's 600m; C's amount is withheld by existing confirmation filtering. Unit tests cover confirmed 350m and withheld unconfirmed 350m.
+- **DLT XML/token descriptor:** read `TermSheetDlt.tsx` and vendored `dlt.js`. Token nominal amount reads the projected issuance total; it receives the same correction. Read-only non-A panels now refresh when their override changes. DLT rendering was code-checked, not exercised live.
+- **Message and Send Update / generated whole-deal Terms:** read `msgFormat.ts`, `newIssueAlerts.ts`, `execution/index.ts` and the shared projection's call sites. Non-A MSG sizes already prefer their own nominal amount and confirmation filtering; whole-deal Terms uses workspace tranche amounts. Both now receive the corrected shared projection where they read it. Their existing regression tests pass; no message was generated or sent in this check.
+- **Co-Pilot command previews and background specialists:** read `_shared/copilot-commands.ts` and `deal-copilot/specialists.ts`. Commands scope sizes to the selected tranche's details and own BDT paths; specialists return evidence-based drafts rather than driving the Standard Text view. No command handling or specialist behaviour changed.
+- **Database:** read hosted `copilot_execute_command`, `copilot_context` and the tranche edit guard. Execution persists complete before/after BDT/workspace snapshots with existing stale checks; flat size and context describe the main deal, not a selected C view. No database changes made.
+- **Generated server validation bundle:** searched its usages and read the generated header. It is not used by the current display/command paths and is not a selected-tranche data display; left unchanged.
+
+## Verification and preservation
+41 affected tests passed. Signed-in Sasol Standard Text selection and C XML checked; screenshots inspected. No deal values, historical releases, sent messages, permissions, settings or example data were changed. Root architecture notes were not expanded because their size budget is exhausted.
