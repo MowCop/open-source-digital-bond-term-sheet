@@ -24,13 +24,10 @@ export default function TrancheStructureEditor({ value: d, onChange, guidance }:
     set(d.tranches.filter((_, j) => j !== i));
   };
   const add = () => set([...d.tranches, { id: newTrancheId(), label: '', rateType: d.tranches.at(-1)?.rateType ?? 'fixed', currency: d.tranches.at(-1)?.currency ?? '', amount: null, values: {} }]);
-  const applyAll = (rt: 'fixed' | 'floating') => set(d.tranches.map(t => ({ ...t, rateType: rt })));
   return (
     <div className="space-y-4 text-sm">
       <div className="flex items-center gap-3">
         <span>Tranches: {d.tranches.length}</span>
-        <Button type="button" size="sm" variant="outline" onClick={() => applyAll('fixed')}>All fixed</Button>
-        <Button type="button" size="sm" variant="outline" onClick={() => applyAll('floating')}>All floating</Button>
       </div>
       <div className="overflow-x-auto"><table className="w-full">
         <thead className="text-xs text-muted-foreground"><tr><th className="text-left">Tranche</th><th className="text-left">Rate type</th><th className="text-left">Currency</th><th className="text-left">Amount (optional)</th>{guidance && <th className="text-left">IPTs/Spread</th>}<th className="text-left">Tenor</th><th /></tr></thead>
