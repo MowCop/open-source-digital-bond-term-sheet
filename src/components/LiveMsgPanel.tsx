@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { Send } from 'lucide-react';
 import type { Deal } from '@/types/bond';
 import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
 import MsgPreview from '@/components/MsgPreview';
 import { useLiveMessage, previousMsgText } from '@/hooks/useLiveMessage';
 import { buildMsgLines, buildMsgText, changedMsgLines } from '@/lib/msgFormat';
@@ -21,6 +22,17 @@ export default function LiveMsgPanel({ deal, onSend, canSend }: { deal: Deal; on
     loadDistribution().then(d => { if (active) setAddresses(selectRecipients(d).map(r => r.address)); }).catch(() => {});
     return () => { active = false; };
   }, [deal.id]);
+  const key = `dealMsgDraft:${deal.id}`;
+  const [draft, setDraft] = useState<{ to: string; cc: string; bcc: string; notes: string }>(() => {
+    try { return { to: '', cc: '', bcc: '', notes: '', ...JSON.parse(localStorage.getItem(key) ?? '{}') }; } catch { return { to: '', cc: '', bcc: '', notes: '' }; }
+  });
+  const update = (k: keyof typeof draft, v: string) => setDraft(d => { const n = { ...d, [k]: v }; try { localStorage.setItem(key, JSON.stringify(n)); } catch { /* ignore */ } return n; });
+  const defaultBcc = bccList(addresses, status?.syndicateMailbox ?? '');
+  const envelope = <div className="rounded-md border bg-card p-2 space-y-1.5 text-sm" aria-label="Message recipients">
+    {([['to', 'To:', status?.sender.email || 'Recipient addresses'], ['cc', 'Cc:', 'Optional'], ['bcc', 'Bcc:', defaultBcc.length ? `${defaultBcc.length} distribution address${defaultBcc.length === 1 ? '' : 'es'} (default)` : 'Optional']] as const).map(([k, label, ph]) =>
+      <label key={k} className="flex items-center gap-2"><span className="w-10 shrink-0 font-medium text-muted-foreground">{label}</span>
+        <Input value={draft[k]} onChange={e => update(k, e.target.value)} placeholder={ph} aria-label={label.replace(':', '')} className="h-8" /></label>)}
+  </div>;
   if (live.error) return <p role="alert" className="text-sm text-destructive">Message unavailable: {live.error}</p>;
   if (!live.loaded) return <p role="status" className="text-sm text-muted-foreground">Loading message…</p>;
   if (!live.state?.f) return <p className="text-sm text-muted-foreground">No saved Deal Terms.</p>;
@@ -28,7 +40,8 @@ export default function LiveMsgPanel({ deal, onSend, canSend }: { deal: Deal; on
   const event = eventForStage(live.stage);
   const args = { state: live.state, ws: live.ws, borrower, event, notes: live.notes.terms, legalNotices: live.notes.legal ? [live.notes.legal] : [] };
   return <div className="space-y-2">
-    <MsgPreview text={buildMsgText(args)} lines={buildMsgLines(args)} changed={changedMsgLines(args, live.lastSent?.terms_snapshot ?? null, previousMsgText(live.lastSent))}
+    {envelope}
+    <MsgPreview instructions={draft.notes} onInstructions={v => update('notes', v)} text={buildMsgText(args)} lines={buildMsgLines(args)} changed={changedMsgLines(args, live.lastSent?.terms_snapshot ?? null, previousMsgText(live.lastSent))}
       subject={buildSubject(live.state, event, '', live.ws?.tranches[0]?.tenor ?? '')} sender={status?.sender ?? { name: '', org: '' }}
       distributionCount={bccList(addresses, status?.syndicateMailbox ?? '').length} updatedAt={live.updatedAt} connected={live.connected} />
     {canSend && <Button variant="outline" size="sm" className="gap-1" onClick={onSend}><Send className="h-4 w-4" />Send update</Button>}

@@ -8,8 +8,10 @@ interface Props {
   text: string; lines: MsgLine[]; changed: Set<number>; subject: string;
   sender: { name: string; org: string }; distributionCount: number;
   updatedAt: string; connected: boolean;
+  /** When provided, the envelope is hidden and the header becomes a free-text instructions box. */
+  instructions?: string; onInstructions?: (v: string) => void;
 }
-export default function MsgPreview({ text, lines, changed, subject, sender, distributionCount, updatedAt, connected }: Props) {
+export default function MsgPreview({ text, lines, changed, subject, sender, distributionCount, updatedAt, connected, instructions, onInstructions }: Props) {
   const [copied, setCopied] = useState(false);
   const copy = async () => {
     try { await navigator.clipboard.writeText(text); setCopied(true); }
@@ -25,11 +27,14 @@ export default function MsgPreview({ text, lines, changed, subject, sender, dist
           {copied ? <Check className="h-3.5 w-3.5" /> : <Copy className="h-3.5 w-3.5" />}{copied ? 'Copied' : 'Copy text'}
         </Button>
       </div>
-      <dl className="msg-envelope">
+      {onInstructions ? <textarea value={instructions ?? ''} onChange={e => onInstructions(e.target.value)} rows={3}
+        aria-label="Message instructions" placeholder="Type instructions about the deal terms below…"
+        className="msg-instructions" />
+      : <dl className="msg-envelope">
         <dt>From:</dt><dd>{[sender.name, sender.org].filter(Boolean).join(' / ') || '—'}</dd>
         <dt>To:</dt><dd>{distributionCount} distribution address{distributionCount === 1 ? '' : 'es'}</dd>
         <dt>Subject:</dt><dd>{subject}</dd>
-      </dl>
+      </dl>}
       <div className="flex flex-wrap items-center justify-between gap-1 mt-2 text-[11px]">
         <span>{Number.isNaN(date.getTime()) ? '' : date.toISOString().slice(0, 10)} {time} UTC</span>
         <span role="status" className="flex items-center gap-1.5"><span className={connected ? 'msg-pulse' : 'msg-disconnected'} />{connected ? 'Live' : 'Connecting'} · updated {time}</span>

@@ -73,6 +73,9 @@
 .msg-window { background: hsl(var(--msg-background)); color: hsl(var(--msg-foreground)); border: 1px solid hsl(var(--msg-accent) / .65); border-radius: 4px; overflow: hidden; font-family: ui-monospace, "Courier New", monospace; font-size: 12px; }
 .msg-header { background: hsl(var(--msg-accent)); color: hsl(var(--msg-header-foreground)); padding: .6rem .75rem; }
 .msg-envelope { display: grid; grid-template-columns: 4.5rem minmax(0, 1fr); gap: .25rem; }
+.msg-instructions { width: 100%; margin-top: .35rem; resize: vertical; background: hsl(0 0% 100% / .35); color: hsl(var(--msg-header-foreground)); border: 1px solid hsl(var(--msg-header-foreground) / .35); border-radius: 4px; padding: .4rem .5rem; font: inherit; }
+.msg-instructions::placeholder { color: hsl(var(--msg-header-foreground) / .6); }
+.msg-instructions:focus { outline: 2px solid hsl(var(--msg-header-foreground) / .6); outline-offset: 1px; }
 .msg-envelope dd { overflow-wrap: anywhere; }
 .msg-copy { color: hsl(var(--msg-header-foreground)); }
 .msg-copy:hover { background: hsl(var(--msg-background) / .12); color: hsl(var(--msg-header-foreground)); }
