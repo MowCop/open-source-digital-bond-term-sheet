@@ -34,5 +34,5 @@
 - Tranche panels select fields via src/lib/trancheFields.ts (deal-wide / copied-from-A / own scopes, BDT labels only); Tranche A and deal-wide fields read/write the main bdt_state so All fields stays in sync, other tranches keep values in deal_workspace — one field-scope map.
 - Per-tranche View/XML/DLT use trancheBdtState (src/lib/trancheState.ts); DLT edits Tranche A only.
 - Co-Pilot grouped commands use _shared/copilot-commands.ts to preview scoped edits; copilot_execute_command atomically checks saved terms/workspace/notes and term-editor rights, applies snapshots and audits. No agent execution tool; historical publications stay unchanged and existing bulletin text is invalidated, never silently rewritten.
-- Mount deal Co-Pilot keyed by deal ID; missing saved deals must not be reported as membership failures, and target-only size commands read their before value from saved terms — no invented access or amounts.
+- Key deal Co-Pilot by deal ID; missing deals aren't membership failures; size commands read 'before' from saved terms.
 - Tranche row edits: src/lib/trancheRows.ts, shared by Deal structure and the inline Deal term sheets table (same save).
