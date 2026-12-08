@@ -35,4 +35,4 @@
 - Per-tranche View/BDT XML/DLT view derive state via src/lib/trancheState.ts (trancheBdtState overlay on main bdt_state); DLT edits only for Tranche A — one overlay function.
 - Co-Pilot grouped commands use _shared/copilot-commands.ts to preview scoped edits; copilot_execute_command atomically checks saved terms/workspace/notes and term-editor rights, applies snapshots and audits. No agent execution tool; historical publications stay unchanged and existing bulletin text is invalidated, never silently rewritten.
 - Mount deal Co-Pilot keyed by deal ID; missing saved deals must not be reported as membership failures, and target-only size commands read their before value from saved terms — no invented access or amounts.
-- Tranche row edits (update/add/remove, live currency totals, allocated USD) live in src/lib/trancheRows.ts, shared by the Deal structure dialog and the inline Deal term sheets table — both save through the same structure save, one row-editing contract.
+- Tranche row edits: src/lib/trancheRows.ts, shared by Deal structure and the inline Deal term sheets table (same save).
