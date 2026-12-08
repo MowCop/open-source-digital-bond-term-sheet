@@ -2,9 +2,8 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import RateTypeInput from './RateTypeInput';
 import { Trash2, ArrowUp, ArrowDown, Plus } from 'lucide-react';
-import { type DealWorkspace, type Tranche, newTrancheId } from '@/lib/dealWorkspace';
-
-const letter = (i: number) => String.fromCharCode(65 + i);
+import { type DealWorkspace, type Tranche } from '@/lib/dealWorkspace';
+import { updateTranche, moveTranche, removeTranche, addTranche, needsRemoveConfirm } from '@/lib/trancheRows';
 export const parseStructureAmount = (s: string): number | null => {
   const t = s.replace(/[, ]/g, '').toLowerCase();
   if (!t) return null;
@@ -16,14 +15,13 @@ export const parseStructureAmount = (s: string): number | null => {
 
 /** Shared tranche table used by the Deal structure dialog and Create New Deal. */
 export default function TrancheStructureEditor({ value: d, onChange, guidance }: { value: DealWorkspace; onChange: (w: DealWorkspace) => void; guidance?: { value: (index: number) => string; onChange: (index: number, value: string) => void; canEdit: boolean } }) {
-  const set = (tranches: Tranche[]) => onChange({ ...d, tranches: tranches.map((t, i) => ({ ...t, label: letter(i) })) });
-  const upd = (i: number, p: Partial<Tranche>) => set(d.tranches.map((t, j) => (j === i ? { ...t, ...p } : t)));
-  const move = (i: number, dir: -1 | 1) => { const a = [...d.tranches]; const j = i + dir; if (j < 0 || j >= a.length) return; [a[i], a[j]] = [a[j], a[i]]; set(a); };
+  const upd = (i: number, p: Partial<Tranche>) => onChange(updateTranche(d, i, p));
+  const move = (i: number, dir: -1 | 1) => onChange(moveTranche(d, i, dir));
   const remove = (i: number) => {
-    if (Object.keys(d.tranches[i].values).length && !confirm(`Tranche ${d.tranches[i].label} has recorded terms. Remove it?`)) return;
-    set(d.tranches.filter((_, j) => j !== i));
+    if (needsRemoveConfirm(d.tranches[i]) && !confirm(`Tranche ${d.tranches[i].label} has recorded terms. Remove it?`)) return;
+    onChange(removeTranche(d, i));
   };
-  const add = () => set([...d.tranches, { id: newTrancheId(), label: '', rateType: d.tranches.at(-1)?.rateType ?? 'fixed', currency: d.tranches.at(-1)?.currency ?? '', amount: null, values: {} }]);
+  const add = () => onChange(addTranche(d));
   return (
     <div className="space-y-4 text-sm">
       <div className="flex items-center gap-3">

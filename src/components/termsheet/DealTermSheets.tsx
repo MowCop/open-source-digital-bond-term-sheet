@@ -13,7 +13,9 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { toast } from 'sonner';
 import { Copy, Trash2, ArrowUp, ArrowDown, Plus, Settings2, ChevronDown, ChevronRight } from 'lucide-react';
 import { Fragment } from 'react';
-import TrancheStructureEditor from './TrancheStructureEditor';
+import TrancheStructureEditor, { parseStructureAmount } from './TrancheStructureEditor';
+import RateTypeInput from './RateTypeInput';
+import { updateTranche, removeTranche, addTranche, needsRemoveConfirm, liveCurrencyTotals, allocatedUsd } from '@/lib/trancheRows';
 import TranchePanel, { type TrancheSave } from './TranchePanel';
 import { dealBorrowerName } from '@/lib/borrowerName';
 import { emitDtsSaved } from '@/lib/dtsSaveEvent';
@@ -21,7 +23,7 @@ import { bdtToDealCache } from '@/lib/bdt-bridge';
 import type { Deal } from '@/types/bond';
 import {
   type DealWorkspace, type Tranche, fromLegacy, duplicateTranche, newTrancheId,
-  aggregateUsdEquivalent, usdEquivalent,
+  usdEquivalent,
 } from '@/lib/dealWorkspace';
 
 const fmt = (n: number | null | undefined) =>
@@ -86,9 +88,27 @@ export default function DealTermSheets({ deal, canEdit, canEditField, onOpenAllF
     return () => { live = false; };
   }, [deal.id, deal.bdtState, deal.updatedAt]);
 
-  const usd = useMemo(() => usdEquivalent(ws), [ws]);
-  const aggregate = useMemo(() => aggregateUsdEquivalent(ws), [ws]);
-  const sel = ws.tranches[Math.min(selected, ws.tranches.length - 1)];
+  const savedState = useMemo(() => dealToBdtState(deal), [deal]);
+  const [d, setD] = useState<DealWorkspace>(ws);
+  const [draftState, setDraftState] = useState<BdtState>(savedState);
+  const [resetKey, setResetKey] = useState(0);
+  const discard = () => { setD(ws); setDraftState(savedState); setResetKey(k => k + 1); };
+  useEffect(() => { setD(ws); setResetKey(k => k + 1); }, [ws]);
+  useEffect(() => { setDraftState(savedState); }, [savedState]);
+  const dirty = d !== ws || draftState !== savedState;
+  const canEditGuidance = canEdit && (!canEditField || [P.ipt, P.guidance, P.spreadSet].every(canEditField));
+  const usd = useMemo(() => usdEquivalent(d), [d]);
+  const ccyTotals = useMemo(() => liveCurrencyTotals(d), [d]);
+  const allocated = useMemo(() => allocatedUsd(d), [d]);
+  const manualAggregate = d.aggregateUsd ?? null;
+  const sel = d.tranches[Math.min(selected, d.tranches.length - 1)];
+  const upd = (i: number, p: Partial<Tranche>) => setD(cur => updateTranche(cur, i, p));
+  const removeRow = (i: number) => {
+    if (needsRemoveConfirm(d.tranches[i]) && !confirm(`Tranche ${d.tranches[i].label} has recorded terms. Remove it?`)) return;
+    if (!confirm(`Delete tranche ${d.tranches[i].label}? It is removed when you save.`)) return;
+    setD(cur => removeTranche(cur, i)); if (selected >= i) setSelected(0);
+  };
+  const stop = (e: React.MouseEvent) => e.stopPropagation();
 
   const save = async (next: DealWorkspace, state: BdtState) => {
     const { error } = await supabase.from('deals').update({ deal_workspace: next as never, bdt_state: state as never, ipt: state.f[P.ipt] || null, guidance: state.f[P.guidance] || null }).eq('id', deal.id).select('id').single();
@@ -100,10 +120,12 @@ export default function DealTermSheets({ deal, canEdit, canEditField, onOpenAllF
     <div className="space-y-4">
       <div className="flex flex-wrap items-center gap-2 text-sm">
         <span className="text-muted-foreground">Totals</span>
-        {Object.entries(ws.plannedTotals).map(([c, v]) => <Badge key={c} variant="outline">{c} {fmt(v)}</Badge>)}
-        {Object.keys(ws.plannedTotals).length === 0 && <span className="text-muted-foreground">Not yet determined</span>}
-        <span className="text-muted-foreground">
-          · Aggregate Total (USD Equiv.): {aggregate != null ? `~USD ${fmt(aggregate)} (indicative)` : '—'}
+        {Object.entries(ccyTotals).map(([c, v]) => <Badge key={c} variant="outline">{c} {fmt(v)}</Badge>)}
+        {Object.keys(ccyTotals).length === 0 && <span className="text-muted-foreground">Not yet determined</span>}
+        <span className="text-muted-foreground" data-testid="aggregate-total">
+          · Aggregate Total (USD Equiv.): {manualAggregate != null
+            ? `USD ${fmt(manualAggregate)} (entered)${allocated != null ? ` · tranches ~USD ${fmt(allocated)}` : ''}`
+            : allocated != null ? `~USD ${fmt(allocated)} (indicative)` : '—'}
         </span>
         {canEdit && <Button size="sm" variant="outline" className="ml-auto" onClick={() => setEditing(true)}><Settings2 className="h-3.5 w-3.5 mr-1" />Deal structure</Button>}
       </div>
@@ -114,18 +136,30 @@ export default function DealTermSheets({ deal, canEdit, canEditField, onOpenAllF
             <tr><th className="text-left py-1.5">Tranche</th><th className="text-left">Ccy / Amount</th><th className="text-left">USD eq.</th><th className="text-left">Type</th><th className="text-left">IPT/Spread Guidance</th><th className="text-left">Tenor</th><th /></tr>
           </thead>
           <tbody>
-            {ws.tranches.map((t, i) => {
-              const st = trancheBdtState(dealToBdtState(deal), ws, i);
+            {d.tranches.map((t, i) => {
+              const st = trancheBdtState(draftState, d, i);
               return (
               <Fragment key={t.id}>
               <tr onClick={() => setSelected(i)} onDoubleClick={() => setExpanded(expanded === t.id ? null : t.id)} className={`cursor-pointer select-none border-b border-border/50 ${sel?.id === t.id ? 'bg-accent/40' : 'hover:bg-accent/20'}`}>
                 <td className="py-1.5 font-medium">{t.label}<FieldStatusSummary state={st}/></td>
+                {canEdit ? <>
+                <td className="py-1 pr-2" onClick={stop} onDoubleClick={stop}><div className="flex gap-1">
+                  <Input aria-label={`Tranche ${t.label} Currency`} className="h-8 w-16" value={t.currency} maxLength={3} onChange={e => upd(i, { currency: e.target.value.toUpperCase() })} />
+                  <Input key={`${t.id}-${resetKey}`} aria-label={`Tranche ${t.label} Amount`} className="h-8 w-32" placeholder="e.g. 500m" defaultValue={t.amount ?? ''} onChange={e => upd(i, { amount: parseStructureAmount(e.target.value) })} />
+                </div></td>
+                <td className="text-muted-foreground">{fmt(usd.perTranche[t.id])}</td>
+                <td className="pr-2" onClick={stop} onDoubleClick={stop}><div className="w-24"><RateTypeInput label={`Tranche ${t.label} Rate type`} value={t.rateType} onChange={rateType => upd(i, { rateType })} /></div></td>
+                <td className="pr-2" onClick={stop} onDoubleClick={stop}><Input aria-label={`Tranche ${t.label} IPTs/Spread`} className="h-8 w-40" value={guidanceText(st.f)} disabled={!canEditGuidance} onChange={e => { const ed = editStructureGuidance(draftState, d, i, e.target.value); setD(ed.ws); setDraftState(ed.state); }} /></td>
+                <td className="pr-2" onClick={stop} onDoubleClick={stop}><Input aria-label={`Tranche ${t.label} Tenor`} className="h-8 w-20" value={t.tenor ?? ''} onChange={e => upd(i, { tenor: e.target.value })} /></td>
+                </> : <>
                 <td>{t.currency || '—'} {fmt(t.amount)}</td>
                 <td className="text-muted-foreground">{fmt(usd.perTranche[t.id])}</td>
                 <td>{TEMPLATE_LABELS[t.rateType]}</td>
                 <td className="text-muted-foreground">{guidanceText(st.f) || '—'}</td>
                 <td>{t.tenor || '—'}</td>
-                <td className="text-right">
+                </>}
+                <td className="text-right whitespace-nowrap">
+                  {canEdit && <Button size="icon" variant="ghost" className="h-7 w-7" aria-label={`Delete tranche ${t.label}`} disabled={d.tranches.length <= 1} onClick={e => { e.stopPropagation(); removeRow(i); }}><Trash2 className="h-3.5 w-3.5" /></Button>}
                   <Button size="icon" variant="ghost" className="h-7 w-7" aria-label={expanded === t.id ? `Collapse tranche ${t.label}` : `Expand tranche ${t.label}`} onClick={e => { e.stopPropagation(); setExpanded(expanded === t.id ? null : t.id); }}>
                     {expanded === t.id ? <ChevronDown className="h-4 w-4" /> : <ChevronRight className="h-4 w-4" />}
                   </Button>
@@ -143,6 +177,16 @@ export default function DealTermSheets({ deal, canEdit, canEditField, onOpenAllF
           </tbody>
         </table>
       </div>
+      {canEdit && (
+        <div className="flex flex-wrap items-center gap-2">
+          <Button type="button" size="sm" variant="outline" disabled={d.tranches.length >= 10} onClick={() => setD(cur => addTranche(cur))}><Plus className="h-3.5 w-3.5 mr-1" />Add tranche</Button>
+          {dirty && <div className="ml-auto flex items-center gap-2">
+            <span className="text-xs text-muted-foreground">Unsaved changes</span>
+            <Button size="sm" variant="outline" onClick={discard}>Cancel</Button>
+            <Button size="sm" onClick={() => save(d, draftState)}>Save</Button>
+          </div>}
+        </div>
+      )}
 
       <InfoTip text="Double-click a tranche, or use the arrow at the end of its row, to open its term sheet. Esc closes it." />
 
@@ -158,7 +202,7 @@ export default function DealTermSheets({ deal, canEdit, canEditField, onOpenAllF
         </Dialog>
       ); })()}
 
-      {editing && <StructureDialog ws={ws} state={dealToBdtState(deal)} canEditGuidance={canEdit && (!canEditField || [P.ipt, P.guidance, P.spreadSet].every(canEditField))} onClose={() => setEditing(false)} onSave={async (n, state) => { if (await save(n, state)) setEditing(false); }} />}
+      {editing && <StructureDialog ws={d} state={draftState} canEditGuidance={canEditGuidance} onClose={() => setEditing(false)} onSave={async (n, state) => { if (await save(n, state)) setEditing(false); }} />}
     </div>
   );
 }
