@@ -1,6 +1,7 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import DealTermSheets from './DealTermSheets';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { P, type BdtState } from '@/lib/bdt-bridge';
 import type { DealWorkspace } from '@/lib/dealWorkspace';
 import { DTS_SAVED_EVENT, type DtsSavedDetail } from '@/lib/dtsSaveEvent';
@@ -15,6 +16,7 @@ vi.mock('@/integrations/supabase/client', () => ({
         select: () => chain,
         update: (value: unknown) => { database.update = value; return chain; },
         eq: () => chain,
+        order: async () => ({ data: [], error: null }),
         maybeSingle: async () => ({ data: { deal_workspace: database.workspace }, error: null }),
         single: async () => ({ data: { id: 'deal-table-save' }, error: null }),
       };
@@ -47,7 +49,7 @@ describe('Deal term sheets table save', () => {
     let saved: DtsSavedDetail | undefined;
     const onSaved = (event: Event) => { saved = (event as CustomEvent<DtsSavedDetail>).detail; };
     window.addEventListener(DTS_SAVED_EVENT, onSaved);
-    render(<DealTermSheets deal={deal} canEdit selected={0} onSelect={() => {}} onOpenAllFields={() => {}} />);
+    render(<QueryClientProvider client={new QueryClient()}><DealTermSheets deal={deal} canEdit selected={0} onSelect={() => {}} onOpenAllFields={() => {}} /></QueryClientProvider>);
 
     fireEvent.change(screen.getByLabelText('Tranche A Amount'), { target: { value: '650m' } });
     fireEvent.change(screen.getByLabelText('Tranche A Rate type'), { target: { value: 'FRN' } });

@@ -128,7 +128,7 @@ function RecordDialog({ row, rows, candidates, onClose }: { row: Row; rows: Row[
     queueEdgarTrancheProposals(dealId, laterTrancheGroups(m, p, source));
     if (!(await update({ status: 'linked', deal_id: dealId, matched_record_id: matched ?? row.matched_record_id }))) return;
     onClose();
-    nav(`/deals?dealId=${encodeURIComponent(dealId)}`);
+    nav(`/deals?dealId=${encodeURIComponent(dealId)}&review=edgar`);
   };
 
   const createFromRecord = async () => {
@@ -150,7 +150,7 @@ function RecordDialog({ row, rows, candidates, onClose }: { row: Row; rows: Row[
     // createDeal persists asynchronously; queue now so the Fill panel picks the proposals up when it mounts.
     queueEdgarProposals(created.id, fillProposals(m, source, bdtState as any));
     queueEdgarTrancheProposals(created.id, laterTrancheGroups(m, p, source));
-    if (await update({ status: 'linked', deal_id: created.id })) { onClose(); nav(`/deals?dealId=${encodeURIComponent(created.id)}`); }
+    if (await update({ status: 'linked', deal_id: created.id })) { onClose(); nav(`/deals?dealId=${encodeURIComponent(created.id)}&review=edgar`); }
   };
 
   const hasLater = m.proposals.some(x => x.tranche != null && x.tranche > 0 && x.path);

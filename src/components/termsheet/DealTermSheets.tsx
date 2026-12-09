@@ -12,7 +12,8 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from '
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { toast } from 'sonner';
 import { Copy, Trash2, ArrowUp, ArrowDown, Plus, Settings2, ChevronDown, ChevronRight, Check, X } from 'lucide-react';
-import { takeEdgarTrancheProposals, EDGAR_TRANCHE_EVENT } from '@/lib/edgarHandoff';
+import { peekEdgarTrancheProposals, clearEdgarTrancheProposals, EDGAR_TRANCHE_EVENT } from '@/lib/edgarHandoff';
+import { useEdgarRecordsForDeal, storedTrancheGroups } from '@/lib/edgarStored';
 import { matchTrancheTargets, applyTrancheValue, currentTrancheValue, type EdgarTrancheGroup, type TrancheTarget } from '@/lib/edgarTrancheReview';
 import { Fragment } from 'react';
 import TrancheStructureEditor, { parseStructureAmount } from './TrancheStructureEditor';
@@ -119,10 +120,11 @@ export default function DealTermSheets({ deal, canEdit, canEditField, onOpenAllF
   const [edgar, setEdgar] = useState<(EdgarTrancheGroup & TrancheTarget)[]>([]);
   useEffect(() => {
     const pull = () => {
-      const got = takeEdgarTrancheProposals<EdgarTrancheGroup>(deal.id);
+      const got = peekEdgarTrancheProposals<EdgarTrancheGroup>(deal.id);
       if (!got.length) return;
       const targets = matchTrancheTargets(got, ws, savedState.f, savedState.ids ?? []);
       setEdgar(got.map(g => ({ ...g, ...targets[g.edgarIndex] })));
+      clearEdgarTrancheProposals(deal.id); // only after they are in state
       toast.success(`${got.reduce((n, g) => n + g.items.length, 0)} EDGAR tranche values to review`);
     };
     pull();
@@ -131,6 +133,9 @@ export default function DealTermSheets({ deal, canEdit, canEditField, onOpenAllF
     return () => window.removeEventListener(EDGAR_TRANCHE_EVENT, on);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [deal.id, ws]);
+  const { data: edgarRecords = [] } = useEdgarRecordsForDeal(deal.id);
+  const storedEdgar = useMemo(() => edgarRecords.length ? storedTrancheGroups(edgarRecords, ws, savedState) : [], [edgarRecords, ws, savedState]);
+  const storedCount = storedEdgar.reduce((n, g) => n + g.items.length, 0);
   const dropItem = (gi: number, ii: number) => setEdgar(list => list.map((g, n) => n === gi ? { ...g, items: g.items.filter((_, m) => m !== ii) } : g).filter(g => g.items.length));
   const acceptItem = (gi: number, ii: number) => {
     const g = edgar[gi]; const it = g?.items[ii];
@@ -166,6 +171,9 @@ export default function DealTermSheets({ deal, canEdit, canEditField, onOpenAllF
         {canEdit && <Button size="sm" variant="outline" className="ml-auto" onClick={() => setEditing(true)}><Settings2 className="h-3.5 w-3.5 mr-1" />Deal structure</Button>}
       </div>
 
+      {storedCount > 0 && edgar.length === 0 && canEdit && (
+        <Button size="sm" variant="outline" onClick={() => setEdgar(storedEdgar)}>Review EDGAR proposals ({storedCount})</Button>
+      )}
       {edgar.length > 0 && (
         <div className="rounded-lg border border-primary/40 bg-primary/5 p-4 space-y-3" data-testid="edgar-tranche-review">
           <div className="flex items-center justify-between">

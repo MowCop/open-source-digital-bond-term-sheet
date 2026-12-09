@@ -61,3 +61,6 @@ The files in `fixtures/` are placeholders built from the crosswalk's Test cases 
 
 ## Parties and ratings review (display only)
 The parties proposal is reviewed in grouped sections — Borrower side, Syndicate (Joint bookrunners, Lead / Joint lead managers, Co-managers, …, each with a count) and Agents and other roles — with the role-list EDGAR quote (else `deal.managers`) at each header. In the Fill review panel each party row has Accept / Ignore, plus Accept section and Accept all parties; accepted rows merge into the single `@parties` list (one row per party, roles combined) and nothing is saved until Save. Roles, agencies and outlooks show display labels (Joint bookrunner, Moody's, stable); stored values and BDT XML keep the codes. Unmapped roles remain open questions.
+
+## Handoff to the deal
+sessionStorage is only the fast path (read, loaded into state, then cleared). The durable path is `src/lib/edgarStored.ts`: any deal referenced by `edgar_intake_records.deal_id` shows "Review EDGAR proposals (n)" in All fields (deal-wide + Tranche A) and on Deal term sheets (B+), re-running the crosswalk on the stored payload minus values equal to the saved state. Create / Link opens the deal on All fields (`review=edgar`) with the review panel scrolled into view.

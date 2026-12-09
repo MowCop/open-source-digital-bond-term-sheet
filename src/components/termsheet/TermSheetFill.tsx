@@ -5,7 +5,8 @@ import PartyProposalReview from '@/components/edgar/PartyProposalReview';
 import { mergeParties, partyKey, type PartyRow } from '@/lib/taxonomy/partyReview';
 import { ratingsLabel } from '@/lib/taxonomy/labels';
 import { FRN_FIELDS } from '@/lib/conventionChecks';
-import { takeEdgarProposals, EDGAR_PROPOSALS_EVENT } from '@/lib/edgarHandoff';
+import { peekEdgarProposals, clearEdgarProposals, EDGAR_PROPOSALS_EVENT } from '@/lib/edgarHandoff';
+import { useEdgarRecordsForDeal, storedFillProposals } from '@/lib/edgarStored';
 /**
  * Digital Term Sheet — Fill tab.
  *
@@ -127,20 +128,19 @@ export default function TermSheetFill({
   // Every section — Parties included — starts closed; a search opens what it matches.
   const [open, setOpen] = useState<Record<string, boolean>>({});
   const [proposals, setProposals] = useState<Proposal[]>([]);
-  // EDGAR intake hands its proposals over through the tab session; they still need Accept and Save.
+  const prevDealId = useRef(deal.id);
+  const reviewRef = useRef<HTMLDivElement>(null);
+  const [scrollReview, setScrollReview] = useState(false);
+  const loadEdgar = (got: Proposal[]) => {
+    setProposals(list => [...list.filter(x => !got.some(g => (g.p ?? g.g) === (x.p ?? x.g))), ...got]);
+    setOpen(o => ({ ...o, priority: true }));
+    setScrollReview(true);
+  };
   useEffect(() => {
-    const pull = () => {
-      const got = takeEdgarProposals<Proposal>(deal.id);
-      if (!got.length) return;
-      setProposals(list => [...list.filter(x => !got.some(g => (g.p ?? g.g) === (x.p ?? x.g))), ...got]);
-      setOpen(o => ({ ...o, priority: true }));
-      toast.success(`${got.length} EDGAR proposals to review`);
-    };
-    pull();
-    const on = (e: Event) => { if ((e as CustomEvent).detail?.dealId === deal.id) pull(); };
-    window.addEventListener(EDGAR_PROPOSALS_EVENT, on);
-    return () => window.removeEventListener(EDGAR_PROPOSALS_EVENT, on);
-  }, [deal.id]);
+    if (!scrollReview || !proposals.length) return;
+    setScrollReview(false);
+    reviewRef.current?.scrollIntoView?.({ behavior: 'smooth', block: 'start' });
+  }, [scrollReview, proposals.length]);
 
   // Term sheet steps with no matching deal stage (IPT, Allocated) can be chosen as the save step.
   const BETWEEN_STAGES = [2, 6];
@@ -156,9 +156,30 @@ export default function TermSheetFill({
       return wx(ok ? seeded : { ...seeded, stage: base });
     });
     setDirty(false);
-    setProposals([]);
+    // Clear proposals only when the deal actually changes, never on first mount (EDGAR handoff runs after this).
+    if (prevDealId.current !== deal.id) setProposals([]);
+    prevDealId.current = deal.id;
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [deal.id]);
+
+  // EDGAR intake hands its proposals over through the tab session; they still need Accept and Save.
+  useEffect(() => {
+    const pull = () => {
+      const got = peekEdgarProposals<Proposal>(deal.id);
+      if (!got.length) return;
+      loadEdgar(got);
+      clearEdgarProposals(deal.id); // only after they are in state
+      toast.success(`${got.length} EDGAR proposals to review`);
+    };
+    pull();
+    const on = (e: Event) => { if ((e as CustomEvent).detail?.dealId === deal.id) pull(); };
+    window.addEventListener(EDGAR_PROPOSALS_EVENT, on);
+    return () => window.removeEventListener(EDGAR_PROPOSALS_EVENT, on);
+  }, [deal.id]);
+
+  // Durable path: re-derive proposals from the EDGAR record(s) linked to this deal.
+  const { data: edgarRecords = [] } = useEdgarRecordsForDeal(deal.id);
+  const storedEdgar = useMemo(() => edgarRecords.length ? storedFillProposals(edgarRecords, dealToBdtState(deal)) as Proposal[] : [], [edgarRecords, deal]);
 
   // The BDT stage follows the deal's lifecycle stage — but only when the deal's
   // stage actually changes. Without the ref guard this effect also runs on mount
@@ -522,8 +543,11 @@ export default function TermSheetFill({
       </div>
 
       {/* Proposal review — nothing is applied without acceptance */}
+      {storedEdgar.length > 0 && proposals.length === 0 && canEdit && (
+        <Button size="sm" variant="outline" onClick={() => loadEdgar(storedEdgar)}>Review EDGAR proposals ({storedEdgar.length})</Button>
+      )}
       {proposals.length > 0 && (
-        <div className="rounded-lg border border-primary/40 bg-primary/5 p-4 space-y-3">
+        <div ref={reviewRef} data-testid="proposal-review" className="rounded-lg border border-primary/40 bg-primary/5 p-4 space-y-3 scroll-mt-4">
           <div className="flex items-center justify-between">
             <h3 className="text-sm font-medium">{proposals.length} proposed values</h3>
             <div className="flex gap-2">

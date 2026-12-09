@@ -109,13 +109,15 @@ interface DealDetailProps {
   canManage: boolean;
   fromBoard?: boolean;
   requestedStage?: number;
+  /** Opened from EDGAR intake: start on All fields with the proposal review. */
+  openReview?: boolean;
   requestedAt?: string;
   onSaveFields: (patch: Partial<Deal>) => Promise<void>;
   initialFiles?: File[];
   onInitialFilesConsumed?: () => void;
 }
 
-function DealDetail({ deal, canManage, fromBoard, requestedStage, requestedAt, onSaveFields, initialFiles, onInitialFilesConsumed }: DealDetailProps) {
+function DealDetail({ deal, canManage, fromBoard, openReview, requestedStage, requestedAt, onSaveFields, initialFiles, onInitialFilesConsumed }: DealDetailProps) {
   const { roles } = useAuth();
   const actualPhase = dealPhase(deal);
   const role = (['master_admin','syndicate_admin','dcm','issuer_legal','counsel'] as UserRole[]).find(r => roles.includes(r)) ?? 'vendor_user';
@@ -133,7 +135,8 @@ function DealDetail({ deal, canManage, fromBoard, requestedStage, requestedAt, o
   const switcher = (note?: string) => <TrancheSwitcher state={checkerState} ws={ws} selected={idx} onSelect={setTrancheIdx} note={note} />;
   const navigate = useNavigate();
   const fillRef = useRef<TermSheetFillHandle>(null);
-  const [tab, setTab] = useState('sheets');
+  const [tab, setTab] = useState(openReview ? 'fill' : 'sheets');
+  useEffect(() => { if (openReview) setTab('fill'); }, [openReview, deal.id]);
   const [messageOpen, setMessageOpen] = useState(false);
   const [sendMessageOpen, setSendMessageOpen] = useState(false);
   const { messages } = useApp();
@@ -785,6 +788,7 @@ export default function DealsPage() {
                     initialFiles={pendingDocuments?.dealId === deal.id ? pendingDocuments.files : undefined}
                     onInitialFilesConsumed={() => setPendingDocuments(null)}
                     fromBoard={!!searchParams.get('dealId')}
+                    openReview={searchParams.get('dealId') === deal.id && searchParams.get('review') === 'edgar'}
                     requestedStage={searchParams.get('dealId') === deal.id ? parseDtsStage(searchParams.get('stage')) : undefined}
                     requestedAt={searchParams.get('at') ?? undefined}
                     onSaveFields={async (patch) => {
