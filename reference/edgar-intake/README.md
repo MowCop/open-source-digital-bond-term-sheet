@@ -13,8 +13,9 @@ Content-Type: application/json
 - The function is `supabase/functions/edgar-intake/`. It is a standard Supabase edge function with `verify_jwt = false`, because the caller is a pipeline. The key is checked in code with a constant-time comparison.
 - Body limit: 1 MB.
 - Responses:
-  - `201 { id, status, duplicate }` when the record is stored.
-  - `200 { id, status, duplicate: true }` when the same accession is resent. No second row is created.
+  - `201 { id, status, duplicate }` when a new accession is stored.
+  - `200 { id, status: 'new', duplicate: false, replaced: true }` when the same accession is re-extracted while its record is still `new`. The existing row's payload, payload hash, CUSIPs, CIKs, extractor version and receipt time are replaced; no second row is created.
+  - `200 { id, status, duplicate: true }` when the same accession is resent but its record is `in_review`, `linked`, `ignored` or `duplicate`. The existing row is returned unchanged.
   - `400 { error, fields[] }` when the payload has the wrong shape.
   - `401` when the key is missing or wrong.
   - `404` for any version other than `v1`.

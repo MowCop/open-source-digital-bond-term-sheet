@@ -52,6 +52,8 @@ export const normForm = (f: string) => f.trim().toUpperCase();
 
 export interface Store {
   findByAccession(accession: string): Promise<{ id: string; status: string } | null>;
+  /** Replace an unreviewed extraction only; the status predicate also protects against a concurrent review. */
+  replaceNew(id: string, row: Record<string, unknown>): Promise<{ id: string; status: string } | null>;
   /** Same document hash, or a shared CUSIP on an earlier record with the same stage AND form. A preliminary and its final share a CUSIP legitimately. */
   findDuplicate(cusips: string[], hash: string, stage: string, form: string): Promise<{ id: string } | null>;
   insert(row: Record<string, unknown>): Promise<{ id: string; status: string }>;
@@ -75,14 +77,26 @@ export async function handle(req: Request, secret: string | undefined, store: St
     return { status: 400, body: { error: 'Invalid payload', fields: parsed.error.issues.map(i => `${i.path.join('.') || '(root)'}: ${i.message}`) } };
   }
   const p = parsed.data;
-  const existing = await store.findByAccession(p.filing.accession);
-  if (existing) return { status: 200, body: { id: existing.id, status: existing.status, duplicate: true } };
   const hash = await sha256Hex(p.filing.document_sha256 || raw);
   const cusips = cusipsOf(p);
   const form = normForm(p.filing.form);
-  const dup = await store.findDuplicate(cusips, hash, p.verdict.stage, form);
   const cik = normCik(p.filing.cik) || null;
   const ciks = [...new Set([...(p.filing.ciks ?? []).map(normCik), ...(cik ? [cik] : [])].filter(Boolean))];
+  const existing = await store.findByAccession(p.filing.accession);
+  if (existing) {
+    if (existing.status === 'new') {
+      const replaced = await store.replaceNew(existing.id, {
+        payload: json, payload_hash: hash, cusips, ciks,
+        extractor_version: p.extractor_version ?? null, received_at: new Date().toISOString(),
+      });
+      if (replaced) return { status: 200, body: { id: replaced.id, status: 'new', duplicate: false, replaced: true } };
+      // A reviewer changed the status between the read and conditional update.
+      const current = await store.findByAccession(p.filing.accession);
+      return { status: 200, body: { id: existing.id, status: current?.status ?? existing.status, duplicate: true } };
+    }
+    return { status: 200, body: { id: existing.id, status: existing.status, duplicate: true } };
+  }
+  const dup = await store.findDuplicate(cusips, hash, p.verdict.stage, form);
   const row = await store.insert({
     accession: p.filing.accession, form, filing_date: p.filing.filing_date,
     company: p.filing.company ?? null, cik, ciks,

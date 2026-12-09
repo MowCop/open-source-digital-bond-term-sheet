@@ -1,5 +1,5 @@
 import { assertEquals } from 'jsr:@std/assert@1';
-import { handle, type Store } from './handler.ts';
+import { handle, sha256Hex, type Store } from './handler.ts';
 
 const KEY = 'test-key';
 const payload = (accession = '0000000000-26-000001', cusip = '29390XAQ7', form = 'FWP', stage = 'final', sha?: string) => ({
@@ -12,8 +12,14 @@ function memStore() {
   const rows: Record<string, any>[] = [];
   const s: Store = {
     findByAccession: async a => (rows.find(r => r.accession === a) ?? null) as any,
+    replaceNew: async (id, row) => {
+      const r = rows.find(x => x.id === id);
+      if (!r || r.status !== 'new') return null;
+      Object.assign(r, row);
+      return { id: r.id, status: r.status };
+    },
     findDuplicate: async (c, h, st, f) => (rows.find(r => (r.stage === st && r.form === f && r.cusips.some((x: string) => c.includes(x))) || r.payload_hash === h) ?? null) as any,
-    insert: async row => { const r = { ...row, id: `id${rows.length + 1}` }; rows.push(r); return r as any; },
+    insert: async row => { const r = { received_at: '2026-12-08T00:00:00.000Z', ...row, id: `id${rows.length + 1}` }; rows.push(r); return r as any; },
   };
   return { rows, s };
 }
@@ -41,13 +47,36 @@ Deno.test('requires the v1 path', async () => {
   const { s } = memStore();
   assertEquals((await handle(req(payload(), KEY, '/edgar-intake/v2'), KEY, s)).status, 404);
 });
-Deno.test('resending the same filing creates no second record', async () => {
+Deno.test('re-extracting the same accession while new replaces the existing record', async () => {
   const { s, rows } = memStore();
   const a = await handle(req(payload()), KEY, s);
-  const b = await handle(req(payload()), KEY, s);
+  const firstReceivedAt = rows[0].received_at;
+  const next = payload('0000000000-26-000001', '06368M4K7', 'FWP', 'final', 'reextracted-doc');
+  next.extractor_version = 'bdt-extractor-4';
+  next.filing.cik = '0000927971';
+  next.filing.ciks = ['0000927971', '0001234'];
+  next.deal = { issuer: 'Re-extracted issuer' };
+  const b = await handle(req(next), KEY, s);
   assertEquals(a.body.duplicate, false);
-  assertEquals(b.body, { id: a.body.id, status: 'new', duplicate: true });
+  assertEquals(b.body, { id: a.body.id, status: 'new', duplicate: false, replaced: true });
   assertEquals(rows.length, 1);
+  assertEquals(rows[0].payload, next);
+  assertEquals(rows[0].payload_hash, await sha256Hex('reextracted-doc'));
+  assertEquals(rows[0].cusips, ['06368M4K7']);
+  assertEquals(rows[0].ciks, ['927971', '1234']);
+  assertEquals(rows[0].extractor_version, 'bdt-extractor-4');
+  assertEquals(rows[0].received_at === firstReceivedAt, false);
+});
+Deno.test('re-extracting the same accession after review leaves the record unchanged', async () => {
+  for (const status of ['in_review', 'linked', 'ignored', 'duplicate']) {
+    const { s, rows } = memStore();
+    const a = await handle(req(payload()), KEY, s);
+    rows[0].status = status;
+    const before = structuredClone(rows[0]);
+    const b = await handle(req(payload('0000000000-26-000001', '06368M4K7', 'FWP', 'final', 'reextracted-doc')), KEY, s);
+    assertEquals(b.body, { id: a.body.id, status, duplicate: true });
+    assertEquals(rows, [before]);
+  }
 });
 Deno.test('same CUSIP under another accession is stored as a duplicate', async () => {
   const { s, rows } = memStore();

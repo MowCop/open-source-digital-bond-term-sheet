@@ -11,6 +11,11 @@ const store: Store = {
     if (error) throw error;
     return data;
   },
+  async replaceNew(id, row) {
+    const { data, error } = await db.from(T).update(row).eq('id', id).eq('status', 'new').select('id,status').maybeSingle();
+    if (error) throw error;
+    return data;
+  },
   async findDuplicate(cusips, hash, stage, form) {
     if (cusips.length) {
       const { data, error } = await db.from(T).select('id').overlaps('cusips', cusips).eq('stage', stage).eq('form', form).neq('status', 'ignored').order('received_at').limit(1);
