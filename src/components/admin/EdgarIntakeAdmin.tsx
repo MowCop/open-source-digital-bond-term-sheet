@@ -15,7 +15,8 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { mapEdgarRecord, fillProposals, EDGAR_CROSSWALK_VERSION, type EdgarPayload, type EdgarMapping } from '@/lib/taxonomy/edgarCrosswalk';
 import { matchPreliminaries, type MatchRecord } from '@/lib/taxonomy/edgarMatch';
 import { STAGES } from '@/lib/termsheet/fields.js';
-import { stageLabel, dealToBdtState } from '@/lib/bdt-bridge';
+import { stageLabel, dealToBdtState, bdtStageForDeal } from '@/lib/bdt-bridge';
+import { edgarDealStage } from '@/lib/taxonomy/edgarCrosswalk';
 import { refreshAuto } from '@/lib/termsheet/index.js';
 import { canCreateNewDeal } from '@/lib/newDeal';
 import { queueEdgarProposals, queueEdgarTrancheProposals } from '@/lib/edgarHandoff';
@@ -98,7 +99,7 @@ export default function EdgarIntakeAdmin() {
 function RecordDialog({ row, rows, candidates, onClose }: { row: Row; rows: Row[]; candidates: { id: string; flags: string[]; strong?: true }[]; onClose: () => void }) {
   const qc = useQueryClient();
   const nav = useNavigate();
-  const { deals, createDeal } = useApp();
+  const { deals, createDeal, updateDealStage } = useApp();
   const p = payloadOf(row);
   const m: EdgarMapping = useMemo(() => mapEdgarRecord(p), [row.id]);
   const [dealPick, setDealPick] = useState<string>(() => {
@@ -124,6 +125,13 @@ function RecordDialog({ row, rows, candidates, onClose }: { row: Row; rows: Row[
     if (error) { toast.error(error.message); return; }
     const deal = deals.find(d => d.id === dealId);
     const state = (data?.bdt_state as any) ?? (deal ? dealToBdtState(deal) : { f: {} });
+    // The filing's stage (LAUNCH / PRICED) moves the deal forward, never backwards and never to Settled.
+    const target = edgarDealStage(m.stage);
+    if (deal && bdtStageForDeal(deal.stage) < m.stage) updateDealStage(dealId, target, `From EDGAR ${row.form} ${row.accession}`);
+    if (Number((state as any).stage ?? 0) < m.stage) {
+      (state as any).stage = m.stage;
+      await db.from('deals').update({ bdt_state: state }).eq('id', dealId);
+    }
     queueEdgarProposals(dealId, fillProposals(m, source, { f: {}, ...state }));
     queueEdgarTrancheProposals(dealId, laterTrancheGroups(m, p, source));
     if (!(await update({ status: 'linked', deal_id: dealId, matched_record_id: matched ?? row.matched_record_id }))) return;
@@ -137,8 +145,9 @@ function RecordDialog({ row, rows, candidates, onClose }: { row: Row; rows: Row[
     const bookrunners = parties.filter(x => x.Roles.some((r: string) => ['JOINT_BOOKRUNNER', 'LEAD_MANAGER', 'JOINT_LEAD_MANAGER', 'PLACEMENT_AGENT', 'UNDERWRITER'].includes(r)))
       .map(x => ({ name: x.PartyName as string, role: 'active' as const, isGlobalCoordinator: false }));
     if (!canCreateNewDeal(issuer, bookrunners)) { toast.error('A deal needs an issuer and at least one bookrunner; this filing names none. Create it by hand in New Deal.'); return; }
-    const draft = { issuerName: issuer, currency: '', size: '', tenor: '', coupon: '', stage: 'Mandate' as const, bookrunners };
+    const draft = { issuerName: issuer, currency: '', size: '', tenor: '', coupon: '', stage: edgarDealStage(m.stage), bookrunners };
     const bdtState = dealToBdtState({ ...draft, id: '', createdAt: new Date(), updatedAt: new Date(), stageHistory: [] } as any);
+    bdtState.stage = m.stage;
     bdtState.fieldMeta = {};
     refreshAuto(bdtState);
     // Structure only (labels and rate type); amounts, currencies and terms stay proposals.

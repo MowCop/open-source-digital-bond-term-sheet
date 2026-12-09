@@ -353,3 +353,8 @@ function mergeRows(cur: any[], add: any[], g: string) {
   }
   return out;
 }
+
+/** Deal lifecycle stage for an EDGAR filing stage: LAUNCH → Launched, PRICED → Priced. Never Settled. */
+export function edgarDealStage(stage: 4 | 5): 'Launched' | 'Priced' {
+  return stage === 5 ? 'Priced' : 'Launched';
+}
