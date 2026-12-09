@@ -85,8 +85,15 @@ Ignored records are excluded. It returns every candidate and never links on its 
 - A bad CUSIP check digit is stored and then flagged through the existing `unifiedChecks` once proposals are applied in a test state.
 - The BDT XML built after accepting all proposals for each fixture validates against the XSD with the existing validation.
 
+## Stage mapping (user correction, overrides the crosswalk's stage table)
+- Preliminary 424B2/424B3/424B5 maps to LAUNCH.
+- FWP pricing term sheet maps to PRICED.
+- Final 424B2/424B5 pricing supplement maps to PRICED, not FINAL. It is filed before settlement.
+- FINAL ("Settled") is never set from an EDGAR filing. It stays a stage the user sets after the settlement date.
+- The crosswalk reference copy is saved with this table corrected and a dated note on the change. Tests assert that no fixture ever yields FINAL.
+
 ## Conflicts and differences found
-- **Stage display names:** in `bdt-bridge.ts`, `FINAL` displays as "Settled", while the crosswalk calls it "Final terms" (`LAUNCH` displays as "Spread set / launch"). I will use the app's display names, as the brief asks, and note the difference in the README.
+- **Stage display names:** the app's display names are used. EDGAR never produces FINAL (see the stage mapping section).
 - **Paths via bdt-bridge:** the pure module reads `fields.js` directly, as explained above.
 - **The crosswalk prevails on the stage move:** matching "moves the stage LAUNCH → PRICED". This will be a proposed stage change that a person accepts, never automatic.
 - **Duplicate hashes:** the brief hashes the payload when there is no document hash. The crosswalk says to deduplicate on CUSIP first, then on the document hash. I will follow the crosswalk's order and treat a payload hash match only as an exact resend.

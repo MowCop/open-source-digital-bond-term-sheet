@@ -104,3 +104,5 @@
 - [x] Removed stage pills (Mandate/Announced/Books Open/Priced...) from deal list rows: Digital Term Sheet, Inbox, Dashboard
 
 - [x] Deal header: removed the "Closed" phase step and the uppercase size headline (e.g. "USD BENCHMARK") that followed the stage label, for every DTS deal
+
+- EDGAR intake & review queue (plan approved with stage correction: final 424B -> PRICED, never FINAL)
