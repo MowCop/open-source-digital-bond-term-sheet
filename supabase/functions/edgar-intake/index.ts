@@ -11,9 +11,9 @@ const store: Store = {
     if (error) throw error;
     return data;
   },
-  async findDuplicate(cusips, hash) {
+  async findDuplicate(cusips, hash, stage, form) {
     if (cusips.length) {
-      const { data, error } = await db.from(T).select('id').overlaps('cusips', cusips).neq('status', 'ignored').order('received_at').limit(1);
+      const { data, error } = await db.from(T).select('id').overlaps('cusips', cusips).eq('stage', stage).eq('form', form).neq('status', 'ignored').order('received_at').limit(1);
       if (error) throw error;
       if (data?.length) return data[0];
     }

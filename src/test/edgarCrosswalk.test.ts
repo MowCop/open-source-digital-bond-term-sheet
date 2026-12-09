@@ -5,6 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { mapEdgarRecord, edgarStage, fillProposals, type EdgarPayload, type EdgarMapping } from '@/lib/taxonomy/edgarCrosswalk';
 import { matchPreliminaries, type MatchRecord } from '@/lib/taxonomy/edgarMatch';
+import { matchTrancheTargets, applyTrancheValue, laterTrancheGroups } from '@/lib/edgarTrancheReview';
 import { identifierChecks, validCUSIP } from '@/lib/conventionChecks';
 import { emptyState, refreshAuto, buildXML } from '@/lib/termsheet/index.js';
 
@@ -191,5 +192,59 @@ describe('generated BDT XML validates against the XSD', () => {
     const r = spawnSync('xmllint', ['--noout', '--schema', xsd, file], { encoding: 'utf8' });
     expect(r.stderr).toContain('validates');
     expect(r.status).toBe(0);
+  });
+});
+
+describe('shared CUSIP between preliminary and final', () => {
+  const withCusip = (n: string, cusip: string) => { const p = fx(n); return { ...p, tranches: p.tranches.map(t => ({ ...t, cusip })) }; };
+  it('BMO FWP matches its preliminary with a strong "Same CUSIP" hint', () => {
+    const pre = { ...rec('bmo-pre', withCusip('bmo-prelim-424b2', '06368M4K7')), accession: '0001193125-26-480001' };
+    const m = matchPreliminaries(rec('bmo-f', fx('bmo-fwp')), [pre]);
+    expect(m).toEqual([{ id: 'bmo-pre', flags: ['Same CUSIP as 0001193125-26-480001'], strong: true }]);
+  });
+  it('CIKs match whether or not they are zero-padded', () => {
+    const f = fx('bmo-fwp');
+    const fin = { ...rec('bmo-f', f), ciks: (f.filing.ciks ?? []).map(c => c.replace(/^0+/, '')) };
+    expect(matchPreliminaries(fin, [rec('bmo-pre', fx('bmo-prelim-424b2'))]).map(x => x.id)).toEqual(['bmo-pre']);
+  });
+});
+
+describe('later EDGAR tranches go through review, matched by CUSIP then maturity year + coupon type', () => {
+  const MAT = 'IssuanceDataGroup/Product/Maturity/MaturityDate';
+  const tr = (id: string, label: string, rateType: 'fixed' | 'floating', extra: Record<string, unknown> = {}) => ({ id, label, rateType, currency: 'USD', amount: null, values: {}, ...extra });
+  const ws = (tranches: any[]) => ({ version: 1, shared: {}, plannedTotals: {}, fx: {}, tranches }) as any;
+  const g = (edgarIndex: number, cusip: string, maturityYear: number | null, rateType: any) => ({ edgarIndex, title: 't', cusip, maturityYear, rateType, items: [] });
+  it('matches by CUSIP first, even when the shape differs', () => {
+    const w = ws([tr('a', 'A', 'fixed'), tr('b', 'B', 'fixed', { values: { [MAT]: '2030-01-01' } }), tr('c', 'C', 'floating', { cusip: '06368M4K7' })]);
+    expect(matchTrancheTargets([g(1, '06368M4K7', 2030, 'fixed')], w)[1]).toEqual({ trancheId: 'c', by: 'cusip' });
+  });
+  it('then by maturity year + coupon type, never by position', () => {
+    const w = ws([tr('a', 'A', 'fixed'), tr('b', 'B', 'floating', { values: { [MAT]: '2031-06-01' } }), tr('c', 'C', 'fixed', { values: { [MAT]: '2031-06-01' } })]);
+    expect(matchTrancheTargets([g(1, '', 2031, 'fixed')], w)[1]).toEqual({ trancheId: 'c', by: 'maturity+coupon' });
+  });
+  it('asks the user to pick when nothing or several tranches match', () => {
+    const w = ws([tr('a', 'A', 'fixed'), tr('b', 'B', 'fixed'), tr('c', 'C', 'fixed')]);
+    expect(matchTrancheTargets([g(1, '', 2031, 'fixed')], w)[1].trancheId).toBeNull();
+    const two = ws([tr('a', 'A', 'fixed'), tr('b', 'B', 'fixed', { values: { [MAT]: '2031' } }), tr('c', 'C', 'fixed', { values: { [MAT]: '2031' } })]);
+    expect(matchTrancheTargets([g(1, '', 2031, 'fixed')], two)[1].trancheId).toBeNull();
+  });
+  it('two EDGAR tranches claiming one deal tranche both need a pick', () => {
+    const w = ws([tr('a', 'A', 'fixed'), tr('b', 'B', 'fixed', { values: { [MAT]: '2031' } })]);
+    const t = matchTrancheTargets([g(1, '', 2031, 'fixed'), g(2, '', 2031, 'fixed')], w);
+    expect([t[1].trancheId, t[2].trancheId]).toEqual([null, null]);
+  });
+  it('an accepted value changes only the unsaved target tranche and records the CUSIP', () => {
+    const w = ws([tr('a', 'A', 'fixed'), tr('b', 'B', 'fixed')]);
+    const n = applyTrancheValue(w, 'b', { p: MAT, l: 'Maturity', val: '2031-06-01', src: 's' }, '06368M4K7');
+    expect(n.tranches[1].values[MAT]).toBe('2031-06-01');
+    expect(n.tranches[1].cusip).toBe('06368M4K7');
+    expect(w.tranches[1].values[MAT]).toBeUndefined();
+    expect(n.tranches[0]).toBe(w.tranches[0]);
+  });
+  it('the admin handoff carries only tranches after A, with their EDGAR quotes', () => {
+    const p = fx('equinix-fwp');
+    const groups = laterTrancheGroups(mapEdgarRecord(p), p, 'EDGAR FWP x');
+    expect(groups.every(x => x.edgarIndex > 0)).toBe(true);
+    expect(groups.length).toBe(Math.max(0, p.tranches.length - 1));
   });
 });

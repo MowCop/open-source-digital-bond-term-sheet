@@ -11,7 +11,9 @@ import { Badge } from '@/components/ui/badge';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from '@/components/ui/dialog';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { toast } from 'sonner';
-import { Copy, Trash2, ArrowUp, ArrowDown, Plus, Settings2, ChevronDown, ChevronRight } from 'lucide-react';
+import { Copy, Trash2, ArrowUp, ArrowDown, Plus, Settings2, ChevronDown, ChevronRight, Check, X } from 'lucide-react';
+import { takeEdgarTrancheProposals, EDGAR_TRANCHE_EVENT } from '@/lib/edgarHandoff';
+import { matchTrancheTargets, applyTrancheValue, currentTrancheValue, type EdgarTrancheGroup, type TrancheTarget } from '@/lib/edgarTrancheReview';
 import { Fragment } from 'react';
 import TrancheStructureEditor, { parseStructureAmount } from './TrancheStructureEditor';
 import RateTypeInput from './RateTypeInput';
@@ -110,6 +112,30 @@ export default function DealTermSheets({ deal, canEdit, canEditField, onOpenAllF
   };
   const stop = (e: React.MouseEvent) => e.stopPropagation();
 
+  // EDGAR later-tranche proposals: Accept writes to the unsaved table only; Save persists.
+  const [edgar, setEdgar] = useState<(EdgarTrancheGroup & TrancheTarget)[]>([]);
+  useEffect(() => {
+    const pull = () => {
+      const got = takeEdgarTrancheProposals<EdgarTrancheGroup>(deal.id);
+      if (!got.length) return;
+      const targets = matchTrancheTargets(got, ws, savedState.f, savedState.ids ?? []);
+      setEdgar(got.map(g => ({ ...g, ...targets[g.edgarIndex] })));
+      toast.success(`${got.reduce((n, g) => n + g.items.length, 0)} EDGAR tranche values to review`);
+    };
+    pull();
+    const on = (e: Event) => { if ((e as CustomEvent).detail?.dealId === deal.id) pull(); };
+    window.addEventListener(EDGAR_TRANCHE_EVENT, on);
+    return () => window.removeEventListener(EDGAR_TRANCHE_EVENT, on);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [deal.id, ws]);
+  const dropItem = (gi: number, ii: number) => setEdgar(list => list.map((g, n) => n === gi ? { ...g, items: g.items.filter((_, m) => m !== ii) } : g).filter(g => g.items.length));
+  const acceptItem = (gi: number, ii: number) => {
+    const g = edgar[gi]; const it = g?.items[ii];
+    if (!g?.trancheId || !it) return;
+    setD(cur => applyTrancheValue(cur, g.trancheId!, it, g.cusip || undefined));
+    dropItem(gi, ii);
+  };
+
   const save = async (next: DealWorkspace, state: BdtState) => {
     const { error } = await supabase.from('deals').update({ deal_workspace: next as never, bdt_state: state as never, ipt: state.f[P.ipt] || null, guidance: state.f[P.guidance] || null }).eq('id', deal.id).select('id').single();
     if (error) { toast.error(`Could not save deal structure: ${error.message}`); return false; }
@@ -129,6 +155,48 @@ export default function DealTermSheets({ deal, canEdit, canEditField, onOpenAllF
         </span>
         {canEdit && <Button size="sm" variant="outline" className="ml-auto" onClick={() => setEditing(true)}><Settings2 className="h-3.5 w-3.5 mr-1" />Deal structure</Button>}
       </div>
+
+      {edgar.length > 0 && (
+        <div className="rounded-lg border border-primary/40 bg-primary/5 p-4 space-y-3" data-testid="edgar-tranche-review">
+          <div className="flex items-center justify-between">
+            <h3 className="text-sm font-medium">EDGAR values for later tranches</h3>
+            <Button size="sm" variant="ghost" onClick={() => setEdgar([])}>Ignore all</Button>
+          </div>
+          {edgar.map((g, gi) => {
+            const target = d.tranches.find(t => t.id === g.trancheId);
+            return (
+              <div key={g.edgarIndex} className="space-y-1.5">
+                <div className="flex flex-wrap items-center gap-2 text-xs">
+                  <span className="font-medium">{g.title}</span>
+                  <span className="text-muted-foreground">→</span>
+                  <Select value={g.trancheId ?? ''} onValueChange={v => setEdgar(list => list.map((x, n) => n === gi ? { ...x, trancheId: v, by: null, note: undefined } : x))}>
+                    <SelectTrigger className="h-7 w-40" aria-label={`Target tranche for ${g.title}`}><SelectValue placeholder="Pick target tranche" /></SelectTrigger>
+                    <SelectContent>{d.tranches.slice(1).map(t => <SelectItem key={t.id} value={t.id}>Tranche {t.label}</SelectItem>)}</SelectContent>
+                  </Select>
+                  {g.by && <Badge variant="outline">matched by {g.by === 'cusip' ? 'CUSIP' : 'maturity year + coupon type'}</Badge>}
+                  {g.note && <span className="text-amber-600">{g.note}</span>}
+                  {d.tranches.length < 2 && <span className="text-amber-600">Add a tranche first.</span>}
+                </div>
+                {g.items.map((it, ii) => (
+                  <div key={`${it.p}-${ii}`} className="flex items-center gap-3 rounded-md border border-border/50 bg-background/60 px-3 py-2">
+                    <div className="min-w-0 flex-1">
+                      <div className="text-xs font-medium truncate">{it.l}</div>
+                      <div className="text-[11px] text-muted-foreground truncate">
+                        <span className="line-through opacity-60">{(target && currentTrancheValue(target, it.p)) || 'empty'}</span>
+                        <span className="mx-1.5">→</span><span className="font-bold text-foreground">{it.val}</span>
+                      </div>
+                    </div>
+                    <span className="text-[10px] text-muted-foreground/60 truncate max-w-[260px]" title={it.src}>{it.src}</span>
+                    <Button size="icon" variant="ghost" className="h-7 w-7" disabled={!target || !canEdit} onClick={() => acceptItem(gi, ii)} title="Accept"><Check className="h-4 w-4 text-emerald-500" /></Button>
+                    <Button size="icon" variant="ghost" className="h-7 w-7" onClick={() => dropItem(gi, ii)} title="Ignore"><X className="h-4 w-4 text-muted-foreground" /></Button>
+                  </div>
+                ))}
+              </div>
+            );
+          })}
+          <p className="text-[11px] text-muted-foreground">Accepted values go into the table below; press Save to keep them.</p>
+        </div>
+      )}
 
       <div className="overflow-x-auto">
         <table className="w-full text-sm">

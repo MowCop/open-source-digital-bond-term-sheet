@@ -46,9 +46,14 @@ export const cusipsOf = (p: Payload) => [...new Set(p.tranches
   .map(t => typeof t.cusip === 'string' ? t.cusip.replace(/\s+/g, '').toUpperCase() : '')
   .filter(Boolean))];
 
+/** SEC CIKs arrive zero-padded or not; store them without leading zeros so matching is format-proof. */
+export const normCik = (c: string | null | undefined) => { const t = String(c ?? '').trim(); return t ? (t.replace(/^0+/, '') || '0') : ''; };
+export const normForm = (f: string) => f.trim().toUpperCase();
+
 export interface Store {
   findByAccession(accession: string): Promise<{ id: string; status: string } | null>;
-  findDuplicate(cusips: string[], hash: string): Promise<{ id: string } | null>;
+  /** Same document hash, or a shared CUSIP on an earlier record with the same stage AND form. A preliminary and its final share a CUSIP legitimately. */
+  findDuplicate(cusips: string[], hash: string, stage: string, form: string): Promise<{ id: string } | null>;
   insert(row: Record<string, unknown>): Promise<{ id: string; status: string }>;
 }
 
@@ -74,11 +79,13 @@ export async function handle(req: Request, secret: string | undefined, store: St
   if (existing) return { status: 200, body: { id: existing.id, status: existing.status, duplicate: true } };
   const hash = await sha256Hex(p.filing.document_sha256 || raw);
   const cusips = cusipsOf(p);
-  const dup = await store.findDuplicate(cusips, hash);
-  const ciks = [...new Set([...(p.filing.ciks ?? []), ...(p.filing.cik ? [p.filing.cik] : [])])];
+  const form = normForm(p.filing.form);
+  const dup = await store.findDuplicate(cusips, hash, p.verdict.stage, form);
+  const cik = normCik(p.filing.cik) || null;
+  const ciks = [...new Set([...(p.filing.ciks ?? []).map(normCik), ...(cik ? [cik] : [])].filter(Boolean))];
   const row = await store.insert({
-    accession: p.filing.accession, form: p.filing.form, filing_date: p.filing.filing_date,
-    company: p.filing.company ?? null, cik: p.filing.cik ?? null, ciks,
+    accession: p.filing.accession, form, filing_date: p.filing.filing_date,
+    company: p.filing.company ?? null, cik, ciks,
     registration_no: p.filing.registration_no ?? null, document_url: p.filing.document_url ?? null,
     stage: p.verdict.stage, instrument_type: p.verdict.instrument_type ?? null,
     payload: json, payload_hash: hash, cusips, extractor_version: p.extractor_version ?? null,

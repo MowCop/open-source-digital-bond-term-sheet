@@ -200,7 +200,7 @@ A final record updates an existing preliminary deal instead of creating a new on
 3. **Same notes:** same maturity year and same `coupon_type` (BMO: floating, 2028; Equinix: fixed, 2034). A blank year on the preliminary ("due 20") matches any year from the same issuer and shelf, flagged for confirmation.
 4. **In time:** the final is filed within 10 calendar days after the preliminary.
 
-When it matches, the final's values become proposals on the existing deal and the stage moves from `LAUNCH` to `PRICED`. When two preliminaries could match, nothing is applied and a person chooses. Two filings of the same document under different accession numbers (Virginia Power, filed by the issuing entity and by the sponsor) are one record: deduplicate on CUSIP, or on document hash when there is no CUSIP.
+When it matches, the final's values become proposals on the existing deal and the stage moves from `LAUNCH` to `PRICED`. When two preliminaries could match, nothing is applied and a person chooses. Two filings of the same document under different accession numbers (Virginia Power, filed by the issuing entity and by the sponsor) are one record: deduplicate on document hash, or on a shared CUSIP only when the earlier record has the same stage and the same form. A preliminary and its final share the CUSIP by design; that is the match case, not a duplicate, and a shared CUSIP is the strongest match hint.
 
 ## Test cases
 

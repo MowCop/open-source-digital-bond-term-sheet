@@ -2,17 +2,17 @@ import { assertEquals } from 'jsr:@std/assert@1';
 import { handle, type Store } from './handler.ts';
 
 const KEY = 'test-key';
-const payload = (accession = '0000000000-26-000001', cusip = '29390XAQ7') => ({
+const payload = (accession = '0000000000-26-000001', cusip = '29390XAQ7', form = 'FWP', stage = 'final', sha?: string) => ({
   source: 'edgar', extractor_version: 'bdt-extractor-3',
-  filing: { accession, form: 'FWP', filing_date: '2026-12-08', company: 'Equinix', cik: '0002015000', ciks: ['0002015000'], registration_no: '333-299680', document_url: 'https://www.sec.gov/x' },
-  verdict: { is_new_bond_offering: true, instrument_type: 'fixed', stage: 'final' },
+  filing: { accession, form, ...(sha ? { document_sha256: sha } : {}), filing_date: '2026-12-08', company: 'Equinix', cik: '0002015000', ciks: ['0002015000'], registration_no: '333-299680', document_url: 'https://www.sec.gov/x' },
+  verdict: { is_new_bond_offering: true, instrument_type: 'fixed', stage },
   deal: { issuer: 'Equinix' }, tranches: [{ cusip }], evidence: {},
 });
 function memStore() {
   const rows: Record<string, any>[] = [];
   const s: Store = {
     findByAccession: async a => (rows.find(r => r.accession === a) ?? null) as any,
-    findDuplicate: async (c, h) => (rows.find(r => r.cusips.some((x: string) => c.includes(x)) || r.payload_hash === h) ?? null) as any,
+    findDuplicate: async (c, h, st, f) => (rows.find(r => (r.stage === st && r.form === f && r.cusips.some((x: string) => c.includes(x))) || r.payload_hash === h) ?? null) as any,
     insert: async row => { const r = { ...row, id: `id${rows.length + 1}` }; rows.push(r); return r as any; },
   };
   return { rows, s };
@@ -62,4 +62,35 @@ Deno.test('stores the payload exactly as received', async () => {
   const p = payload('0000000000-26-000003', '');
   await handle(req(p), KEY, s);
   assertEquals(rows[0].payload, p);
+});
+
+Deno.test('BMO preliminary then FWP with the same CUSIP: the FWP stays new so matching works', async () => {
+  const { s, rows } = memStore();
+  const pre = await handle(req(payload('0001193125-26-480001', '06368M4K7', '424B2', 'preliminary', 'pre-doc')), KEY, s);
+  const fwp = await handle(req(payload('0001193125-26-489853', '06368M4K7', 'FWP', 'final', 'fwp-doc')), KEY, s);
+  assertEquals(pre.body.status, 'new');
+  assertEquals(fwp.body, { id: 'id2', status: 'new', duplicate: false });
+  assertEquals(rows[1].duplicate_of, null);
+});
+Deno.test('the same FWP under a second accession is a duplicate', async () => {
+  const { s, rows } = memStore();
+  await handle(req(payload('0001193125-26-480001', '06368M4K7', '424B2', 'preliminary', 'pre-doc')), KEY, s);
+  await handle(req(payload('0001193125-26-489853', '06368M4K7', 'FWP', 'final', 'fwp-doc')), KEY, s);
+  const again = await handle(req(payload('0001193125-26-489999', '06368M4K7', 'FWP', 'final', 'fwp-doc-resent')), KEY, s);
+  assertEquals(again.body.status, 'duplicate');
+  assertEquals(rows[2].duplicate_of, 'id2');
+});
+Deno.test('same document hash is a duplicate whatever the form', async () => {
+  const { s, rows } = memStore();
+  await handle(req(payload('a-1', '', '424B2', 'preliminary', 'same')), KEY, s);
+  await handle(req(payload('a-2', '', 'FWP', 'final', 'same')), KEY, s);
+  assertEquals(rows[1].status, 'duplicate');
+});
+Deno.test('CIKs are stored without leading zeros', async () => {
+  const { s, rows } = memStore();
+  const p = payload('c-1', '');
+  p.filing.cik = '0000927971'; p.filing.ciks = ['927971', '0001234'];
+  await handle(req(p), KEY, s);
+  assertEquals(rows[0].cik, '927971');
+  assertEquals(rows[0].ciks, ['927971', '1234']);
 });

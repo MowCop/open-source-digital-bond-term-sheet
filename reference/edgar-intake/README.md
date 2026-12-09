@@ -19,7 +19,8 @@ Content-Type: application/json
   - `401` when the key is missing or wrong.
   - `404` for any version other than `v1`.
   - `413` when the body is too large.
-- A different accession that shares a CUSIP with a stored record (or, without CUSIPs, has the same document hash) is stored with `status = duplicate` and `duplicate_of` set.
+- A different accession is stored with `status = duplicate` and `duplicate_of` set when it has the same document hash, or shares a CUSIP with an earlier record of the same stage AND the same form. A final (FWP or 424B) sharing a CUSIP with its preliminary stays `new`; the review screen shows "Same CUSIP as <preliminary accession>" as a strong match hint.
+- CIKs are stored without leading zeros (`cik` and `ciks`), whatever format the pipeline sends.
 
 The payload follows the example in the build brief. Required keys are `source: "edgar"`, `filing.accession`, `filing.form`, `filing.filing_date` (YYYY-MM-DD), `verdict.stage` (`preliminary|final`) and `tranches[]`. Every field inside `deal` and `tranches` may be null.
 
@@ -55,4 +56,4 @@ The files in `fixtures/` are placeholders built from the crosswalk's Test cases 
 
 - The vendored `refreshAuto` regenerates `AdditionalIssuanceInformation` from the `ext` envelope fields. Terms with no BDT home are therefore proposed as text in `x:notes`, and `refreshAuto` mirrors them into `AdditionalIssuanceInformation`.
 - Floating-rate proposals also fill the app's `x:referenceRate` and `x:floatingMargin` boxes, so the Deal Checker's floating-rate rules see them.
-- Deal-wide and Tranche A proposals open in the deal's existing review panel. Later-tranche values are added to empty workspace fields only when the reviewer clicks "Add Tranche B+ values to empty fields".
+- Deal-wide and Tranche A proposals open in the deal's All fields review panel. Later-tranche (B+) values open in a review on the Deal term sheets tab with Accept / Ignore per value and the EDGAR quote; accepted values change the unsaved table only and are kept when the user presses Save. EDGAR tranches are matched to the deal's tranches by CUSIP, then by maturity year + coupon type; when that is missing or ambiguous the user picks the target tranche — never by position. Accepting a value records the EDGAR CUSIP on the deal tranche.

@@ -19,6 +19,8 @@ export interface Tranche {
   amount: number | null;
   tenor?: string;
   seniority?: import("./trancheFields").Seniority;
+  /** CUSIP recorded when an EDGAR value is accepted for this tranche; used to match later filings. */
+  cusip?: string;
   values: Record<string, unknown>;
 }
 

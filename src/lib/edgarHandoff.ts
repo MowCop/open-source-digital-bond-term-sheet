@@ -12,3 +12,18 @@ export function takeEdgarProposals<T>(dealId: string): T[] {
   sessionStorage.removeItem(KEY(dealId));
   try { const v = JSON.parse(raw); return Array.isArray(v) ? v : []; } catch { return []; }
 }
+
+/** Later-tranche (B+) EDGAR proposals for the Deal term sheets table; same session-only handoff. */
+const TKEY = (dealId: string) => `vdr:edgarTrancheProposals:${dealId}`;
+export const EDGAR_TRANCHE_EVENT = 'vdr:edgar-tranche-proposals';
+export function queueEdgarTrancheProposals(dealId: string, groups: unknown[]) {
+  if (!groups.length) return;
+  sessionStorage.setItem(TKEY(dealId), JSON.stringify(groups));
+  window.dispatchEvent(new CustomEvent(EDGAR_TRANCHE_EVENT, { detail: { dealId } }));
+}
+export function takeEdgarTrancheProposals<T>(dealId: string): T[] {
+  const raw = sessionStorage.getItem(TKEY(dealId));
+  if (!raw) return [];
+  sessionStorage.removeItem(TKEY(dealId));
+  try { const v = JSON.parse(raw); return Array.isArray(v) ? v : []; } catch { return []; }
+}

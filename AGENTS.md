@@ -35,5 +35,5 @@
 - Per-tranche View/XML/DLT use trancheBdtState (src/lib/trancheState.ts); DLT edits Tranche A only.
 - Co-Pilot grouped commands use _shared/copilot-commands.ts to preview scoped edits; copilot_execute_command atomically checks saved terms/workspace/notes and term-editor rights, applies snapshots and audits. No agent execution tool; historical publications stay unchanged and existing bulletin text is invalidated, never silently rewritten.
 - Key Co-Pilot by deal ID (missing deal ≠ membership failure); size 'before' from saved terms.
-- EDGAR intake: raw payloads in public.edgar_intake_records; pure crosswalk src/lib/taxonomy/edgarCrosswalk.ts yields proposals only, never FINAL (reference/edgar-intake/).
+- EDGAR intake: raw payloads in public.edgar_intake_records; pure crosswalk src/lib/taxonomy/edgarCrosswalk.ts yields proposals only, never FINAL (reference/edgar-intake/). B+ review: src/lib/edgarTrancheReview.ts.
 - Tranche row edits: src/lib/trancheRows.ts, shared by Deal structure and the inline Deal term sheets table (same save).

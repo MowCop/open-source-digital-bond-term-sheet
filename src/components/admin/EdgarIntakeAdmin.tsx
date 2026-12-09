@@ -18,7 +18,8 @@ import { STAGES } from '@/lib/termsheet/fields.js';
 import { stageLabel, dealToBdtState } from '@/lib/bdt-bridge';
 import { refreshAuto } from '@/lib/termsheet/index.js';
 import { canCreateNewDeal } from '@/lib/newDeal';
-import { queueEdgarProposals } from '@/lib/edgarHandoff';
+import { queueEdgarProposals, queueEdgarTrancheProposals } from '@/lib/edgarHandoff';
+import { laterTrancheGroups } from '@/lib/edgarTrancheReview';
 import { useApp } from '@/context/AppContext';
 import type { DealWorkspace } from '@/lib/dealWorkspace';
 
@@ -26,7 +27,7 @@ type Row = Tables<'edgar_intake_records'>;
 const db = supabase as any;
 const letter = (i: number) => String.fromCharCode(65 + i);
 const payloadOf = (r: Row) => r.payload as unknown as EdgarPayload;
-const asMatch = (r: Row): MatchRecord => ({ id: r.id, stage: r.stage as MatchRecord['stage'], status: r.status, filing_date: r.filing_date, ciks: r.ciks ?? [], registration_no: r.registration_no, tranches: payloadOf(r).tranches ?? [] });
+const asMatch = (r: Row): MatchRecord => ({ id: r.id, stage: r.stage as MatchRecord['stage'], status: r.status, filing_date: r.filing_date, ciks: r.ciks ?? [], registration_no: r.registration_no, accession: r.accession, tranches: payloadOf(r).tranches ?? [] });
 const sizeOf = (r: Row) => {
   const t = payloadOf(r).tranches ?? [];
   const by: Record<string, number> = {};
@@ -91,7 +92,7 @@ export default function EdgarIntakeAdmin() {
   );
 }
 
-function RecordDialog({ row, rows, candidates, onClose }: { row: Row; rows: Row[]; candidates: { id: string; flags: string[] }[]; onClose: () => void }) {
+function RecordDialog({ row, rows, candidates, onClose }: { row: Row; rows: Row[]; candidates: { id: string; flags: string[]; strong?: true }[]; onClose: () => void }) {
   const qc = useQueryClient();
   const nav = useNavigate();
   const { deals, createDeal } = useApp();
@@ -114,13 +115,14 @@ function RecordDialog({ row, rows, candidates, onClose }: { row: Row; rows: Row[
     return true;
   };
 
-  /** Hands Tranche A / deal-wide proposals to the deal's Fill panel; later tranches only to empty workspace slots on request. */
+  /** Hands Tranche A / deal-wide proposals to All fields and later tranches to the Deal term sheets review; nothing is written until the user saves. */
   const openInDeal = async (dealId: string, matched?: string) => {
     const { data, error } = await db.from('deals').select('bdt_state').eq('id', dealId).single();
     if (error) { toast.error(error.message); return; }
     const deal = deals.find(d => d.id === dealId);
     const state = (data?.bdt_state as any) ?? (deal ? dealToBdtState(deal) : { f: {} });
     queueEdgarProposals(dealId, fillProposals(m, source, { f: {}, ...state }));
+    queueEdgarTrancheProposals(dealId, laterTrancheGroups(m, p, source));
     if (!(await update({ status: 'linked', deal_id: dealId, matched_record_id: matched ?? row.matched_record_id }))) return;
     onClose();
     nav(`/deals?dealId=${encodeURIComponent(dealId)}`);
@@ -139,31 +141,16 @@ function RecordDialog({ row, rows, candidates, onClose }: { row: Row; rows: Row[
     // Structure only (labels and rate type); amounts, currencies and terms stay proposals.
     const ws: DealWorkspace = { version: 1, shared: {}, plannedTotals: {}, fx: {}, tranches: (tranches.length ? tranches : [{}]).map((t: any, i: number) => ({
       id: `tr_edgar_${i}`, label: letter(i), rateType: t.coupon_type === 'floating' ? 'floating' : t.coupon_type === 'zero_coupon' ? 'zero' : 'fixed', currency: '', amount: null, values: {},
+      ...(typeof t.cusip === 'string' && t.cusip.trim() ? { cusip: t.cusip.replace(/\s+/g, '').toUpperCase() } : {}),
     })) };
     const created = createDeal({ ...draft, bdtState } as any, undefined, { workspace: ws });
     // createDeal persists asynchronously; queue now so the Fill panel picks the proposals up when it mounts.
     queueEdgarProposals(created.id, fillProposals(m, source, bdtState as any));
+    queueEdgarTrancheProposals(created.id, laterTrancheGroups(m, p, source));
     if (await update({ status: 'linked', deal_id: created.id })) { onClose(); nav(`/deals?dealId=${encodeURIComponent(created.id)}`); }
   };
 
-  const laterTranches = m.proposals.filter(x => x.tranche != null && x.tranche > 0 && x.path);
-  const applyLaterTranches = async () => {
-    const dealId = row.deal_id;
-    if (!dealId) return;
-    const { data, error } = await db.from('deals').select('deal_workspace').eq('id', dealId).single();
-    if (error || !data?.deal_workspace) { toast.error('Open the deal and save its structure first'); return; }
-    const ws = data.deal_workspace as DealWorkspace;
-    let n = 0;
-    for (const x of laterTranches) {
-      const t = ws.tranches[x.tranche!];
-      if (!t) continue;
-      if (String(t.values?.[x.path!] ?? '').trim()) continue; // never overwrite a recorded value
-      t.values = { ...(t.values ?? {}), [x.path!]: x.value }; n++;
-    }
-    if (!n) { toast.info('Nothing to add: those tranche values are already recorded or the tranches do not exist yet'); return; }
-    const { error: e2 } = await db.from('deals').update({ deal_workspace: ws }).eq('id', dealId);
-    if (e2) toast.error(e2.message); else toast.success(`${n} later-tranche values added to empty fields`);
-  };
+  const hasLater = m.proposals.some(x => x.tranche != null && x.tranche > 0 && x.path);
 
   return (
     <Dialog open onOpenChange={o => !o && onClose()}>
@@ -193,7 +180,7 @@ function RecordDialog({ row, rows, candidates, onClose }: { row: Row; rows: Row[
             : candidates.length === 0 ? <p className="text-muted-foreground">No preliminary on file matches this final filing. Create a deal, or link it to an existing one.</p>
             : <div className="space-y-1">{candidates.map(c => { const pre = rows.find(r => r.id === c.id); return (
               <div key={c.id} className="flex items-center justify-between gap-2">
-                <span>{pre?.form} {pre?.accession} · filed {pre?.filing_date}{pre?.deal_id ? ` · deal ${pre.deal_id}` : ' · not linked to a deal'}{c.flags.map(f => <Badge key={f} variant="outline" className="ml-2">{f}</Badge>)}</span>
+                <span>{pre?.form} {pre?.accession} · filed {pre?.filing_date}{pre?.deal_id ? ` · deal ${pre.deal_id}` : ' · not linked to a deal'}{c.flags.map(f => <Badge key={f} variant={c.strong ? 'default' : 'outline'} className="ml-2">{f}</Badge>)}</span>
                 {pre?.deal_id && <Button size="sm" onClick={() => openInDeal(pre.deal_id!, c.id)}>Update that deal</Button>}
               </div>); })}
               {candidates.length > 1 && <p className="text-amber-600">More than one preliminary matches: choose one. Nothing is applied until you do.</p>}
@@ -213,12 +200,7 @@ function RecordDialog({ row, rows, candidates, onClose }: { row: Row; rows: Row[
           <Button variant="ghost" disabled={!reason.trim()} onClick={async () => { if (await update({ status: 'ignored', ignore_reason: reason.trim() })) onClose(); }}>Ignore</Button>
           <Button variant="ghost" onClick={async () => { if (await update({ status: 'duplicate' })) onClose(); }}>Mark duplicate</Button>
         </div>
-        {row.deal_id && laterTranches.length > 0 && (
-          <div className="flex items-center gap-2 text-sm">
-            <Button size="sm" variant="outline" onClick={applyLaterTranches}>Add Tranche B+ values to empty fields</Button>
-            <span className="text-muted-foreground">Fills only empty fields in the linked deal's later tranches; recorded values are never overwritten.</span>
-          </div>
-        )}
+        {hasLater && <p className="text-xs text-muted-foreground">Tranche B+ values open in the deal's Deal term sheets review for Accept / Ignore, matched to the deal's tranches by CUSIP, then maturity year + coupon type; anything unmatched asks you to pick the tranche.</p>}
 
         {groups.map(g => {
           const list = m.proposals.filter(x => x.tranche === g.tranche);
@@ -249,7 +231,7 @@ function RecordDialog({ row, rows, candidates, onClose }: { row: Row; rows: Row[
             </section>
           );
         })}
-        <p className="text-xs text-muted-foreground">Crosswalk {EDGAR_CROSSWALK_VERSION} · extractor {row.extractor_version ?? '—'} · Deal-wide and Tranche A proposals open in the deal's review panel for Accept / Ignore; the deal is saved only when you press Save.</p>
+        <p className="text-xs text-muted-foreground">Crosswalk {EDGAR_CROSSWALK_VERSION} · extractor {row.extractor_version ?? '—'} · Deal-wide and Tranche A proposals open in All fields, later tranches in Deal term sheets, each for Accept / Ignore; the deal is saved only when you press Save.</p>
       </DialogContent>
     </Dialog>
   );
