@@ -17,7 +17,7 @@ import { matchTrancheTargets, applyTrancheValue, currentTrancheValue, type Edgar
 import { Fragment } from 'react';
 import TrancheStructureEditor, { parseStructureAmount } from './TrancheStructureEditor';
 import RateTypeInput from './RateTypeInput';
-import { updateTranche, removeTranche, addTranche, needsRemoveConfirm, liveCurrencyTotals, allocatedUsd } from '@/lib/trancheRows';
+import { updateTranche, removeTranche, addTranche, needsRemoveConfirm, liveCurrencyTotals, allocatedUsd, syncTrancheDetails } from '@/lib/trancheRows';
 import TranchePanel, { type TrancheSave } from './TranchePanel';
 import { dealBorrowerName } from '@/lib/borrowerName';
 import { emitDtsSaved } from '@/lib/dtsSaveEvent';
@@ -68,9 +68,12 @@ export default function DealTermSheets({ deal, canEdit, canEditField, onOpenAllF
   }, [expanded, popped]);
 
   const saveTranche = async (t: Tranche, isFirst: boolean, s: TrancheSave) => {
-    const next = { ...ws, tranches: ws.tranches.map(x => x.id === t.id ? { ...x, ...s.details, seniority: s.seniority, values: isFirst ? x.values : s.own } : x) };
-    const state = bdt ? { ...bdt, f: { ...s.main }, fieldMeta: s.fieldMeta } : null;
-    if(state&&isFirst){state.f['IssuanceDataGroup/Issuance/SpecifiedCurrency']=s.details.currency;state.f['IssuanceDataGroup/Product/AggregateNominalAmount/Currency']=s.details.currency;state.f['IssuanceDataGroup/Product/AggregateNominalAmount/Value']=s.details.amount==null?'':String(s.details.amount);state.f['IssuanceDataGroup/Product/InterestPayment/InterestType']=s.details.rateType==='floating'?'FLOATING':s.details.rateType==='zero'?'ZERO_COUPON':'FIXED';state.template=s.details.rateType;}
+    let next = { ...ws, tranches: ws.tranches.map(x => x.id === t.id ? { ...x, ...s.details, seniority: s.seniority, values: isFirst ? x.values : s.own } : x) };
+    let state = bdt ? { ...bdt, f: { ...s.main }, fieldMeta: s.fieldMeta } : null;
+    if (state) {
+      const synced = syncTrancheDetails(state, next, t.id, s.details);
+      next = synced.ws; state = synced.state;
+    }
     if (state && canEditField && !canEditField('status')) {
       for (const p of Object.keys(state.f)) if (!canEditField(p)) state.f[p] = main[p];
     }
@@ -132,14 +135,21 @@ export default function DealTermSheets({ deal, canEdit, canEditField, onOpenAllF
   const acceptItem = (gi: number, ii: number) => {
     const g = edgar[gi]; const it = g?.items[ii];
     if (!g?.trancheId || !it) return;
-    setD(cur => applyTrancheValue(cur, g.trancheId!, it, g.cusip || undefined));
+    const applied = applyTrancheValue(draftState, d, g.trancheId, it, g.cusip || undefined);
+    setD(applied.ws); setDraftState(applied.state);
     dropItem(gi, ii);
   };
 
   const save = async (next: DealWorkspace, state: BdtState) => {
-    const { error } = await supabase.from('deals').update({ deal_workspace: next as never, bdt_state: state as never, ipt: state.f[P.ipt] || null, guidance: state.f[P.guidance] || null }).eq('id', deal.id).select('id').single();
+    let syncedWs = next;
+    let syncedState = state;
+    for (const t of next.tranches) {
+      const synced = syncTrancheDetails(syncedState, syncedWs, t.id, t);
+      syncedWs = synced.ws; syncedState = synced.state;
+    }
+    const { error } = await supabase.from('deals').update({ deal_workspace: syncedWs as never, bdt_state: syncedState as never, ipt: syncedState.f[P.ipt] || null, guidance: syncedState.f[P.guidance] || null }).eq('id', deal.id).select('id').single();
     if (error) { toast.error(`Could not save deal structure: ${error.message}`); return false; }
-    setWs(next); emitDtsSaved({ dealId: deal.id, ws: next, state }); window.dispatchEvent(new Event('vdr:copilot-approved')); toast.success('Deal structure saved'); return true;
+    setWs(syncedWs); emitDtsSaved({ dealId: deal.id, ws: syncedWs, state: syncedState }); window.dispatchEvent(new Event('vdr:copilot-approved')); toast.success('Deal structure saved'); return true;
   };
 
   return (

@@ -5,11 +5,14 @@
  */
 import type { EdgarMapping, EdgarPayload } from '@/lib/taxonomy/edgarCrosswalk';
 import type { DealWorkspace, RateType, Tranche } from '@/lib/dealWorkspace';
+import type { BdtState } from '@/lib/bdt-bridge';
 import { scopeOf } from '@/lib/trancheFields';
+import { syncTrancheDetails } from '@/lib/trancheRows';
 
 export const AMOUNT_PATH = 'IssuanceDataGroup/Product/AggregateNominalAmount/Value';
 export const CCY_PATHS = ['IssuanceDataGroup/Issuance/SpecifiedCurrency', 'IssuanceDataGroup/Product/AggregateNominalAmount/Currency'];
 const MAT = 'IssuanceDataGroup/Product/Maturity/MaturityDate';
+const RATE = 'IssuanceDataGroup/Product/InterestPayment/InterestType';
 
 export interface EdgarTrancheItem { p: string; l: string; val: string; src: string }
 export interface EdgarTrancheGroup { edgarIndex: number; title: string; cusip: string; maturityYear: number | null; rateType: RateType | null; items: EdgarTrancheItem[] }
@@ -80,16 +83,18 @@ export function currentTrancheValue(t: Tranche, p: string): string {
   return String(t.values?.[p] ?? '');
 }
 
-/** Applies one accepted value to the unsaved workspace; the user still saves. Records the EDGAR CUSIP on the tranche. */
-export function applyTrancheValue(ws: DealWorkspace, trancheId: string, item: EdgarTrancheItem, cusip?: string): DealWorkspace {
-  return {
-    ...ws, tranches: ws.tranches.map(t => {
-      if (t.id !== trancheId) return t;
-      const n: Tranche = { ...t, values: { ...t.values }, ...(cusip && !t.cusip ? { cusip } : {}) };
-      if (item.p === AMOUNT_PATH) { const v = Number(item.val); n.amount = Number.isFinite(v) ? v : t.amount; }
-      else if (CCY_PATHS.includes(item.p)) n.currency = item.val;
-      else n.values[item.p] = item.val;
-      return n;
-    }),
-  };
+/** Applies one accepted value to unsaved state; the user still saves. Records the EDGAR CUSIP on the tranche. */
+export function applyTrancheValue(state: BdtState, ws: DealWorkspace, trancheId: string, item: EdgarTrancheItem, cusip?: string): { state: BdtState; ws: DealWorkspace } {
+  let details: Pick<Tranche, 'amount' | 'currency' | 'rateType'> | null = null;
+  const tranches = ws.tranches.map(t => {
+    if (t.id !== trancheId) return t;
+    const n: Tranche = { ...t, values: { ...t.values }, ...(cusip && !t.cusip ? { cusip } : {}) };
+    if (item.p === AMOUNT_PATH) { const v = Number(item.val); n.amount = Number.isFinite(v) ? v : t.amount; }
+    else if (CCY_PATHS.includes(item.p)) n.currency = item.val;
+    else if (item.p === RATE) n.rateType = rateOf(item.val) ?? t.rateType;
+    else n.values[item.p] = item.val;
+    details = { amount: n.amount, currency: n.currency, rateType: n.rateType };
+    return n;
+  });
+  return details ? syncTrancheDetails(state, { ...ws, tranches }, trancheId, details) : { state, ws };
 }

@@ -26,3 +26,8 @@ Selecting a tranche must show that tranche's currency, amount (Size) and tenor, 
 - **Checked live:** signed-in Sasol table headers `Tranche · Ccy / Amount · USD eq. · Type · IPT/Spread Guidance · Tenor`, rows A–E showing `FRN` (D `FXD`), and the Deal structure dialog showing FRN / FXD.
 ## Inline editing on Deal term sheets
 Term editors edit Ccy, Amount, Type, IPT/Spread and Tenor directly in the table, add or delete tranches, and Save/Cancel; totals and the USD aggregate recalc live from the draft. A manually entered aggregate is shown as "(entered)" beside the calculated tranche sum; tranches without amounts are skipped, never guessed.
+
+## Shared amount, currency and rate-type synchronisation
+`syncTrancheDetails` in `src/lib/trancheRows.ts` is the single write path that aligns workspace details with their BDT representations. Tranche A updates the main nominal amount, existing issuance total, currency aliases, interest type and template; later tranches update their own nominal amount, existing total alias, currency aliases and interest type. It does not change confirmation metadata or make unpublished terms public.
+
+The inline table and Deal structure dialog synchronise every tranche on their shared save. The expanded/popped-out tranche panel and accepted EDGAR tranche proposals use the same helper. Successful saves emit the synced state and workspace, so Standard Text and the live message preview read the same values. Regression coverage includes Tranche A amount/rate edits, Tranche C after field metadata exists (no stale amount or `BENCHMARK`), EDGAR proposals, the actual table save event and live-preview consumption.

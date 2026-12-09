@@ -235,11 +235,26 @@ describe('later EDGAR tranches go through review, matched by CUSIP then maturity
   });
   it('an accepted value changes only the unsaved target tranche and records the CUSIP', () => {
     const w = ws([tr('a', 'A', 'fixed'), tr('b', 'B', 'fixed')]);
-    const n = applyTrancheValue(w, 'b', { p: MAT, l: 'Maturity', val: '2031-06-01', src: 's' }, '06368M4K7');
-    expect(n.tranches[1].values[MAT]).toBe('2031-06-01');
-    expect(n.tranches[1].cusip).toBe('06368M4K7');
+    const n = applyTrancheValue(emptyState(), w, 'b', { p: MAT, l: 'Maturity', val: '2031-06-01', src: 's' }, '06368M4K7');
+    expect(n.ws.tranches[1].values[MAT]).toBe('2031-06-01');
+    expect(n.ws.tranches[1].cusip).toBe('06368M4K7');
     expect(w.tranches[1].values[MAT]).toBeUndefined();
-    expect(n.tranches[0]).toBe(w.tranches[0]);
+    expect(n.ws.tranches[0]).toBe(w.tranches[0]);
+  });
+  it('accepted amount, currency and rate proposals use the shared tranche sync', () => {
+    const w = ws([tr('a', 'A', 'fixed'), tr('b', 'B', 'fixed', { amount: 300000000, values: { [I + 'TotalAggregateAmount/Value']: '300000000' } })]);
+    let n = applyTrancheValue(emptyState(), w, 'b', { p: PR + 'AggregateNominalAmount/Value', l: 'Amount', val: '350000000', src: 's' });
+    n = applyTrancheValue(n.state, n.ws, 'b', { p: I + 'SpecifiedCurrency', l: 'Currency', val: 'EUR', src: 's' });
+    n = applyTrancheValue(n.state, n.ws, 'b', { p: IP + 'InterestType', l: 'Rate', val: 'FLOATING', src: 's' });
+    expect(n.ws.tranches[1]).toMatchObject({ amount: 350000000, currency: 'EUR', rateType: 'floating' });
+    expect(n.ws.tranches[1].values).toMatchObject({
+      [PR + 'AggregateNominalAmount/Value']: '350000000',
+      [I + 'TotalAggregateAmount/Value']: '350000000',
+      [I + 'SpecifiedCurrency']: 'EUR',
+      [PR + 'AggregateNominalAmount/Currency']: 'EUR',
+      [IP + 'InterestType']: 'FLOATING',
+    });
+    expect(n.ws.tranches[0]).toBe(w.tranches[0]);
   });
   it('the admin handoff carries only tranches after A, with their EDGAR quotes', () => {
     const p = fx('equinix-fwp');

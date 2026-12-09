@@ -9,6 +9,7 @@
 - This iteration is fixed-rate single tranche only. No coupon-type switcher.
 
 ## Tasks
+- [x] Fix Project monitoring finding 804d87c7: one shared tranche amount/currency/rate-type sync for table, structure, panel and EDGAR saves; Standard Text and live preview regressions; 434 tests passed.
 - [x] Add predictive rate-type entry in Deal structure: FR → FRN and FX → FXD, independently per tranche; 25 tests passed and signed-in typing/Enter/cancel checked without saving real terms.
 - [x] Fix spread inheritance so typing into A never fills B–E; 43 tests passed; signed-in Sasol A=50bp/C=75bp left B/D/E blank, cancellation preserved saved terms.
 - [x] Remove Deal structure duplicate buttons and add editable IPTs/Spread per tranche; 18 tests passed and signed-in Sasol independent draft entry/cancel checked without saving real terms.
