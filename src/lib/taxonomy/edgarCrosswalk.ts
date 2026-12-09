@@ -5,6 +5,8 @@
  * are re-checked against the dictionary's enum lists before being proposed.
  */
 import { FIELDS, E } from '../termsheet/fields.js';
+import { ratingsLabel, roleLabel } from './labels';
+import { mergeParties, pendingParties, type PartyRow } from './partyReview';
 
 export const EDGAR_CROSSWALK_VERSION = 'edgar-bdt-1.0.0';
 
@@ -24,6 +26,8 @@ export interface EdgarProposal {
   quote: string | null;
   kind: ProposalKind;
   flag?: string;
+  /** parties only: EDGAR quotes keyed by evidence path (deal.bookrunners, deal.managers …) for section headers */
+  quotes?: Record<string, string>;
 }
 export interface EdgarItem { tranche: number | null; label: string; value: string; destination: string; quote: string | null }
 export interface EdgarGap { code: string; tranche: number | null; message: string }
@@ -143,7 +147,11 @@ export function mapEdgarRecord(p: EdgarPayload): EdgarMapping {
   if (bookrunners.length === 1 && managers.length === 1) soleFlag = true;
   if (soleFlag) gap('sole_bookrunner', null, 'Sole bookrunner: PartyRoleType has no sole-bookrunner code (proposed JOINT_BOOKRUNNER).');
   if (agentFlag) gap('mtn_agent', null, 'MTN / purchasing agents: no exact PartyRoleType (proposed PLACEMENT_AGENT).');
-  if (parties.length) addGroup(null, 'parties', 'Parties list', parties.map(x => `${x.PartyName} (${x.Roles.join(', ')})`).join('; '), parties, quote('deal.managers'), quote('deal.managers') ? 'quote' : 'derived', soleFlag || agentFlag ? 'role needs a person' : undefined);
+  if (parties.length) {
+    const partyQuotes = Object.fromEntries(Object.entries(ev).filter(([k, v]) => /^deal\.(issuer|guarantor|managers|bookrunners|co_managers|lead_managers|joint_lead_managers|global_coordinators|underwriters|trustee|agents|calculation_agent)$/.test(k) && typeof v === 'string')) as Record<string, string>;
+    addGroup(null, 'parties', 'Parties list', parties.map(x => `${x.PartyName} (${x.Roles.map(roleLabel).join(', ')})`).join('; '), parties, quote('deal.managers'), quote('deal.managers') ? 'quote' : 'derived', soleFlag || agentFlag ? 'role needs a person' : undefined);
+    out.proposals[out.proposals.length - 1].quotes = partyQuotes;
+  }
 
   const settle = str(deal.settlement_date);
   add(null, I + 'PricingDate', str(deal.pricing_date), quote('deal.pricing_date'));
@@ -168,7 +176,7 @@ export function mapEdgarRecord(p: EdgarPayload): EdgarMapping {
     const o = str(r?.outlook).toUpperCase();
     rRows.push({ RatingAgency: ag[1], RatingValue: str(r?.rating ?? r?.value), RatingOutlook: OUTLOOK.includes(o) ? o : '' });
   }
-  if (rRows.length) addGroup(null, 'ratings', 'Ratings list', rRows.map(r => `${r.RatingAgency} ${r.RatingValue}${r.RatingOutlook ? ' ' + r.RatingOutlook : ''}`).join(', '), rRows, quote('deal.ratings'), quote('deal.ratings') ? 'quote' : 'derived');
+  if (rRows.length) addGroup(null, 'ratings', 'Ratings list', ratingsLabel(rRows), rRows, quote('deal.ratings'), quote('deal.ratings') ? 'quote' : 'derived');
   const doc = { DocumentName: `${p.filing.form} (EDGAR ${p.filing.accession})`, DocumentDate: p.filing.filing_date, DocumentLink: str(p.filing.document_url), DocumentVersion: '' };
   addGroup(null, 'docs', 'Documentation', doc.DocumentName, [doc], null, 'derived');
   add(null, I + 'Programme/ProgrammeIdentifier', str(p.filing.registration_no), null, 'derived');
@@ -316,7 +324,9 @@ export function mapEdgarRecord(p: EdgarPayload): EdgarMapping {
   return out;
 }
 
-export interface FillProposal { kind: 'field' | 'group'; p?: string; g?: string; l: string; val: string; cur: string; src: string; payload?: unknown }
+export interface FillProposal { kind: 'field' | 'group'; p?: string; g?: string; l: string; val: string; cur: string; src: string; payload?: unknown;
+  /** parties only: proposed rows still to review (Accept / Ignore per row), merged into the current list on accept */
+  rows?: PartyRow[]; quotes?: Record<string, string> }
 /** Proposals for the existing Fill review panel (deal-wide + Tranche A); later tranches stay separate. */
 export function fillProposals(m: EdgarMapping, source: string, current: { f: Record<string, unknown> } & Record<string, unknown>): FillProposal[] {
   return m.proposals.filter(x => x.tranche == null || x.tranche === 0).flatMap((x): FillProposal[] => {
@@ -324,13 +334,16 @@ export function fillProposals(m: EdgarMapping, source: string, current: { f: Rec
     if (x.group) {
       const cur = (current[x.group] as unknown[]) ?? [];
       const merged = x.group === 'docs' || x.group === 'parties' ? mergeRows(cur as any[], x.payload as any[], x.group) : x.payload;
-      return JSON.stringify(merged) === JSON.stringify(cur) ? [] : [{ kind: 'group', g: x.group, l: x.label, val: x.value, cur: `${cur.length} entries`, payload: merged, src }];
+      if (JSON.stringify(merged) === JSON.stringify(cur)) return [];
+      const extra = x.group === 'parties' ? { rows: pendingParties(cur as PartyRow[], x.payload as PartyRow[]), quotes: x.quotes ?? {} } : {};
+      return [{ kind: 'group', g: x.group, l: x.label, val: x.value, cur: `${cur.length} entries`, payload: merged, src, ...extra }];
     }
     const cur = String(current.f?.[x.path!] ?? '');
     return cur.trim() === x.value ? [] : [{ kind: 'field', p: x.path!, l: x.label, val: x.value, cur, src }];
   });
 }
 function mergeRows(cur: any[], add: any[], g: string) {
+  if (g === 'parties') return mergeParties(cur, add);
   const keyOf = (r: any) => (g === 'docs' ? r.DocumentName : String(r.PartyName).toLowerCase());
   const out = cur.map(r => ({ ...r }));
   for (const r of add) {

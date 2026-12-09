@@ -1,6 +1,9 @@
 import { FieldStatusProvider, FieldStatusSummary } from './FieldStatusContext';
 import { fieldRecord, transitionField, confirmExpected, withExpected, type FieldStatus } from '@/lib/fieldStatus';
 import { useAuth } from '@/context/AuthContext';
+import PartyProposalReview from '@/components/edgar/PartyProposalReview';
+import { mergeParties, partyKey, type PartyRow } from '@/lib/taxonomy/partyReview';
+import { ratingsLabel } from '@/lib/taxonomy/labels';
 import { FRN_FIELDS } from '@/lib/conventionChecks';
 import { takeEdgarProposals, EDGAR_PROPOSALS_EVENT } from '@/lib/edgarHandoff';
 /**
@@ -69,6 +72,8 @@ interface Proposal {
   src: string;
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   payload?: any;
+  rows?: PartyRow[];
+  quotes?: Record<string, string>;
 }
 
 const clone = (s: BdtState): BdtState => JSON.parse(JSON.stringify(s));
@@ -338,7 +343,7 @@ export default function TermSheetFill({
     setState(s => {
       const next = clone(s);
       for (const pr of picked) {
-        if (pr.kind === 'group' && pr.g) (next as unknown as Record<string, unknown>)[pr.g] = pr.payload ?? [];
+        if (pr.kind === 'group' && pr.g) (next as unknown as Record<string, unknown>)[pr.g] = pr.rows ? mergeParties(((next as unknown as Record<string, unknown>)[pr.g] ?? []) as PartyRow[], pr.rows) : pr.payload ?? [];
         else if (pr.p) { const changed=transitionField(next,pr.p,pr.val,actor,`Document: ${pr.src}`); next.f=changed.f;next.fieldMeta=changed.fieldMeta; }
       }
       refreshAuto(next);
@@ -353,9 +358,18 @@ export default function TermSheetFill({
   const acceptProposal = (i: number) => {
     const pr = proposals[i];
     if (!pr) return;
-    if (pr.kind === 'group' && pr.g) mutateGroup(pr.g, () => pr.payload ?? []);
+    if (pr.kind === 'group' && pr.g) mutateGroup(pr.g, cur => pr.rows ? mergeParties(cur, pr.rows) : pr.payload ?? []);
     else if (pr.p) { setState(s=>transitionField(s,pr.p as string,pr.val,actor,`Document: ${pr.src}`)); setDirty(true); }
     setProposals(list => list.filter((_, n) => n !== i));
+  };
+  /** Party rows: accept merges only those rows into @parties (one row per party, roles combined); nothing is saved until Save. */
+  const resolvePartyRows = (i: number, picked: PartyRow[], accept: boolean) => {
+    const pr = proposals[i];
+    if (!pr?.rows) return;
+    if (accept) mutateGroup('parties', cur => mergeParties(cur, picked));
+    const keys = new Set(picked.map(partyKey));
+    const rest = pr.rows.filter(r => !keys.has(partyKey(r)));
+    setProposals(list => rest.length ? list.map((x, n) => n === i ? { ...x, rows: rest } : x) : list.filter((_, n) => n !== i));
   };
   const ignoreProposal = (i: number) => setProposals(list => list.filter((_, n) => n !== i));
   const acceptAll = () => {
@@ -363,7 +377,7 @@ export default function TermSheetFill({
       const next = clone(s);
       for (const pr of proposals) {
         if (!canEditField(pr.p ?? `group:${pr.g}`)) continue;
-        if (pr.kind === 'group' && pr.g) (next as unknown as Record<string, unknown>)[pr.g] = pr.payload ?? [];
+        if (pr.kind === 'group' && pr.g) (next as unknown as Record<string, unknown>)[pr.g] = pr.rows ? mergeParties(((next as unknown as Record<string, unknown>)[pr.g] ?? []) as PartyRow[], pr.rows) : pr.payload ?? [];
         else if (pr.p) { const changed=transitionField(next,pr.p,pr.val,actor,`Document: ${pr.src}`); next.f=changed.f;next.fieldMeta=changed.fieldMeta; }
       }
       refreshAuto(next);
@@ -518,14 +532,19 @@ export default function TermSheetFill({
             </div>
           </div>
           <div className="space-y-1.5 max-h-72 overflow-y-auto pr-1">
-            {proposals.map((pr, i) => (
+            {proposals.map((pr, i) => pr.g === 'parties' && pr.rows ? (
+              <div key={`parties-${i}`} className="rounded-md border border-border/50 bg-background/60 px-3 py-2 space-y-1">
+                <div className="text-[10px] text-muted-foreground/70 truncate">{pr.src}</div>
+                <PartyProposalReview rows={pr.rows} quotes={pr.quotes} onAccept={rows => resolvePartyRows(i, rows, true)} onIgnore={rows => resolvePartyRows(i, rows, false)} />
+              </div>
+            ) : (
               <div key={`${pr.p ?? pr.g}-${i}`} className="flex items-center gap-3 rounded-md border border-border/50 bg-background/60 px-3 py-2">
                 <div className="min-w-0 flex-1">
                   <div className="text-xs font-medium truncate">{pr.l}</div>
                   <div className="text-[11px] text-muted-foreground truncate">
                     <span className="line-through opacity-60">{pr.cur || 'empty'}</span>
                     <span className="mx-1.5">→</span>
-                    <span className="font-bold text-foreground">{pr.val}</span>
+                    <span className="font-bold text-foreground">{pr.g === 'ratings' && Array.isArray(pr.payload) ? ratingsLabel(pr.payload) : pr.val}</span>
                   </div>
                 </div>
                 <span className="text-[10px] text-muted-foreground/60 truncate max-w-[120px]">{pr.src}</span>

@@ -22,6 +22,9 @@ import { queueEdgarProposals, queueEdgarTrancheProposals } from '@/lib/edgarHand
 import { laterTrancheGroups } from '@/lib/edgarTrancheReview';
 import { useApp } from '@/context/AppContext';
 import type { DealWorkspace } from '@/lib/dealWorkspace';
+import PartyProposalReview from '@/components/edgar/PartyProposalReview';
+import { ratingsLabel } from '@/lib/taxonomy/labels';
+import type { PartyRow } from '@/lib/taxonomy/partyReview';
 
 type Row = Tables<'edgar_intake_records'>;
 const db = supabase as any;
@@ -213,10 +216,15 @@ function RecordDialog({ row, rows, candidates, onClose }: { row: Row; rows: Row[
               <Table>
                 <TableHeader><TableRow><TableHead>BDT field</TableHead><TableHead>Value</TableHead><TableHead>EDGAR quote / basis</TableHead></TableRow></TableHeader>
                 <TableBody>
-                  {list.map((x, i) => (
+                  {list.map((x, i) => x.group === 'parties' ? (
+                    <TableRow key={i}><TableCell colSpan={3}>
+                      {x.flag && <Badge variant="outline" className="mb-2">{x.flag}</Badge>}
+                      <PartyProposalReview rows={x.payload as PartyRow[]} quotes={x.quotes ?? (x.quote ? { 'deal.managers': x.quote } : {})} />
+                    </TableCell></TableRow>
+                  ) : (
                     <TableRow key={i}>
                       <TableCell className="text-xs">{x.label}</TableCell>
-                      <TableCell className="text-xs font-medium">{x.value}{x.flag && <Badge variant="outline" className="ml-2">{x.flag}</Badge>}</TableCell>
+                      <TableCell className="text-xs font-medium">{x.group === 'ratings' ? ratingsLabel(x.payload as any[]) : x.value}{x.flag && <Badge variant="outline" className="ml-2">{x.flag}</Badge>}</TableCell>
                       <TableCell className="text-xs text-muted-foreground">{x.quote ? `“${x.quote}”` : <Badge variant="secondary">{x.kind}</Badge>}</TableCell>
                     </TableRow>
                   ))}
