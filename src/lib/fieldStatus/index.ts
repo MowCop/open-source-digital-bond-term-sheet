@@ -10,7 +10,7 @@ export type FieldMetadata = Record<string, FieldRecord>;
 export const metadataKey = (path: string, tranche?: string) => tranche ? `tranche:${tranche}:${path}` : path;
 export const interimField = (p: string) => /^x:(iptSpread|guidance|bookSize|booksOpen|booksExJLM|priceTalk|yieldTalk|sizeMsg|sizeIndication|sizeSkew)$/.test(p);
 /** Mini timeline: prior values (oldest first) followed by the current value. */
-export function evolution(state: Pick<BdtState,'f'|'fieldMeta'>, path: string, tranche?: string) { const r=fieldRecord(state,path,tranche); return [...(r.history??[]).map(h=>({value:String(h.value),by:h.by,at:h.at,source:h.source})), ...(state.f[path]?[{value:state.f[path],by:r.by,at:r.at,source:r.source}]:[])]; }
+export function evolution(state: Pick<BdtState,'f'|'fieldMeta'>, path: string, tranche?: string) { const r=fieldRecord(state,path,tranche); return [...(r.history??[]).map(h=>({value:historyText(h.value),by:h.by,at:h.at,source:h.source})), ...(state.f[path]?[{value:state.f[path],by:r.by,at:r.at,source:r.source}]:[])]; }
 export function fieldRecord(state: Pick<BdtState,'f'|'fieldMeta'>, path: string, tranche?: string): FieldRecord {
   const grouped=path.match(/^(parties|ids|ratings|docs|contacts)\.(\d+)\.(.+)$/);
   const groupValue=grouped?(state as unknown as Record<string,Record<string,unknown>[]>)[grouped[1]]?.[Number(grouped[2])]?.[grouped[3]]:null;
@@ -57,3 +57,6 @@ export function pricingCompleteness(state:BdtState):CheckItem[] {
  const rate=state.template??selectTemplate('',state.f);
  return templatePaths(rate).filter(p=>!interimField(p)).filter(p=>fieldRecord(state,p).status!=='set'||!state.f[p]?.trim()).map(p=>({l:'fail' as const,src:'bdt' as const,t:`Pricing term sheet incomplete: ${(FIELDS as {p:string;l:string}[]).find(f=>f.p===p)?.l??p} is still ${fieldRecord(state,p).status === 'expected'?'Expected':'Open'}`,d:p}));
 }
+
+/** History can hold whole group rows (e.g. a party); render them as text, never as raw objects. */
+export function historyText(v:unknown):string{if(v==null)return '';if(typeof v!=='object')return String(v);if(Array.isArray(v))return v.map(historyText).join(', ');const o=v as Record<string,unknown>;return typeof o.PartyName==='string'?o.PartyName:JSON.stringify(v);}
