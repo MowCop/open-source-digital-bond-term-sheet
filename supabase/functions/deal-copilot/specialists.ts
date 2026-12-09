@@ -73,11 +73,13 @@ async function callSpecialistModel(
   user: string,
   tools?: SpecialistTools,
   live?: LiveCheck[],
+  deadline = Date.now() + SPECIALIST_BUDGET_MS,
 ): Promise<{ text: string; limited: boolean }> {
   const messages: SpecialistMessages = [{ role: "user", content: user }];
   for (let step = 0; step <= 8; step++) {
     // Eight research rounds, then one synthesis-only turn using the gathered evidence.
-    const final = step === 8;
+    // Also synthesise early when the wall-clock budget runs low, so the request ends well before the 150s gateway idle limit.
+    const final = step === 8 || Date.now() > deadline - SYNTHESIS_RESERVE_MS;
     const content = await specialistMessage(model, system + (final
       ? "\nResearch budget reached. Do not call tools. Finish the JSON report from evidence already gathered; explicitly disclose incomplete checks and missing evidence."
       : ""), messages, tools, final);
@@ -116,19 +118,26 @@ async function callSpecialistModel(
   return { text: "", limited: true };
 }
 
+/** Whole-review wall-clock budget; the platform cuts requests at 150s. */
+export const SPECIALIST_BUDGET_MS = 105_000;
+const SYNTHESIS_RESERVE_MS = 40_000;
+
 export async function runSpecialist(input: {
   id: SpecialistId;
   model: string;
   deal: Deal;
   evidence: string;
   live?: LiveCheck[];
+  deadline?: number;
 }): Promise<SpecialistReport> {
+  const deadline = input.deadline ?? Date.now() + SPECIALIST_BUDGET_MS;
   const response = await callSpecialistModel(
     input.model,
     common + instructions[input.id],
     JSON.stringify({ savedTerms: input.deal, evidence: input.evidence }),
     [...(input.id === "pricing" ? pricingTools : []), ...specialistKnowledge[input.id].map((k) => knowledgeSpecs[k])],
     input.live,
+    deadline,
   );
   const tryParse = (t: string) => {
     try {
@@ -140,17 +149,20 @@ export async function runSpecialist(input: {
   };
   const text = response.text;
   let parsed = tryParse(text);
-  if (!parsed.ok && !response.limited) {
+  let limited = response.limited;
+  if (!parsed.ok && !limited && Date.now() >= deadline - SYNTHESIS_RESERVE_MS) limited = true; // no time left to repair
+  if (!parsed.ok && !limited) {
     // One repair pass: truncated or schema-mismatched JSON is common on long drafts.
     console.warn(`specialist ${input.id} unusable report, repairing:`, parsed.why);
     const repaired = await callSpecialistModel(
       input.model,
       common + "You are repairing your previous report. Return only one valid, complete JSON object matching the required shape; keep it concise.",
       JSON.stringify({ previousReport: text.slice(0, 20000), validationError: parsed.why, savedTerms: input.deal, evidence: input.evidence }),
+      undefined, undefined, deadline,
     );
     parsed = tryParse(repaired.text);
   }
-  if (response.limited) {
+  if (limited) {
     const warning = "Research limit reached; this specialist review is incomplete. Request a narrower follow-up for unresolved checks. No changes were applied or messages sent.";
     if (!parsed.ok) {
       return { ...normalizeSpecialist(input.id, {
@@ -174,5 +186,6 @@ export async function runSpecialistPanel(
   input: Omit<Parameters<typeof runSpecialist>[0], "id">,
 ): Promise<SpecialistReport[]> {
   // Parallel so a full panel fits the 150s request limit; any terminal failure rejects the whole panel.
-  return Promise.all(specialistIds.map((id) => runSpecialist({ ...input, id })));
+  const deadline = input.deadline ?? Date.now() + SPECIALIST_BUDGET_MS;
+  return Promise.all(specialistIds.map((id) => runSpecialist({ ...input, deadline, id })));
 }

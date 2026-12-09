@@ -121,6 +121,8 @@ export async function chatAgent(
   const commandContext = await host.readCommandContext?.();
   // Bounded coordinating loop; tool results come from the authorized host, not caller-supplied history.
   const started = Date.now();
+  // Specialists share one deadline from request start, leaving the coordinator time to answer before the 150s limit.
+  const specialistDeadline = Date.now() + 90_000;
   for (let step = 0; step < 8; step++) {
     // Stay well inside the 150s request limit: stop delegating and answer with what we have.
     if (step > 0 && Date.now() - started > 100_000)
@@ -250,7 +252,7 @@ export async function chatAgent(
           output = { ...proposal, status: "pending" };
         } else if (specialistSpecs.some((s) => s.name === call.name)) {
           const { deal } = await host.readDeal();
-          const ctx = { model, deal, evidence: deal.sourceText ?? "", live };
+          const ctx = { model, deal, evidence: deal.sourceText ?? "", live, deadline: specialistDeadline };
           if (call.name === "reviewSpecialists")
             output = { specialists: await runSpecialistPanel(ctx) };
           else {
