@@ -52,7 +52,7 @@ describe('Deal term sheets table save', () => {
     fireEvent.change(screen.getByLabelText('Tranche A Amount'), { target: { value: '650m' } });
     fireEvent.change(screen.getByLabelText('Tranche A Rate type'), { target: { value: 'FRN' } });
     fireEvent.change(screen.getByLabelText('Tranche C Amount'), { target: { value: '350m' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Save', exact: true }));
+    fireEvent.click(screen.getByRole('button', { name: /^Save$/ }));
 
     await waitFor(() => expect(saved).toBeDefined());
     expect(database.update).toMatchObject({
