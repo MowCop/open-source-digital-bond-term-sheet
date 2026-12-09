@@ -1,0 +1,40 @@
+import { createClient } from 'npm:@supabase/supabase-js@2';
+import { corsHeaders } from 'npm:@supabase/supabase-js@2/cors';
+import { handle, type Store } from './handler.ts';
+
+const db = createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!, { auth: { persistSession: false } });
+const T = 'edgar_intake_records';
+
+const store: Store = {
+  async findByAccession(accession) {
+    const { data, error } = await db.from(T).select('id,status').eq('accession', accession).maybeSingle();
+    if (error) throw error;
+    return data;
+  },
+  async findDuplicate(cusips, hash) {
+    if (cusips.length) {
+      const { data, error } = await db.from(T).select('id').overlaps('cusips', cusips).neq('status', 'ignored').order('received_at').limit(1);
+      if (error) throw error;
+      if (data?.length) return data[0];
+    }
+    const { data, error } = await db.from(T).select('id').eq('payload_hash', hash).neq('status', 'ignored').order('received_at').limit(1);
+    if (error) throw error;
+    return data?.[0] ?? null;
+  },
+  async insert(row) {
+    const { data, error } = await db.from(T).insert(row).select('id,status').single();
+    if (error) throw error;
+    return data;
+  },
+};
+
+Deno.serve(async req => {
+  if (req.method === 'OPTIONS') return new Response('ok', { headers: corsHeaders });
+  try {
+    const r = await handle(req, Deno.env.get('EDGAR_INTAKE_KEY'), store);
+    return new Response(JSON.stringify(r.body), { status: r.status, headers: { ...corsHeaders, 'Content-Type': 'application/json' } });
+  } catch (e) {
+    console.error('[edgar-intake]', e);
+    return new Response(JSON.stringify({ error: 'Could not store the record' }), { status: 500, headers: { ...corsHeaders, 'Content-Type': 'application/json' } });
+  }
+});

@@ -1,0 +1,100 @@
+{
+  "source": "edgar",
+  "extractor_version": "placeholder-from-crosswalk-test-cases",
+  "filing": {
+    "accession": "0000950103-26-018919",
+    "form": "FWP",
+    "filing_date": "2026-12-07",
+    "company": "Toyota Motor Credit Corporation",
+    "cik": "0000834071",
+    "ciks": [
+      "0000834071"
+    ],
+    "registration_no": "333-280000",
+    "document_url": "https://www.sec.gov/Archives/edgar/data/834071/000095010326018919/dd258276_fwp-mtn1389.htm"
+  },
+  "verdict": {
+    "is_new_bond_offering": true,
+    "instrument_type": "floating",
+    "stage": "final",
+    "confidence": 0.9,
+    "reason": "Placeholder fixture built from the crosswalk Test cases table; replace with the real payload."
+  },
+  "deal": {
+    "issuer": "Toyota Motor Credit Corporation",
+    "guarantor": null,
+    "issuer_lei": null,
+    "bookrunners": [],
+    "co_managers": [],
+    "managers": [
+      {
+        "name": "J.P. Morgan Securities LLC",
+        "role": "Agent"
+      },
+      {
+        "name": "Toyota Financial Services Securities USA Corporation",
+        "role": "Agent"
+      }
+    ],
+    "pricing_date": "2026-12-07",
+    "settlement_date": "2026-12-10",
+    "settlement_cycle": "T+3",
+    "governing_law": "New York",
+    "listing": null,
+    "ratings": [
+      {
+        "agency": "Moody's",
+        "rating": "A1",
+        "outlook": "positive"
+      },
+      {
+        "agency": "S&P",
+        "rating": "A+",
+        "outlook": "stable"
+      },
+      {
+        "agency": "Fitch",
+        "rating": "A+",
+        "outlook": "stable"
+      }
+    ]
+  },
+  "tranches": [
+    {
+      "tranche_label": "Medium-Term Notes, Series B Floating Rate Notes due December 10, 2027",
+      "currency": "USD",
+      "principal_amount": 2000000000,
+      "coupon_type": "floating",
+      "coupon_rate": null,
+      "floating_index": "Compounded SOFR",
+      "floating_margin_bps": 40,
+      "maturity_date": "2027-12-10",
+      "maturity_year": 2027,
+      "issue_price_pct": 100.0,
+      "reoffer_yield_pct": null,
+      "benchmark": null,
+      "spread_to_benchmark_bps": null,
+      "interest_frequency": "monthly",
+      "day_count": "Actual/360",
+      "first_coupon_date": "2027-01-10",
+      "ranking": null,
+      "min_denomination": 1000,
+      "denomination_increment": 1000,
+      "cusip": "89236TQR9",
+      "isin": "US89236TQR94",
+      "isin_source": "derived_from_cusip",
+      "optional_redemption": "None",
+      "change_of_control": null,
+      "business_day_convention": "Modified Following",
+      "rate_floor_pct": 0.0,
+      "bail_in": null,
+      "upsize_option": "may be increased prior to the Original Issue Date",
+      "checks": {
+        "errors": [],
+        "warnings": [],
+        "open_fields": []
+      }
+    }
+  ],
+  "evidence": {}
+}

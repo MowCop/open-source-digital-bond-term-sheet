@@ -1,4 +1,4 @@
-import { floatingRateChecks, esgChecks } from './conventionChecks';
+import { floatingRateChecks, esgChecks, identifierChecks } from './conventionChecks';
 /**
  * bdt-bridge.ts
  * ─────────────────────────────────────────────────────────────────────────────
@@ -464,7 +464,7 @@ export function unifiedChecks(state: BdtState, alertText?: string, tenor?: strin
       src: 'vdr' as const,
     }));
 
-  const conventions: CheckItem[] = [...floatingRateChecks(state), ...esgChecks(state)].map(c => ({ ...c, src: 'vdr' as const }));
+  const conventions: CheckItem[] = [...floatingRateChecks(state), ...esgChecks(state), ...identifierChecks(state as never)].map(c => ({ ...c, src: 'vdr' as const }));
   return [...core, ...appended, ...conventions, ...dateChecks(state, tenor), ...pricingCompleteness(state)];
 }
 

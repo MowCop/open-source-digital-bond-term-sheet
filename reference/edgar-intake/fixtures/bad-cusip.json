@@ -1,0 +1,179 @@
+{
+  "source": "edgar",
+  "extractor_version": "placeholder-from-crosswalk-test-cases",
+  "filing": {
+    "accession": "0000000000-26-999999",
+    "form": "FWP",
+    "filing_date": "2026-12-08",
+    "company": "Equinix Europe 2 Financing Corporation LLC",
+    "cik": "0002015000",
+    "ciks": [
+      "0002015000",
+      "0001101239"
+    ],
+    "registration_no": "333-299680",
+    "document_url": "https://www.sec.gov/Archives/edgar/data/2015000/000110465926135314/tm2630906d6_fwp.htm"
+  },
+  "verdict": {
+    "is_new_bond_offering": true,
+    "instrument_type": "fixed",
+    "stage": "final",
+    "confidence": 0.9,
+    "reason": "Placeholder fixture built from the crosswalk Test cases table; replace with the real payload."
+  },
+  "deal": {
+    "issuer": "Equinix Europe 2 Financing Corporation LLC",
+    "guarantor": "Equinix, Inc.",
+    "issuer_lei": null,
+    "bookrunners": [],
+    "co_managers": [],
+    "managers": [
+      {
+        "name": "Bookrunner 1",
+        "role": "Joint Book-Running Manager"
+      },
+      {
+        "name": "Bookrunner 2",
+        "role": "Joint Book-Running Manager"
+      },
+      {
+        "name": "Bookrunner 3",
+        "role": "Joint Book-Running Manager"
+      },
+      {
+        "name": "Bookrunner 4",
+        "role": "Joint Book-Running Manager"
+      },
+      {
+        "name": "Bookrunner 5",
+        "role": "Joint Book-Running Manager"
+      },
+      {
+        "name": "Bookrunner 6",
+        "role": "Joint Book-Running Manager"
+      },
+      {
+        "name": "Bookrunner 7",
+        "role": "Joint Book-Running Manager"
+      },
+      {
+        "name": "Bookrunner 8",
+        "role": "Joint Book-Running Manager"
+      },
+      {
+        "name": "Bookrunner 9",
+        "role": "Joint Book-Running Manager"
+      },
+      {
+        "name": "Bookrunner 10",
+        "role": "Joint Book-Running Manager"
+      },
+      {
+        "name": "Bookrunner 11",
+        "role": "Joint Book-Running Manager"
+      },
+      {
+        "name": "Co-Manager 1",
+        "role": "Co-Manager"
+      },
+      {
+        "name": "Co-Manager 2",
+        "role": "Co-Manager"
+      },
+      {
+        "name": "Co-Manager 3",
+        "role": "Co-Manager"
+      },
+      {
+        "name": "Co-Manager 4",
+        "role": "Co-Manager"
+      },
+      {
+        "name": "Co-Manager 5",
+        "role": "Co-Manager"
+      },
+      {
+        "name": "Co-Manager 6",
+        "role": "Co-Manager"
+      },
+      {
+        "name": "Co-Manager 7",
+        "role": "Co-Manager"
+      },
+      {
+        "name": "Co-Manager 8",
+        "role": "Co-Manager"
+      },
+      {
+        "name": "Co-Manager 9",
+        "role": "Co-Manager"
+      },
+      {
+        "name": "Co-Manager 10",
+        "role": "Co-Manager"
+      }
+    ],
+    "pricing_date": "2026-12-07",
+    "settlement_date": "2026-12-14",
+    "settlement_cycle": "T+5",
+    "governing_law": null,
+    "listing": null,
+    "ratings": [
+      {
+        "agency": "Moody's",
+        "rating": "Baa1",
+        "outlook": "stable"
+      },
+      {
+        "agency": "S&P",
+        "rating": "BBB+",
+        "outlook": "stable"
+      },
+      {
+        "agency": "Fitch",
+        "rating": "BBB+",
+        "outlook": "positive"
+      }
+    ]
+  },
+  "tranches": [
+    {
+      "tranche_label": "6.300% Senior Notes due 2034",
+      "currency": "USD",
+      "principal_amount": 750000000,
+      "coupon_type": "fixed",
+      "coupon_rate": 6.3,
+      "floating_index": null,
+      "floating_margin_bps": null,
+      "maturity_date": "2034-02-15",
+      "maturity_year": 2034,
+      "issue_price_pct": 99.865,
+      "reoffer_yield_pct": 6.32,
+      "benchmark": "UST 4.625% due November 30, 2033",
+      "spread_to_benchmark_bps": 140,
+      "interest_frequency": "semi-annual",
+      "day_count": null,
+      "first_coupon_date": "2027-08-15",
+      "ranking": "senior",
+      "min_denomination": null,
+      "denomination_increment": null,
+      "cusip": "29390XAQ8",
+      "isin": null,
+      "isin_source": "document",
+      "optional_redemption": "Make-whole call at Treasury + 25bp prior to December 15, 2033; par call on or after December 15, 2033",
+      "change_of_control": "Change of control repurchase event at 101%",
+      "business_day_convention": null,
+      "rate_floor_pct": null,
+      "bail_in": null,
+      "upsize_option": null,
+      "checks": {
+        "errors": [],
+        "warnings": [],
+        "open_fields": []
+      }
+    }
+  ],
+  "evidence": {
+    "tranches[0].coupon_rate": "6.300% Senior Notes due 2034"
+  }
+}

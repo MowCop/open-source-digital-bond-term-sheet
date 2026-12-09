@@ -89,3 +89,24 @@ export function esgChecks(s: State): CheckItem[] {
   }
   return out;
 }
+
+/** CUSIP check digit (modulus 10 "double-add-double"). Pure; used by identifierChecks and EDGAR intake. */
+export function validCUSIP(raw: string): boolean {
+  const c = String(raw ?? '').replace(/\s+/g, '').toUpperCase();
+  if (!/^[0-9A-Z*@#]{8}\d$/.test(c)) return false;
+  let sum = 0;
+  for (let i = 0; i < 8; i++) {
+    const ch = c[i];
+    let v = /\d/.test(ch) ? Number(ch) : /[A-Z]/.test(ch) ? ch.charCodeAt(0) - 55 : ch === '*' ? 36 : ch === '@' ? 37 : 38;
+    if (i % 2 === 1) v *= 2;
+    sum += Math.floor(v / 10) + (v % 10);
+  }
+  return (10 - (sum % 10)) % 10 === Number(c[8]);
+}
+
+/** Identifier check digits that the vendored validator does not cover (CUSIP). */
+export function identifierChecks(s: { ids?: { Type?: string; Value?: string }[] }): CheckItem[] {
+  return (s.ids ?? []).filter(i => i.Type === 'CUSIP' && String(i.Value ?? '').trim()).map(i => validCUSIP(String(i.Value))
+    ? { l: 'pass' as const, t: `CUSIP ${i.Value} check digit valid` }
+    : { l: 'fail' as const, t: `CUSIP ${i.Value} fails its check digit`, d: 'Check the nine-character CUSIP against the offering document.' });
+}

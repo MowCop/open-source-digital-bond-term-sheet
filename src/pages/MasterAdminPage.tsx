@@ -12,6 +12,7 @@ import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/comp
 import { useToast } from '@/hooks/use-toast';
 import { Loader2, Shield, Info } from 'lucide-react';
 import BankIntakeAdmin from '@/components/BankIntakeAdmin';
+import EdgarIntakeAdmin from '@/components/admin/EdgarIntakeAdmin';
 
 type Row = {
   user_id: string;
@@ -235,6 +236,7 @@ export default function MasterAdminPage() {
       </Card>
       <p className="text-xs text-muted-foreground">Deactivated users lose access on next page load.</p>
       <BankIntakeAdmin />
+      <EdgarIntakeAdmin />
     </div>
   );
 }

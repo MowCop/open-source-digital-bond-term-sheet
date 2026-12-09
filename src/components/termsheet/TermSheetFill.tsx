@@ -2,6 +2,7 @@ import { FieldStatusProvider, FieldStatusSummary } from './FieldStatusContext';
 import { fieldRecord, transitionField, confirmExpected, withExpected, type FieldStatus } from '@/lib/fieldStatus';
 import { useAuth } from '@/context/AuthContext';
 import { FRN_FIELDS } from '@/lib/conventionChecks';
+import { takeEdgarProposals, EDGAR_PROPOSALS_EVENT } from '@/lib/edgarHandoff';
 /**
  * Digital Term Sheet — Fill tab.
  *
@@ -121,6 +122,20 @@ export default function TermSheetFill({
   // Every section — Parties included — starts closed; a search opens what it matches.
   const [open, setOpen] = useState<Record<string, boolean>>({});
   const [proposals, setProposals] = useState<Proposal[]>([]);
+  // EDGAR intake hands its proposals over through the tab session; they still need Accept and Save.
+  useEffect(() => {
+    const pull = () => {
+      const got = takeEdgarProposals<Proposal>(deal.id);
+      if (!got.length) return;
+      setProposals(list => [...list.filter(x => !got.some(g => (g.p ?? g.g) === (x.p ?? x.g))), ...got]);
+      setOpen(o => ({ ...o, priority: true }));
+      toast.success(`${got.length} EDGAR proposals to review`);
+    };
+    pull();
+    const on = (e: Event) => { if ((e as CustomEvent).detail?.dealId === deal.id) pull(); };
+    window.addEventListener(EDGAR_PROPOSALS_EVENT, on);
+    return () => window.removeEventListener(EDGAR_PROPOSALS_EVENT, on);
+  }, [deal.id]);
 
   // Term sheet steps with no matching deal stage (IPT, Allocated) can be chosen as the save step.
   const BETWEEN_STAGES = [2, 6];

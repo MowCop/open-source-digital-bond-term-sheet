@@ -1,0 +1,76 @@
+{
+  "source": "edgar",
+  "extractor_version": "placeholder-from-crosswalk-test-cases",
+  "filing": {
+    "accession": "0001104659-26-133001",
+    "form": "424B5",
+    "filing_date": "2026-12-07",
+    "company": "Equinix Europe 2 Financing Corporation LLC",
+    "cik": "0002015000",
+    "ciks": [
+      "0002015000",
+      "0001101239"
+    ],
+    "registration_no": "333-299680",
+    "document_url": "https://www.sec.gov/Archives/edgar/data/2015000/placeholder-prelim.htm"
+  },
+  "verdict": {
+    "is_new_bond_offering": true,
+    "instrument_type": "fixed",
+    "stage": "preliminary",
+    "confidence": 0.9,
+    "reason": "Placeholder fixture built from the crosswalk Test cases table; replace with the real payload."
+  },
+  "deal": {
+    "issuer": "Equinix Europe 2 Financing Corporation LLC",
+    "guarantor": "Equinix, Inc.",
+    "issuer_lei": null,
+    "bookrunners": [],
+    "co_managers": [],
+    "managers": [],
+    "pricing_date": null,
+    "settlement_date": null,
+    "settlement_cycle": null,
+    "governing_law": null,
+    "listing": null,
+    "ratings": null
+  },
+  "tranches": [
+    {
+      "tranche_label": "% Senior Notes due 20",
+      "currency": "USD",
+      "principal_amount": null,
+      "coupon_type": "fixed",
+      "coupon_rate": null,
+      "floating_index": null,
+      "floating_margin_bps": null,
+      "maturity_date": null,
+      "maturity_year": null,
+      "issue_price_pct": null,
+      "reoffer_yield_pct": null,
+      "benchmark": null,
+      "spread_to_benchmark_bps": null,
+      "interest_frequency": null,
+      "day_count": null,
+      "first_coupon_date": null,
+      "ranking": "senior",
+      "min_denomination": null,
+      "denomination_increment": null,
+      "cusip": null,
+      "isin": null,
+      "isin_source": null,
+      "optional_redemption": null,
+      "change_of_control": null,
+      "business_day_convention": null,
+      "rate_floor_pct": null,
+      "bail_in": null,
+      "upsize_option": null,
+      "checks": {
+        "errors": [],
+        "warnings": [],
+        "open_fields": []
+      }
+    }
+  ],
+  "evidence": {}
+}

@@ -1,0 +1,82 @@
+{
+  "source": "edgar",
+  "extractor_version": "placeholder-from-crosswalk-test-cases",
+  "filing": {
+    "accession": "0001193125-26-489853",
+    "form": "FWP",
+    "filing_date": "2026-12-07",
+    "company": "Bank of Montreal",
+    "cik": "0000927971",
+    "ciks": [
+      "0000927971"
+    ],
+    "registration_no": "333-285508",
+    "document_url": "https://www.sec.gov/Archives/edgar/data/927971/000119312526489853/d851494dfwp.htm"
+  },
+  "verdict": {
+    "is_new_bond_offering": true,
+    "instrument_type": "floating",
+    "stage": "final",
+    "confidence": 0.9,
+    "reason": "Placeholder fixture built from the crosswalk Test cases table; replace with the real payload."
+  },
+  "deal": {
+    "issuer": "Bank of Montreal",
+    "guarantor": null,
+    "issuer_lei": null,
+    "bookrunners": [],
+    "co_managers": [],
+    "managers": [
+      {
+        "name": "BMO Capital Markets Corp.",
+        "role": "Book-Running Manager"
+      }
+    ],
+    "pricing_date": "2026-12-07",
+    "settlement_date": "2026-12-15",
+    "settlement_cycle": "T+6",
+    "governing_law": null,
+    "listing": null,
+    "ratings": null
+  },
+  "tranches": [
+    {
+      "tranche_label": "Senior Floating Rate Notes due December 15, 2028",
+      "currency": "USD",
+      "principal_amount": 550000000,
+      "coupon_type": "floating",
+      "coupon_rate": null,
+      "floating_index": "Compounded SOFR (SOFR Index)",
+      "floating_margin_bps": 67,
+      "maturity_date": "2028-12-15",
+      "maturity_year": 2028,
+      "issue_price_pct": 100.0,
+      "reoffer_yield_pct": null,
+      "benchmark": null,
+      "spread_to_benchmark_bps": null,
+      "interest_frequency": "quarterly",
+      "day_count": "Actual/360",
+      "first_coupon_date": "2027-03-15",
+      "ranking": "senior",
+      "min_denomination": 2000,
+      "denomination_increment": 1000,
+      "cusip": "06368M4K7",
+      "isin": "US06368M4K78",
+      "isin_source": "derived_from_cusip",
+      "optional_redemption": "Redeemable at our option on or after the redemption commencement date, subject to Superintendent approval",
+      "change_of_control": null,
+      "business_day_convention": null,
+      "rate_floor_pct": null,
+      "bail_in": true,
+      "upsize_option": null,
+      "checks": {
+        "errors": [],
+        "warnings": [],
+        "open_fields": []
+      }
+    }
+  ],
+  "evidence": {
+    "tranches[0].floating_margin_bps": "Compounded SOFR (SOFR Index) plus 0.67%"
+  }
+}

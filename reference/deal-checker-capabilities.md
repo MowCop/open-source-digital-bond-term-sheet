@@ -53,6 +53,7 @@ The field-certainty workspace retains the same live checks and field navigation.
 - **GLEIF LEI registry:** valid LEIs checked live for active status and legal-name match.
 - **Unidentified entity matching:** name without LEI → live GLEIF search with ranked suggestions (never auto-applied).
 - **OpenFIGI mapping:** ISIN → FIGI, Share Class FIGI, Composite FIGI (suggestions never auto-applied).
+- **CUSIP check digit:** fails a CUSIP in the identifiers list whose ninth character does not match the modulus-10 check digit (offline, `identifierChecks` in src/lib/conventionChecks.ts). Added for EDGAR intake, whose filings carry CUSIPs.
 - **Regulatory reporting:** warns when reporting pairs are incomplete (ESMA MiFIR/EMIR/SFTR: ISIN + issuer LEI; FINRA TRACE: CUSIP/FIGI for USD deals).
 
 ### 4. Document repository alignment & "Try to Fix"

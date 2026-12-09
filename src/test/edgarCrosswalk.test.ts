@@ -1,0 +1,195 @@
+import { describe, it, expect } from 'vitest';
+import { readFileSync, writeFileSync, mkdtempSync } from 'node:fs';
+import { spawnSync } from 'node:child_process';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { mapEdgarRecord, edgarStage, fillProposals, type EdgarPayload, type EdgarMapping } from '@/lib/taxonomy/edgarCrosswalk';
+import { matchPreliminaries, type MatchRecord } from '@/lib/taxonomy/edgarMatch';
+import { identifierChecks, validCUSIP } from '@/lib/conventionChecks';
+import { emptyState, refreshAuto, buildXML } from '@/lib/termsheet/index.js';
+
+const fx = (n: string) => JSON.parse(readFileSync(join(process.cwd(), 'reference/edgar-intake/fixtures', `${n}.json`), 'utf8')) as EdgarPayload;
+const I = 'IssuanceDataGroup/Issuance/', PR = 'IssuanceDataGroup/Product/', IP = PR + 'InterestPayment/';
+const v = (m: EdgarMapping, path: string, tranche: number | null = 0) => m.proposals.find(p => p.path === path && p.tranche === tranche)?.value;
+const grp = (m: EdgarMapping, g: string, tranche: number | null = null) => m.proposals.find(p => p.group === g && p.tranche === tranche)?.payload as any[];
+const gaps = (m: EdgarMapping) => m.gaps.map(g => g.code);
+
+const bmo = mapEdgarRecord(fx('bmo-fwp'));
+const toyota = mapEdgarRecord(fx('toyota-fwp'));
+const equinix = mapEdgarRecord(fx('equinix-fwp'));
+
+describe('EDGAR stage mapping (user correction)', () => {
+  it('preliminary → LAUNCH, FWP → PRICED, final 424B → PRICED, never FINAL', () => {
+    expect(edgarStage('424B2', 'preliminary').key).toBe('LAUNCH');
+    expect(edgarStage('FWP', 'final').key).toBe('PRICED');
+    expect(edgarStage('424B2', 'final').key).toBe('PRICED');
+    expect(edgarStage('424B5', 'final').key).toBe('PRICED');
+    for (const n of ['bmo-prelim-424b2', 'bmo-fwp', 'toyota-fwp', 'equinix-prelim-424b5', 'equinix-fwp', 'bad-cusip'])
+      expect(mapEdgarRecord(fx(n)).stage).not.toBe(7);
+  });
+});
+
+describe('crosswalk Test cases table', () => {
+  it('BMO FRN 2028', () => {
+    expect(v(bmo, I + 'SpecifiedCurrency')).toBe('USD');
+    expect(v(bmo, I + 'TotalAggregateAmount/Value')).toBe('550000000');
+    expect(v(bmo, IP + 'InterestType')).toBe('FLOATING');
+    expect(v(bmo, IP + 'FloatingRatePayment/Benchmark/BenchmarkCode')).toBe('SOFR');
+    expect(v(bmo, IP + 'FloatingRatePayment/Spread/Value')).toBe('67');
+    expect(v(bmo, IP + 'FloatingRatePayment/Spread/PriceType')).toBe('BASIS_POINT');
+    expect(v(bmo, IP + 'FloatingRatePayment/DeterminationMethod')).toBe('INDEX');
+    expect(v(bmo, PR + 'Maturity/MaturityDate')).toBe('2028-12-15');
+    expect(v(bmo, I + 'IssuePrice/Value')).toBe('100');
+    expect(v(bmo, I + 'PricingDate', null)).toBe('2026-12-07');
+    expect(v(bmo, I + 'SettlementDate', null)).toBe('2026-12-15');
+    expect(v(bmo, 'x:settlementBasis', null)).toBe('T+6');
+    expect(v(bmo, IP + 'FloatingRatePayment/InterestPayments/InterestPaymentFrequency')).toBe('QUARTERLY');
+    expect(v(bmo, PR + 'DayCountFraction')).toBe('ACT/360');
+    expect(v(bmo, IP + 'FloatingRatePayment/InterestPayments/FirstPayment/PaymentDate')).toBe('2027-03-15');
+    expect(v(bmo, PR + 'StatusOfNote/Seniority')).toBe('SENIOR');
+    expect(v(bmo, PR + 'StatusOfNote/AdditionalStatusOfNote')).toBe('BAIL-IN');
+    expect(v(bmo, I + 'SpecifiedDenomination/Value')).toBe('2000');
+    expect(v(bmo, I + 'IntegralMultiples/Value')).toBe('1000');
+    expect(grp(bmo, 'ids', 0)).toEqual([{ Type: 'CUSIP', Value: '06368M4K7' }, { Type: 'ISIN', Value: 'US06368M4K78' }]);
+    expect(grp(bmo, 'parties').find(p => p.PartyName === 'BMO Capital Markets Corp.').Roles).toEqual(['JOINT_BOOKRUNNER']);
+    expect(gaps(bmo)).toContain('sole_bookrunner');
+    expect(v(bmo, PR + 'Optionality')).toBe('CALL');
+  });
+  it('Toyota FRN 2027: MTN agents flagged, no guessed role, New York flagged, ranking flagged', () => {
+    expect(v(toyota, I + 'TotalAggregateAmount/Value')).toBe('2000000000');
+    expect(v(toyota, IP + 'FloatingRatePayment/Spread/Value')).toBe('40');
+    expect(v(toyota, IP + 'MinimumRate')).toBe('0');
+    expect(v(toyota, PR + 'Maturity/MaturityDate')).toBe('2027-12-10');
+    expect(v(toyota, 'x:settlementBasis', null)).toBe('T+3');
+    expect(v(toyota, IP + 'FloatingRatePayment/InterestPayments/InterestPaymentFrequency')).toBe('MONTHLY');
+    expect(v(toyota, PR + 'DayCountFraction')).toBe('ACT/360');
+    expect(v(toyota, IP + 'FloatingRatePayment/InterestPayments/FirstPayment/PaymentDate')).toBe('2027-01-10');
+    expect(v(toyota, PR + 'BusinessDayConvention/BusinessDayAdjustment')).toBe('MODIFIED_FOLLOWING');
+    expect(v(toyota, I + 'SpecifiedDenomination/Value')).toBe('1000');
+    expect(v(toyota, PR + 'Optionality')).toBe('NOT_APPLICABLE');
+    expect(gaps(toyota)).toEqual(expect.arrayContaining(['mtn_agent', 'governing_law', 'ranking_not_stated']));
+    expect(toyota.proposals.some(p => p.path === I + 'GoverningLaw/CountryCode')).toBe(false);
+    expect(toyota.proposals.some(p => p.path === PR + 'StatusOfNote/Seniority')).toBe(false);
+    expect(toyota.proposals.some(p => p.path === I + 'MethodOfDistribution/DistributionMethod')).toBe(false);
+    expect(grp(toyota, 'ratings')).toEqual([
+      { RatingAgency: 'MOODYS', RatingValue: 'A1', RatingOutlook: 'POSITIVE' },
+      { RatingAgency: 'SNPG', RatingValue: 'A+', RatingOutlook: 'STABLE' },
+      { RatingAgency: 'FITCH', RatingValue: 'A+', RatingOutlook: 'STABLE' }]);
+    expect(v(toyota, I + 'IssuanceType', null)).toBe('PROGRAMME_NOTE');
+    expect(toyota.noHome.some(n => n.label === 'Upsize option')).toBe(true);
+  });
+  it('Equinix 2034: long first coupon, UST spread, 11 bookrunners and 10 co-managers', () => {
+    expect(v(equinix, IP + 'InterestType')).toBe('FIXED');
+    expect(v(equinix, IP + 'FixedRatePayment/InterestRate')).toBe('6.3');
+    expect(v(equinix, I + 'IssuePrice/Value')).toBe('99.865');
+    expect(v(equinix, I + 'ReofferYield/Value')).toBe('6.32');
+    expect(v(equinix, I + 'ReofferSpreadToBenchmark/Value')).toBe('140');
+    expect(v(equinix, 'x:spreadConvention')).toBe('UST');
+    expect(v(equinix, I + 'Benchmark/InterestRate')).toBe('4.625');
+    expect(v(equinix, I + 'Benchmark/Maturity/MaturityDate')).toBe('2033-11-30');
+    expect(v(equinix, I + 'SettlementDate', null)).toBe('2026-12-14');
+    expect(v(equinix, 'x:settlementBasis', null)).toBe('T+5');
+    expect(v(equinix, IP + 'FixedRatePayment/InterestPayments/InterestPaymentFrequency')).toBe('SEMIANNUALLY');
+    expect(v(equinix, IP + 'FixedRatePayment/InterestPayments/FirstPayment/PaymentDate')).toBe('2027-08-15');
+    expect(v(equinix, IP + 'FixedRatePayment/InterestPayments/FirstPayment/BrokenDateProvision/BrokenDateType')).toBe('LONG');
+    expect(v(equinix, IP + 'FixedRatePayment/InterestPayments/PayableDate/Day')).toBe('15');
+    expect(v(equinix, IP + 'FixedRatePayment/InterestPayments/PayableDate/Month')).toBe('2');
+    expect(v(equinix, PR + 'DayCountFraction')).toBeUndefined();
+    expect(v(equinix, PR + 'StatusOfNote/Seniority')).toBe('SENIOR');
+    const parties = grp(equinix, 'parties');
+    expect(parties.filter(p => p.Roles.includes('JOINT_BOOKRUNNER'))).toHaveLength(11);
+    expect(parties.filter(p => p.Roles.includes('CO_MANAGER'))).toHaveLength(10);
+    expect(parties.find(p => p.Roles.includes('GUARANTOR')).PartyName).toBe('Equinix, Inc.');
+    expect(gaps(equinix)).toContain('parent_guarantee');
+    expect(equinix.proposals.some(p => p.path === PR + 'GuaranteeType')).toBe(false);
+    expect(v(equinix, PR + 'Optionality')).toBe('CALL');
+    expect(grp(equinix, 'ids', 0)[0]).toEqual({ Type: 'CUSIP', Value: '29390XAQ7' });
+  });
+  it('EDGAR defaults are proposals marked as defaults', () => {
+    for (const [p, val] of [[I + 'SellingRestrictions/SEC_Registered', 'true'], [I + 'SellingRestrictions/TEFRA/TefraCode', 'TEFRA_NA'], [I + 'SellingRestrictions/REGS/RegSCode', 'REGS_NA']]) {
+      const x = equinix.proposals.find(y => y.path === p);
+      expect(x?.value).toBe(val); expect(x?.kind).toBe('default');
+    }
+    expect(equinix.proposals.some(p => p.path === I + 'SecuritiesClearingSystem/Code')).toBe(false);
+  });
+  it('a preliminary proposes no size, and leaves it as an open question', () => {
+    const pre = mapEdgarRecord({ ...fx('bmo-prelim-424b2'), tranches: [{ ...fx('bmo-prelim-424b2').tranches[0], principal_amount: 500000000 }] });
+    expect(pre.stageKey).toBe('LAUNCH');
+    expect(pre.proposals.some(p => p.path === I + 'TotalAggregateAmount/Value')).toBe(false);
+    expect(pre.openQuestions.some(q => q.label === 'Total aggregate amount')).toBe(true);
+  });
+  it('an unmapped code is never proposed', () => {
+    const m = mapEdgarRecord({ ...fx('equinix-fwp'), tranches: [{ ...fx('equinix-fwp').tranches[0], day_count: 'Actual/Actual (Bond basis)' }] });
+    expect(m.proposals.some(p => p.path === PR + 'DayCountFraction')).toBe(false);
+    expect(m.openQuestions.some(q => q.label === 'Day count fraction')).toBe(true);
+  });
+  it('fillProposals never re-proposes a value already recorded', () => {
+    const s = emptyState() as any;
+    s.f[I + 'PricingDate'] = '2026-12-07';
+    const list = fillProposals(equinix, 'EDGAR FWP', s);
+    expect(list.some(p => p.p === I + 'PricingDate')).toBe(false);
+    expect(list.some(p => p.p === I + 'SettlementDate')).toBe(true);
+  });
+});
+
+describe('CUSIP check digit (Deal Checker)', () => {
+  it('passes real CUSIPs and fails the bad fixture', () => {
+    expect(['06368M4K7', '89236TQR9', '29390XAQ7'].every(validCUSIP)).toBe(true);
+    const bad = mapEdgarRecord(fx('bad-cusip'));
+    const ids = grp(bad, 'ids', 0);
+    expect(ids).toEqual([{ Type: 'CUSIP', Value: '29390XAQ8' }]);
+    expect(identifierChecks({ ids }).map(c => c.l)).toEqual(['fail']);
+  });
+});
+
+const rec = (id: string, p: EdgarPayload, status = 'new'): MatchRecord => ({
+  id, stage: p.verdict.stage, status, filing_date: p.filing.filing_date, ciks: p.filing.ciks ?? [], registration_no: p.filing.registration_no ?? null, tranches: p.tranches,
+});
+describe('preliminary-to-final matching', () => {
+  const all = [rec('bmo-pre', fx('bmo-prelim-424b2')), rec('eq-pre', fx('equinix-prelim-424b5'))];
+  it('BMO final matches its 424B2 preliminary', () => {
+    expect(matchPreliminaries(rec('bmo-f', fx('bmo-fwp')), all)).toEqual([{ id: 'bmo-pre', flags: [] }]);
+  });
+  it('Equinix final matches its 424B5 preliminary, flagged for the blank year', () => {
+    const m = matchPreliminaries(rec('eq-f', fx('equinix-fwp')), all);
+    expect(m.map(x => x.id)).toEqual(['eq-pre']);
+    expect(m[0].flags.length).toBe(1);
+  });
+  it('Toyota has no preliminary, so the reviewer is offered Create deal', () => {
+    expect(matchPreliminaries(rec('t', fx('toyota-fwp')), all)).toEqual([]);
+  });
+  it('ignored preliminaries are excluded, and several candidates are all returned', () => {
+    expect(matchPreliminaries(rec('bmo-f', fx('bmo-fwp')), [rec('bmo-pre', fx('bmo-prelim-424b2'), 'ignored')])).toEqual([]);
+    const two = matchPreliminaries(rec('bmo-f', fx('bmo-fwp')), [rec('a', fx('bmo-prelim-424b2')), rec('b', fx('bmo-prelim-424b2'))]);
+    expect(two.map(x => x.id)).toEqual(['a', 'b']);
+  });
+  it('same shelf but different notes (or too late) do not match', () => {
+    const late = { ...fx('bmo-prelim-424b2'), filing: { ...fx('bmo-prelim-424b2').filing, filing_date: '2026-11-20' } };
+    expect(matchPreliminaries(rec('bmo-f', fx('bmo-fwp')), [rec('x', late)])).toEqual([]);
+    const other = { ...fx('bmo-prelim-424b2'), tranches: [{ ...fx('bmo-prelim-424b2').tranches[0], maturity_year: 2031 }] };
+    expect(matchPreliminaries(rec('bmo-f', fx('bmo-fwp')), [rec('x', other)])).toEqual([]);
+  });
+});
+
+describe('generated BDT XML validates against the XSD', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'edgar-xsd-'));
+  const xsd = join(process.cwd(), 'schema/icma-bond-data-taxonomy.xsd');
+  for (const n of ['bmo-fwp', 'toyota-fwp', 'equinix-fwp']) it(n, () => {
+    const m = mapEdgarRecord(fx(n));
+    const s = emptyState() as any;
+    s.stage = m.stage; s.deal = n;
+    // Desk-entered items every deal carries, outside the EDGAR record.
+    s.contacts = [{ Name: 'Syndicate desk', Email: 'syndicate@example.com' }];
+    s.f['DocumentInformation/Disclaimer'] = 'Test disclaimer';
+    s.f['IssuanceDataGroup/Issuance/DealIdentifier'] = n;
+    for (const p of fillProposals(m, 'EDGAR', s)) {
+      if (p.kind === 'group') s[p.g] = p.payload; else s.f[p.p] = p.val;
+    }
+    refreshAuto(s);
+    const file = join(dir, `${n}.xml`);
+    writeFileSync(file, buildXML(s) as string);
+    const r = spawnSync('xmllint', ['--noout', '--schema', xsd, file], { encoding: 'utf8' });
+    expect(r.stderr).toContain('validates');
+    expect(r.status).toBe(0);
+  });
+});
