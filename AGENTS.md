@@ -25,7 +25,7 @@
 - Board audits: boardUpdateAudit, not saved checks.
 - Bulletins use saved BDT terms; append quoted legal notices outside AI. DTS drafts reuse messages (deal_data/draft), stay off Board, and publish in-place after persistence succeeds.
 - Co-Pilot: human term-editor approvals, atomic stale checks; SDK specialists disclose bounded-review limits.
-- Co-Pilot database tests load historical SQL from src/test/copilot/fixtures using import.meta.url — isolated PGlite setup must not depend on removed deployment migrations or be deployed to Cloud.
+- Co-Pilot DB tests load SQL from src/test/copilot/fixtures (import.meta.url); never from deployment migrations or Cloud.
 - Co-Pilot opens via radar CopilotLauncher (top bar; deal header). General mode (CopilotGeneral, copilot-general) shows when unfocused; AI drafts reminders, users confirm, ReminderWatcher fires them client-side.
 - Read subdirectory AGENTS.md before editing there (e.g. supabase/functions/deal-copilot/).
 - src/lib/taxonomy/ is the portable BDT 2.0 export/validation library; it must not import UI, React or database code (only vendored src/lib/termsheet). Bank SDK/API intake requests are stored in public.bank_intake_requests with a reference code.
@@ -34,6 +34,6 @@
 - Tranche panels select fields via src/lib/trancheFields.ts (deal-wide / copied-from-A / own scopes, BDT labels only); Tranche A and deal-wide fields read/write the main bdt_state so All fields stays in sync, other tranches keep values in deal_workspace — one field-scope map.
 - Per-tranche View/XML/DLT use trancheBdtState (src/lib/trancheState.ts); DLT edits Tranche A only.
 - Co-Pilot grouped commands use _shared/copilot-commands.ts to preview scoped edits; copilot_execute_command atomically checks saved terms/workspace/notes and term-editor rights, applies snapshots and audits. No agent execution tool; historical publications stay unchanged and existing bulletin text is invalidated, never silently rewritten.
-- Key deal Co-Pilot by deal ID; missing deals aren't membership failures; size commands read 'before' from saved terms.
-- EDGAR intake: one table public.edgar_intake_records written only by the edgar-intake function (raw payload kept as received, x-intake-key checked in constant time); mapping is the pure src/lib/taxonomy/edgarCrosswalk.ts run on review, so records can be re-mapped; values are proposals never auto-applied and EDGAR never sets FINAL — spec reference/edgar-intake/.
+- Key Co-Pilot by deal ID (missing deal ≠ membership failure); size 'before' from saved terms.
+- EDGAR intake: raw payloads in public.edgar_intake_records; pure crosswalk src/lib/taxonomy/edgarCrosswalk.ts yields proposals only, never FINAL (reference/edgar-intake/).
 - Tranche row edits: src/lib/trancheRows.ts, shared by Deal structure and the inline Deal term sheets table (same save).

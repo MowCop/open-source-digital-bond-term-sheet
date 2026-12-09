@@ -105,4 +105,4 @@
 
 - [x] Deal header: removed the "Closed" phase step and the uppercase size headline (e.g. "USD BENCHMARK") that followed the stage label, for every DTS deal
 
-- EDGAR intake & review queue (plan approved with stage correction: final 424B -> PRICED, never FINAL)
+- [x] EDGAR intake & review queue built (endpoint, table, crosswalk, matching, admin review). Waiting on: EDGAR_INTAKE_KEY secret (user), real payloads to replace fixtures, decisions on the nine crosswalk gaps.
