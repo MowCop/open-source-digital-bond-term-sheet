@@ -15,7 +15,7 @@ function store() {
     pruneIgnored: async () => 0,
     insertHeartbeat: async row => { runs.push(row); },
     findByAccession: async () => null, replaceNew: async () => null,
-    findDuplicate: async () => null, insert: async () => { throw new Error('Heartbeat must not insert a filing'); },
+    findDuplicate: async () => null, findDealGroup: async () => null, insert: async () => { throw new Error('Heartbeat must not insert a filing'); },
   };
   return { s, runs };
 }

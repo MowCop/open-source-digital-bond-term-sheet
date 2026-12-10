@@ -195,16 +195,18 @@ Each gap is logged once in the gap log and decided once, then the decision becom
 - [ ] **Floating-rate determination.** Daily compounded SOFR without the SOFR Index has no clear `DeterminationMethod`. Option: leave empty, flagged.
 - [ ] **Utility securitisations and other ABS.** Currently rejected upstream. Decide whether they are in scope.
 
-## Preliminary-to-final matching rule
+## Deal grouping and preliminary-to-final matching
 
-A final record updates an existing preliminary deal instead of creating a new one when all four conditions hold. The registration number alone is not enough: BMO files its Series K structured notes under the same shelf (333-285508) as its vanilla FRN.
+Every accession is stored, but filings for one deal share `deal_group_id` and appear as one intake row at any stage (preliminary, FWP or final 424B). A new filing joins an existing group when either:
 
-1. **Same issuer:** an issuer CIK in common between the two filings.
-2. **Same shelf:** same `registration_no`.
-3. **Same notes:** same maturity year and same `coupon_type` (BMO: floating, 2028; Equinix: fixed, 2034). A blank year on the preliminary ("due 20") matches any year from the same issuer and shelf, flagged for confirmation.
-4. **In time:** the final is filed within 10 calendar days after the preliminary.
+1. **CUSIP:** at least one CUSIP is shared; or
+2. **Issuer, shelf and notes:** an issuer CIK and `registration_no` match, at least one tranche has the same maturity year and `coupon_type`, and the filing dates are no more than 10 calendar days apart. A blank year on a preliminary matches but is flagged for confirmation.
 
-When it matches, the final's values become proposals on the existing deal and the stage moves from `LAUNCH` to `PRICED`. When two preliminaries could match, nothing is applied and a person chooses. Two filings of the same document under different accession numbers (Virginia Power, filed by the issuing entity and by the sponsor) are one record: deduplicate on document hash, or on a shared CUSIP only when the earlier record has the same stage and the same form. A preliminary and its final share the CUSIP by design; that is the match case, not a duplicate, and a shared CUSIP is the strongest match hint.
+The registration number alone is not enough: BMO files its Series K structured notes under the same shelf (333-285508) as its vanilla FRN. Different maturity years on one shelf therefore remain separate groups. The stored JPMorgan FWP **0001193125-26-491599** and final 424B2 **0001193125-26-492755** are one group.
+
+The queue shows the latest filing's form, stage, size and filed date, plus the complete filing trail and links. Opening the group maps the latest filing and adds earlier-only values as proposals, each with its own source accession and quote. Latest values win for the same field; party roles and document lists are merged. Create deal / Link to existing deal updates the whole group. A new filing on a linked group shows **Update available** and offers before → after proposals on that deal; stage history remains in the DTS.
+
+Duplicate detection remains separate: two filings of the same document under different accession numbers are duplicates on document hash, or on a shared CUSIP only when the earlier record has the same stage and form. A preliminary and its final share a CUSIP by design, so they remain reviewable filings in one group rather than duplicates.
 
 ## Test cases
 

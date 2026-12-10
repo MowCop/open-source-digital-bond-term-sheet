@@ -28,8 +28,10 @@ export interface EdgarProposal {
   flag?: string;
   /** parties only: EDGAR quotes keyed by evidence path (deal.bookrunners, deal.managers …) for section headers */
   quotes?: Record<string, string>;
+  /** Source filing, including accession; set when several filings are merged for group review. */
+  source?: string;
 }
-export interface EdgarItem { tranche: number | null; label: string; value: string; destination: string; quote: string | null }
+export interface EdgarItem { tranche: number | null; label: string; value: string; destination: string; quote: string | null; source?: string }
 export interface EdgarGap { code: string; tranche: number | null; message: string }
 export interface EdgarMapping {
   version: string;
@@ -331,7 +333,8 @@ export interface FillProposal { kind: 'field' | 'group'; p?: string; g?: string;
 /** Proposals for the existing Fill review panel (deal-wide + Tranche A); later tranches stay separate. */
 export function fillProposals(m: EdgarMapping, source: string, current: { f: Record<string, unknown> } & Record<string, unknown>): FillProposal[] {
   return m.proposals.filter(x => x.tranche == null || x.tranche === 0).flatMap((x): FillProposal[] => {
-    const src = x.quote ? `${source} — “${x.quote}”` : `${source} (${x.kind}${x.flag ? `, ${x.flag}` : ''})`;
+    const proposalSource = x.source ?? source;
+    const src = x.quote ? `${proposalSource} — “${x.quote}”` : `${proposalSource} (${x.kind}${x.flag ? `, ${x.flag}` : ''})`;
     if (x.group) {
       const cur = (current[x.group] as unknown[]) ?? [];
       const merged = x.group === 'docs' || x.group === 'parties' ? mergeRows(cur as any[], x.payload as any[], x.group) : x.payload;

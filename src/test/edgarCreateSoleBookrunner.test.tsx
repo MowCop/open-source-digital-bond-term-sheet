@@ -11,7 +11,7 @@ vi.mock('sonner', () => ({ toast: { error: mocks.error } }));
 vi.mock('@/components/edgar/EdgarPipelineMonitor', () => ({ default: () => null }));
 vi.mock('@/integrations/supabase/client', () => ({ supabase: {
   from: () => {
-    const chain = { select: () => chain, order: () => chain, limit: async () => ({ data: mocks.rows, error: null }), update: (patch: unknown) => { mocks.update(patch); return { eq: async () => ({ error: null }) }; } };
+    const chain = { select: () => chain, order: () => chain, limit: async () => ({ data: mocks.rows, error: null }), update: (patch: unknown) => { mocks.update(patch); return { eq: async () => ({ error: null }), in: async () => ({ error: null }) }; } };
     return chain;
   },
   auth: { getUser: async () => ({ data: { user: { id: 'test-admin' } } }) },

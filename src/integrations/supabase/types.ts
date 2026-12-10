@@ -1095,6 +1095,8 @@ export type Database = {
           company: string | null
           crosswalk_version: string | null
           cusips: string[]
+          deal_group_flags: string[]
+          deal_group_id: string | null
           deal_id: string | null
           document_url: string | null
           duplicate_of: string | null
@@ -1123,6 +1125,8 @@ export type Database = {
           company?: string | null
           crosswalk_version?: string | null
           cusips?: string[]
+          deal_group_flags?: string[]
+          deal_group_id?: string | null
           deal_id?: string | null
           document_url?: string | null
           duplicate_of?: string | null
@@ -1150,6 +1154,8 @@ export type Database = {
           company?: string | null
           crosswalk_version?: string | null
           cusips?: string[]
+          deal_group_flags?: string[]
+          deal_group_id?: string | null
           deal_id?: string | null
           document_url?: string | null
           duplicate_of?: string | null
@@ -1879,6 +1885,23 @@ export type Database = {
           organization: string
           role: Database["public"]["Enums"]["app_role"]
           user_id: string
+        }[]
+      }
+      find_edgar_deal_group: {
+        Args: {
+          _ciks: string[]
+          _cusips: string[]
+          _filing_date: string
+          _registration_no: string
+          _stage: string
+          _tranches: Json
+        }
+        Returns: {
+          deal_group_id: string
+          deal_id: string
+          flags: string[]
+          group_status: string
+          ignore_reason: string
         }[]
       }
       get_user_login_stats: {

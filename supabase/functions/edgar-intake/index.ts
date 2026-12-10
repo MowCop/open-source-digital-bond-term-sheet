@@ -43,6 +43,14 @@ const store: Store = {
     if (error) throw error;
     return data?.[0] ?? null;
   },
+  async findDealGroup(candidate) {
+    const { data, error } = await db.rpc('find_edgar_deal_group', {
+      _cusips: candidate.cusips, _ciks: candidate.ciks, _registration_no: candidate.registration_no,
+      _filing_date: candidate.filing_date, _stage: candidate.stage, _tranches: candidate.tranches,
+    });
+    if (error) throw error;
+    return data?.[0] ?? null;
+  },
   async insert(row) {
     const { data, error } = await db.from(T).insert(row).select('id,status').single();
     if (error) throw error;

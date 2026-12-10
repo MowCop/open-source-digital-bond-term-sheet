@@ -33,7 +33,7 @@ export function laterTrancheGroups(m: EdgarMapping, p: EdgarPayload, source: str
     if (i === 0) return [];
     const items = m.proposals.filter(x => x.tranche === i && x.path && reviewable(x.path)).map(x => ({
       p: x.path!, l: x.label, val: x.value,
-      src: x.quote ? `${source} — “${x.quote}”` : `${source} (${x.kind}${x.flag ? `, ${x.flag}` : ''})`,
+      src: x.quote ? `${x.source ?? source} — “${x.quote}”` : `${x.source ?? source} (${x.kind}${x.flag ? `, ${x.flag}` : ''})`,
     }));
     if (!items.length) return [];
     return [{

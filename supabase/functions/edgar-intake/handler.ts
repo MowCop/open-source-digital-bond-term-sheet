@@ -62,6 +62,39 @@ export const cusipsOf = (p: Payload) => [...new Set(p.tranches
 export const normCik = (c: string | null | undefined) => { const t = String(c ?? '').trim(); return t ? (t.replace(/^0+/, '') || '0') : ''; };
 export const normForm = (f: string) => f.trim().toUpperCase();
 
+export interface DealGroupCandidate {
+  cusips: string[]; ciks: string[]; registration_no: string | null;
+  filing_date: string; stage: string; tranches: Record<string, unknown>[];
+}
+export interface DealGroupRecord extends DealGroupCandidate {
+  deal_group_id: string; status: string; deal_id: string | null; ignore_reason: string | null; received_at: string;
+}
+export interface DealGroupMatch { deal_group_id: string; group_status: string; deal_id: string | null; ignore_reason: string | null; flags: string[] }
+
+const maturityYear = (t: Record<string, unknown>) => {
+  const explicit = Number(t.maturity_year);
+  if (Number.isInteger(explicit) && explicit > 0) return explicit;
+  const match = String(t.maturity_date ?? '').match(/^\d{4}/);
+  return match ? Number(match[0]) : null;
+};
+/** Mirrors public.find_edgar_deal_group; used by the endpoint's in-memory contract tests. */
+export function dealGroupMatches(r: DealGroupRecord, c: DealGroupCandidate): { matched: boolean; flags: string[] } {
+  if (c.cusips.length && r.cusips.some(x => c.cusips.includes(x))) return { matched: true, flags: [] };
+  if (!c.registration_no || r.registration_no !== c.registration_no || !c.ciks.length || !r.ciks.some(x => c.ciks.includes(x))) return { matched: false, flags: [] };
+  const days = Math.abs(Date.parse(`${r.filing_date}T00:00:00Z`) - Date.parse(`${c.filing_date}T00:00:00Z`)) / 86_400_000;
+  if (!Number.isFinite(days) || days > 10) return { matched: false, flags: [] };
+  let blank = false;
+  const matched = c.tranches.some(ct => r.tranches.some(rt => {
+    const coupon = String(ct.coupon_type ?? '').trim().toLowerCase();
+    if (!coupon || coupon !== String(rt.coupon_type ?? '').trim().toLowerCase()) return false;
+    const cy = maturityYear(ct), ry = maturityYear(rt);
+    const blankPreliminary = (cy == null && c.stage === 'preliminary') || (ry == null && r.stage === 'preliminary');
+    if (blankPreliminary) blank = true;
+    return (cy != null && cy === ry) || blankPreliminary;
+  }));
+  return { matched, flags: matched && blank ? ['Preliminary maturity year is blank — confirm the deal group'] : [] };
+}
+
 /** Ignored records are deleted (after a tombstone) this long after they were ignored. Mirrors src/lib/edgarIntakeList.ts. */
 export const IGNORED_RETENTION_MS = 24 * 60 * 60 * 1000;
 export const pruneCutoff = (now: Date) => new Date(now.getTime() - IGNORED_RETENTION_MS);
@@ -77,6 +110,8 @@ export interface Store {
   replaceNew(id: string, row: Record<string, unknown>): Promise<{ id: string; status: string } | null>;
   /** Same document hash, or a shared CUSIP on an earlier record with the same stage AND form. A preliminary and its final share a CUSIP legitimately. */
   findDuplicate(cusips: string[], hash: string, stage: string, form: string): Promise<{ id: string } | null>;
+  /** Same deal at any stage: shared CUSIP, or issuer/shelf/tranche shape within ten days. */
+  findDealGroup(candidate: DealGroupCandidate): Promise<DealGroupMatch | null>;
   insert(row: Record<string, unknown>): Promise<{ id: string; status: string }>;
 }
 
@@ -129,13 +164,17 @@ export async function handle(req: Request, secret: string | undefined, store: St
     return { status: 200, body: { id: existing.id, status: existing.status, duplicate: true } };
   }
   const dup = await store.findDuplicate(cusips, hash, p.verdict.stage, form);
+  const group = await store.findDealGroup({ cusips, ciks, registration_no: p.filing.registration_no ?? null, filing_date: p.filing.filing_date, stage: p.verdict.stage, tranches: p.tranches });
+  const ignoredGroup = group?.group_status === 'ignored';
   const row = await store.insert({
     accession: p.filing.accession, form, filing_date: p.filing.filing_date,
     company: p.filing.company ?? null, cik, ciks,
     registration_no: p.filing.registration_no ?? null, document_url: p.filing.document_url ?? null,
     stage: p.verdict.stage, instrument_type: p.verdict.instrument_type ?? null,
     payload: json, payload_hash: hash, cusips, extractor_version: p.extractor_version ?? null,
-    status: dup ? 'duplicate' : 'new', duplicate_of: dup?.id ?? null,
+    status: ignoredGroup ? 'ignored' : dup ? 'duplicate' : 'new', duplicate_of: dup?.id ?? null,
+    deal_group_id: group?.deal_group_id ?? crypto.randomUUID(), deal_group_flags: group?.flags ?? [],
+    deal_id: group?.deal_id ?? null, ignore_reason: ignoredGroup ? group?.ignore_reason ?? 'Ignored with filing group' : null,
   });
   return { status: 201, body: { id: row.id, status: row.status, duplicate: !!dup } };
 }

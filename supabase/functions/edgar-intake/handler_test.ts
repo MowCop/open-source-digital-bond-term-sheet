@@ -1,5 +1,5 @@
 import { assertEquals } from 'jsr:@std/assert@1';
-import { handle, sha256Hex, type Store } from './handler.ts';
+import { dealGroupMatches, handle, sha256Hex, type Store } from './handler.ts';
 
 const KEY = 'test-key';
 const payload = (accession = '0000000000-26-000001', cusip = '29390XAQ7', form = 'FWP', stage = 'final', sha?: string) => ({
@@ -22,6 +22,13 @@ function memStore() {
       return { id: r.id, status: r.status };
     },
     findDuplicate: async (c, h, st, f) => (rows.find(r => (r.stage === st && r.form === f && r.cusips.some((x: string) => c.includes(x))) || r.payload_hash === h) ?? null) as any,
+    findDealGroup: async candidate => {
+      const r = [...rows].reverse().find(x => x.deal_group_id && dealGroupMatches({ ...x, tranches: x.payload?.tranches ?? [] } as any, candidate).matched);
+      if (!r) return null;
+      const group = rows.filter(x => x.deal_group_id === r.deal_group_id);
+      const flags = dealGroupMatches({ ...r, tranches: r.payload?.tranches ?? [] } as any, candidate).flags;
+      return { deal_group_id: r.deal_group_id, group_status: group.some(x => x.status === 'ignored') ? 'ignored' : 'new', deal_id: group.find(x => x.deal_id)?.deal_id ?? null, ignore_reason: group.find(x => x.status === 'ignored')?.ignore_reason ?? null, flags };
+    },
     insert: async row => { const r = { received_at: '2026-12-08T00:00:00.000Z', ...row, id: `id${rows.length + 1}` }; rows.push(r); return r as any; },
   };
   return { rows, s };
