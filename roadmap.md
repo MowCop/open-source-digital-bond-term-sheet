@@ -9,6 +9,7 @@
 - This iteration is fixed-rate single tranche only. No coupon-type switcher.
 
 ## Tasks
+- [x] EDGAR intake list: Ignore checkbox with undo, 24-hour tombstoned clean-up on heartbeat, Finder-style Filed grouping/filters and header sorting; 471 app + 20 endpoint tests passed; deployed.
 - [x] Add EDGAR heartbeat storage (master-admin read, service write, latest 500), London schedule status light and last-20-run details; deployed, 465 application tests and 17 endpoint tests passed, live heartbeat read back in signed-in UI and test row removed.
 - [x] EDGAR same-accession re-extraction replaces only records still marked new; reviewed/linked/ignored/duplicate records remain unchanged; 12 endpoint tests and 434 app tests passed; deployed.
 - [x] Fix Project monitoring finding 804d87c7: one shared tranche amount/currency/rate-type sync for table, structure, panel and EDGAR saves; Standard Text and live preview regressions; 434 tests passed.

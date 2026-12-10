@@ -94,3 +94,11 @@ The parties proposal is reviewed in grouped sections — Borrower side, Syndicat
 
 ## Handoff to the deal
 sessionStorage is only the fast path (read, loaded into state, then cleared). The durable path is `src/lib/edgarStored.ts`: any deal referenced by `edgar_intake_records.deal_id` shows "Review EDGAR proposals (n)" in All fields (deal-wide + Tranche A) and on Deal term sheets (B+), re-running the crosswalk on the stored payload minus values equal to the saved state. Create / Link opens the deal on All fields (`review=edgar`) with the review panel scrolled into view.
+
+## Ignoring from the list and 24-hour deletion
+- The intake list has an **Ignore** checkbox left of Status. Ticking sets `ignored` at once (`ignore_reason` "Ignored from list", reviewer and time recorded); unticking reinstates to `new`, clears the reason and adds the note "Reinstated from list <date>". Disabled for `linked` and `duplicate`. Ignored rows show dimmed with "deleted in Xh".
+- Every heartbeat runs `prune_ignored_edgar_records(now − 24h)` (service role only): it writes a tombstone to `edgar_intake_tombstones` (accession, company, form, filing date, reason, ignored/deleted times; master admins read), clears `matched_record_id` / `duplicate_of` references to the record, then deletes it. Only `ignored` records are ever deleted. A clean-up failure is logged and never loses the heartbeat. The panel hides ignored rows older than 24 hours straight away.
+- A filing whose accession has a tombstone is refused: `200 { status: 'ignored', duplicate: true, tombstoned: true }`, nothing stored.
+
+## List sorting, grouping and filters
+Filed sorts newest first by default (click to flip); Issuer, Form, Stage, Size and Status also sort from their headers. Rows are grouped Today / Yesterday / Previous 7 days / Previous 30 days / Earlier by filing date in the viewer's local time, with counts, and groups collapse. Filters: All · Today · Yesterday · Last 7 days · Last 30 days · Custom range, with "Showing N of M filings". Logic: `src/lib/edgarIntakeList.ts`; tests: `src/test/edgarIntakeList.test.ts`, `supabase/functions/edgar-intake/tombstone_test.ts`.

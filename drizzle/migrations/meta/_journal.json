@@ -162,6 +162,13 @@
       "when": 1796893654501,
       "tag": "0022_edgar_pipeline_runs",
       "breakpoints": true
+    },
+    {
+      "idx": 23,
+      "version": "7",
+      "when": 1796894902700,
+      "tag": "0023_edgar_intake_tombstones",
+      "breakpoints": true
     }
   ]
 }

@@ -9,6 +9,16 @@ const db = createClient(url, key, { auth: { persistSession: false } });
 const T = 'edgar_intake_records';
 
 const store: Store = {
+  async isTombstoned(accession) {
+    const { data, error } = await db.from('edgar_intake_tombstones').select('accession').eq('accession', accession).maybeSingle();
+    if (error) throw error;
+    return !!data;
+  },
+  async pruneIgnored(cutoff) {
+    const { data, error } = await db.rpc('prune_ignored_edgar_records', { _cutoff: cutoff.toISOString() });
+    if (error) throw error;
+    return Number(data ?? 0);
+  },
   async insertHeartbeat(row) {
     const { error } = await db.from('edgar_pipeline_runs').insert(row);
     if (error) throw error;

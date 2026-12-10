@@ -1,7 +1,9 @@
 import { useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { ExternalLink } from 'lucide-react';
+import { ExternalLink, ArrowDown, ArrowUp, ChevronDown, ChevronRight } from 'lucide-react';
+import { Checkbox } from '@/components/ui/checkbox';
+import { DEFAULT_SORT, canToggleIgnore, groupByDate, hoursUntilDeletion, ignoredExpired, matchesDateFilter, nextSort, sortRows, type DateFilter, type DateGroup, type Sort, type SortKey } from '@/lib/edgarIntakeList';
 import { toast } from 'sonner';
 import { supabase } from '@/integrations/supabase/client';
 import type { Tables } from '@/integrations/supabase/types';
@@ -41,6 +43,26 @@ const sizeOf = (r: Row) => {
   return parts.join(' + ') || (t[0]?.currency ?? '—');
 };
 
+const sizeValue = (r: Row) => (payloadOf(r).tranches ?? []).reduce((n, x) => n + (typeof x.principal_amount === 'number' ? x.principal_amount : 0), 0) || null;
+const sortValue = (r: Row, k: SortKey): string | number | null =>
+  k === 'filed' ? r.filing_date : k === 'issuer' ? r.company : k === 'form' ? r.form : k === 'stage' ? r.stage : k === 'size' ? sizeValue(r) : r.status;
+const FILTERS: { id: DateFilter; label: string }[] = [
+  { id: 'all', label: 'All' }, { id: 'today', label: 'Today' }, { id: 'yesterday', label: 'Yesterday' },
+  { id: '7d', label: 'Last 7 days' }, { id: '30d', label: 'Last 30 days' }, { id: 'custom', label: 'Custom range' },
+];
+
+/** Ticking sets ignored at once; unticking reinstates to new with a dated note (the undo). */
+async function toggleIgnore(r: Row, ignore: boolean) {
+  const { data: u } = await supabase.auth.getUser();
+  const now = new Date();
+  const patch = ignore
+    ? { status: 'ignored', ignore_reason: 'Ignored from list' }
+    : { status: 'new', ignore_reason: null, notes: [r.notes, `Reinstated from list ${now.toLocaleDateString()}`].filter(Boolean).join('\n') };
+  const { error } = await db.from('edgar_intake_records').update({ ...patch, reviewed_by: u.user?.id ?? null, reviewed_at: now.toISOString() }).eq('id', r.id);
+  if (error) toast.error(error.message);
+  return !error;
+}
+
 export default function EdgarIntakeAdmin() {
   const qc = useQueryClient();
   const { data: rows = [], error } = useQuery({
@@ -57,6 +79,22 @@ export default function EdgarIntakeAdmin() {
     return Object.fromEntries(rows.map(r => [r.id, matchPreliminaries(asMatch(r), all)]));
   }, [rows]);
   const open = rows.find(r => r.id === openId) ?? null;
+  const [sort, setSort] = useState<Sort>(DEFAULT_SORT);
+  const [filter, setFilter] = useState<DateFilter>('all');
+  const [range, setRange] = useState<{ from?: string; to?: string }>({});
+  const [collapsed, setCollapsed] = useState<Set<DateGroup>>(new Set());
+  const now = new Date();
+  const live = rows.filter(r => !ignoredExpired(r, now));
+  const shown = live.filter(r => matchesDateFilter(r.filing_date, filter, now, range));
+  const groups = groupByDate(sortRows(shown, sort, sortValue), r => r.filing_date, now, sort.key === 'filed' ? sort.dir : 'desc');
+  const onToggle = async (r: Row, v: boolean) => { if (await toggleIgnore(r, v)) qc.invalidateQueries({ queryKey: ['edgar-intake'] }); };
+  const Head = ({ k, children }: { k: SortKey; children: string }) => (
+    <TableHead aria-sort={sort.key === k ? (sort.dir === 'asc' ? 'ascending' : 'descending') : 'none'}>
+      <button type="button" className="inline-flex items-center gap-1 hover:text-foreground" onClick={() => setSort(nextSort(sort, k))}>
+        {children}{sort.key === k && (sort.dir === 'asc' ? <ArrowUp className="h-3 w-3" /> : <ArrowDown className="h-3 w-3" />)}
+      </button>
+    </TableHead>
+  );
 
   return (
     <Card>
@@ -72,28 +110,58 @@ export default function EdgarIntakeAdmin() {
           </div>
         </div>
         {error && <p className="text-sm text-destructive">{(error as Error).message}</p>}
-        {!rows.length ? <p className="text-sm text-muted-foreground">No filings received yet.</p> : (
+        {!live.length ? <p className="text-sm text-muted-foreground">No filings received yet.</p> : (<>
+          <div className="flex flex-wrap items-center gap-2 text-xs">
+            {FILTERS.map(f => <Button key={f.id} size="sm" variant={filter === f.id ? 'default' : 'outline'} className="h-7 px-2 text-xs" onClick={() => setFilter(f.id)}>{f.label}</Button>)}
+            {filter === 'custom' && <>
+              <label className="flex items-center gap-1">From <Input type="date" className="h-7 w-36 text-xs" value={range.from ?? ''} onChange={e => setRange(r => ({ ...r, from: e.target.value || undefined }))} /></label>
+              <label className="flex items-center gap-1">To <Input type="date" className="h-7 w-36 text-xs" value={range.to ?? ''} onChange={e => setRange(r => ({ ...r, to: e.target.value || undefined }))} /></label>
+            </>}
+            <span className="ml-auto text-muted-foreground">Showing {shown.length} of {live.length} filings</span>
+          </div>
           <Table>
             <TableHeader><TableRow>
-              <TableHead>Issuer</TableHead><TableHead>Form</TableHead><TableHead>Stage</TableHead><TableHead>Tranches</TableHead>
-              <TableHead>Currency / size</TableHead><TableHead>Filed</TableHead><TableHead>Status</TableHead><TableHead />
+              <Head k="issuer">Issuer</Head><Head k="form">Form</Head><Head k="stage">Stage</Head><TableHead>Tranches</TableHead>
+              <Head k="size">Currency / size</Head><Head k="filed">Filed</Head><TableHead>Ignore</TableHead><Head k="status">Status</Head><TableHead />
             </TableRow></TableHeader>
             <TableBody>
-              {rows.map(r => (
-                <TableRow key={r.id} className="cursor-pointer" onClick={() => setOpenId(r.id)}>
-                  <TableCell className="font-medium">{r.company ?? '—'}</TableCell>
-                  <TableCell>{r.form}</TableCell>
-                  <TableCell>{r.stage}</TableCell>
-                  <TableCell>{payloadOf(r).tranches?.length ?? 0}</TableCell>
-                  <TableCell>{sizeOf(r)}</TableCell>
-                  <TableCell>{r.filing_date}</TableCell>
-                  <TableCell><Badge variant={r.status === 'new' ? 'default' : 'secondary'}>{r.status}</Badge></TableCell>
-                  <TableCell>{matches[r.id]?.length > 0 && r.status !== 'linked' && <Badge variant="outline">Possible match</Badge>}</TableCell>
-                </TableRow>
-              ))}
+              {groups.map(g => {
+                const shut = collapsed.has(g.group);
+                return [
+                  <TableRow key={`g-${g.group}`} className="bg-muted/40 hover:bg-muted/40">
+                    <TableCell colSpan={9} className="py-1">
+                      <button type="button" aria-expanded={!shut} className="inline-flex items-center gap-1 text-xs font-semibold" onClick={() => setCollapsed(c => { const n = new Set(c); n.has(g.group) ? n.delete(g.group) : n.add(g.group); return n; })}>
+                        {shut ? <ChevronRight className="h-3 w-3" /> : <ChevronDown className="h-3 w-3" />}{g.group} ({g.rows.length})
+                      </button>
+                    </TableCell>
+                  </TableRow>,
+                  ...(shut ? [] : g.rows.map(r => {
+                    const ignored = r.status === 'ignored';
+                    const left = hoursUntilDeletion(r, now);
+                    return (
+                      <TableRow key={r.id} className={`cursor-pointer ${ignored ? 'opacity-50' : ''}`} onClick={() => setOpenId(r.id)}>
+                        <TableCell className="font-medium">{r.company ?? '—'}</TableCell>
+                        <TableCell>{r.form}</TableCell>
+                        <TableCell>{r.stage}</TableCell>
+                        <TableCell>{payloadOf(r).tranches?.length ?? 0}</TableCell>
+                        <TableCell>{sizeOf(r)}</TableCell>
+                        <TableCell>{r.filing_date}</TableCell>
+                        <TableCell onClick={e => e.stopPropagation()}>
+                          <Checkbox aria-label={`Ignore ${r.company ?? r.accession}`} checked={ignored} disabled={!canToggleIgnore(r.status)} onCheckedChange={v => onToggle(r, v === true)} />
+                        </TableCell>
+                        <TableCell>
+                          <Badge variant={r.status === 'new' ? 'default' : 'secondary'}>{r.status}</Badge>
+                          {left != null && <span className="ml-1 text-[10px] text-muted-foreground">deleted in {left}h</span>}
+                        </TableCell>
+                        <TableCell>{matches[r.id]?.length > 0 && r.status !== 'linked' && <Badge variant="outline">Possible match</Badge>}</TableCell>
+                      </TableRow>
+                    );
+                  })),
+                ];
+              })}
             </TableBody>
           </Table>
-        )}
+        </>)}
       </CardContent>
       {open && <RecordDialog row={open} rows={rows} candidates={matches[open.id] ?? []} onClose={() => setOpenId(null)} />}
     </Card>

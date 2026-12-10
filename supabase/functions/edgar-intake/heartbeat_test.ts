@@ -11,6 +11,8 @@ const heartbeat = {
 function store() {
   const runs: Record<string, unknown>[] = [];
   const s: Store = {
+    isTombstoned: async () => false,
+    pruneIgnored: async () => 0,
     insertHeartbeat: async row => { runs.push(row); },
     findByAccession: async () => null, replaceNew: async () => null,
     findDuplicate: async () => null, insert: async () => { throw new Error('Heartbeat must not insert a filing'); },
@@ -21,7 +23,7 @@ const request = (body: unknown, key = 'test-key', path = '/edgar-intake/v1/heart
 
 Deno.test('stores all heartbeat fields, nullable counts and unchanged raw body', async () => {
   const { s, runs } = store();
-  assertEquals(await handle(request(heartbeat), 'test-key', s), { status: 200, body: { ok: true } });
+  assertEquals(await handle(request(heartbeat), 'test-key', s), { status: 200, body: { ok: true, pruned: 0 } });
   assertEquals(runs, [{ ...heartbeat, raw: heartbeat }]);
 });
 Deno.test('heartbeat requires the same intake key', async () => {

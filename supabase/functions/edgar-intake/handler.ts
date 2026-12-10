@@ -62,7 +62,15 @@ export const cusipsOf = (p: Payload) => [...new Set(p.tranches
 export const normCik = (c: string | null | undefined) => { const t = String(c ?? '').trim(); return t ? (t.replace(/^0+/, '') || '0') : ''; };
 export const normForm = (f: string) => f.trim().toUpperCase();
 
+/** Ignored records are deleted (after a tombstone) this long after they were ignored. Mirrors src/lib/edgarIntakeList.ts. */
+export const IGNORED_RETENTION_MS = 24 * 60 * 60 * 1000;
+export const pruneCutoff = (now: Date) => new Date(now.getTime() - IGNORED_RETENTION_MS);
+
 export interface Store {
+  /** True when the accession was ignored and deleted; such filings are never stored again. */
+  isTombstoned(accession: string): Promise<boolean>;
+  /** Tombstone then delete 'ignored' records reviewed before the cutoff; returns the number deleted. */
+  pruneIgnored(cutoff: Date): Promise<number>;
   insertHeartbeat(row: Record<string, unknown>): Promise<void>;
   findByAccession(accession: string): Promise<{ id: string; status: string } | null>;
   /** Replace an unreviewed extraction only; the status predicate also protects against a concurrent review. */
@@ -74,7 +82,7 @@ export interface Store {
 
 export type Result = { status: number; body: Record<string, unknown> };
 
-export async function handle(req: Request, secret: string | undefined, store: Store): Promise<Result> {
+export async function handle(req: Request, secret: string | undefined, store: Store, now: () => Date = () => new Date()): Promise<Result> {
   if (req.method !== 'POST') return { status: 405, body: { error: 'Use POST' } };
   const path = new URL(req.url).pathname;
   const heartbeat = path.endsWith('/edgar-intake/v1/heartbeat');
@@ -91,13 +99,16 @@ export async function handle(req: Request, secret: string | undefined, store: St
     if (!parsed.success) return { status: 400, body: { error: 'Invalid heartbeat', fields: parsed.error.issues.map(i => `${i.path.join('.')}: ${i.message}`) } };
     const { source, type, finished_at, window_from, window_to, filings_listed, opened, passed, review, rejected, deferred, errors, reject_reasons, sent, stored, replaced, already_reviewed, failed } = parsed.data;
     await store.insertHeartbeat({ source, type, finished_at, window_from, window_to, filings_listed, opened, passed, review, rejected, deferred, errors, reject_reasons, sent, stored, replaced, already_reviewed, failed, raw: json });
-    return { status: 200, body: { ok: true } };
+    let pruned: number | null = null;
+    try { pruned = await store.pruneIgnored(pruneCutoff(now())); } catch (e) { console.error('[edgar-intake] clean-up failed', e); }
+    return { status: 200, body: { ok: true, pruned } };
   }
   const parsed = PayloadSchema.safeParse(json);
   if (!parsed.success) {
     return { status: 400, body: { error: 'Invalid payload', fields: parsed.error.issues.map(i => `${i.path.join('.') || '(root)'}: ${i.message}`) } };
   }
   const p = parsed.data;
+  if (await store.isTombstoned(p.filing.accession)) return { status: 200, body: { status: 'ignored', duplicate: true, tombstoned: true } };
   const hash = await sha256Hex(p.filing.document_sha256 || raw);
   const cusips = cusipsOf(p);
   const form = normForm(p.filing.form);

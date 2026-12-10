@@ -1194,6 +1194,37 @@ export type Database = {
           },
         ]
       }
+      edgar_intake_tombstones: {
+        Row: {
+          accession: string
+          company: string | null
+          deleted_at: string
+          filing_date: string | null
+          form: string | null
+          ignore_reason: string | null
+          ignored_at: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          accession: string
+          company?: string | null
+          deleted_at?: string
+          filing_date?: string | null
+          form?: string | null
+          ignore_reason?: string | null
+          ignored_at?: string | null
+        }
+        Update: {
+          accession?: string
+          company?: string | null
+          deleted_at?: string
+          filing_date?: string | null
+          form?: string | null
+          ignore_reason?: string | null
+          ignored_at?: string | null
+        }
+        Relationships: []
+      }
       edgar_pipeline_runs: {
         Row: {
           already_reviewed: number | null
@@ -1869,6 +1900,10 @@ export type Database = {
       is_admin: { Args: { _user_id: string }; Returns: boolean }
       is_approved: { Args: { uid: string }; Returns: boolean }
       is_deal_actor: { Args: { _user: string }; Returns: boolean }
+      prune_ignored_edgar_records: {
+        Args: { _cutoff: string }
+        Returns: number
+      }
     }
     Enums: {
       app_role:
