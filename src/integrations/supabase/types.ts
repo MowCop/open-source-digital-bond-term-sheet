@@ -1194,6 +1194,79 @@ export type Database = {
           },
         ]
       }
+      edgar_pipeline_runs: {
+        Row: {
+          already_reviewed: number | null
+          deferred: number | null
+          errors: number | null
+          failed: number | null
+          filings_listed: number | null
+          finished_at: string
+          id: string
+          opened: number | null
+          passed: number | null
+          raw: NonNullable<Json>
+          received_at: string
+          reject_reasons: NonNullable<Json>
+          rejected: number | null
+          replaced: number | null
+          review: number | null
+          sent: number | null
+          source: string
+          stored: number | null
+          type: string
+          window_from: string
+          window_to: string
+        }
+        ComputedFields: never
+        Insert: {
+          already_reviewed?: number | null
+          deferred?: number | null
+          errors?: number | null
+          failed?: number | null
+          filings_listed?: number | null
+          finished_at: string
+          id?: string
+          opened?: number | null
+          passed?: number | null
+          raw: NonNullable<Json>
+          received_at?: string
+          reject_reasons?: NonNullable<Json>
+          rejected?: number | null
+          replaced?: number | null
+          review?: number | null
+          sent?: number | null
+          source: string
+          stored?: number | null
+          type: string
+          window_from: string
+          window_to: string
+        }
+        Update: {
+          already_reviewed?: number | null
+          deferred?: number | null
+          errors?: number | null
+          failed?: number | null
+          filings_listed?: number | null
+          finished_at?: string
+          id?: string
+          opened?: number | null
+          passed?: number | null
+          raw?: NonNullable<Json>
+          received_at?: string
+          reject_reasons?: NonNullable<Json>
+          rejected?: number | null
+          replaced?: number | null
+          review?: number | null
+          sent?: number | null
+          source?: string
+          stored?: number | null
+          type?: string
+          window_from?: string
+          window_to?: string
+        }
+        Relationships: []
+      }
       email_send_log: {
         Row: {
           created_at: string

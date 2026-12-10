@@ -11,6 +11,7 @@ const payload = (accession = '0000000000-26-000001', cusip = '29390XAQ7', form =
 function memStore() {
   const rows: Record<string, any>[] = [];
   const s: Store = {
+    insertHeartbeat: async row => { rows.push(row); },
     findByAccession: async a => (rows.find(r => r.accession === a) ?? null) as any,
     replaceNew: async (id, row) => {
       const r = rows.find(x => x.id === id);

@@ -27,6 +27,36 @@ The payload follows the example in the build brief. Required keys are `source: "
 
 ## Status values
 
+## Pipeline heartbeat and monitoring
+
+The pipeline posts `POST .../functions/v1/edgar-intake/v1/heartbeat` after each run, using the same `x-intake-key` and 1 MB limit as filing intake. It returns `200 { "ok": true }`. Required body:
+
+```json
+{
+  "source": "edgar", "type": "heartbeat",
+  "finished_at": "2026-12-10T14:34:00Z",
+  "window_from": "2026-12-09T22:30:00Z", "window_to": "2026-12-10T14:00:00Z",
+  "filings_listed": 100, "opened": 100, "passed": 12, "review": 0,
+  "rejected": 88, "deferred": 0, "errors": 0,
+  "reject_reasons": { "not_bond": 88 },
+  "sent": 12, "stored": 10, "replaced": 1, "already_reviewed": 1, "failed": 0
+}
+```
+
+Timestamps must include a timezone. Counts may be null (unknown), otherwise nonnegative integers; rejection reasons are an object of counts. The original JSON and all fields are stored in `public.edgar_pipeline_runs`. Only master admins can read; only the trusted service can write. Database triggers keep the latest 500 by receipt time, including concurrent submissions.
+
+The intake panel shows a status light next to Refresh and opens the last 20 received runs with all counts and reject reasons. All displayed times use the viewer's local timezone. The single schedule constant in `src/lib/edgarPipelineStatus.ts` is **14:00 and 22:30 Europe/London**, allowing **60 minutes** per run, including British Summer Time.
+
+- Before a run's allowance expires, the previous due run remains the freshness baseline. At exactly 15:00 / 23:30 London, a completion at or after 14:00 / 22:30 respectively is required; completion during the allowance counts.
+- Green **Up to date**: the latest completion meets that baseline and deferred/errors/failed are explicitly zero.
+- Amber **Partly up to date**: the latest completion meets that baseline but has deferred/errors/failed, or those completion counts are unknown. Deferred filings are shown as left for the next run.
+- Red **Not up to date**: the latest completion predates the due schedule, with its local completion time and age.
+- Grey **No runs yet**: no completed heartbeat exists. Loading/read failures are shown separately, not as a missing run.
+
+This monitors the external pipeline; it does not schedule or start it. The pipeline must send the new heartbeat request after each run.
+
+## Filing review status values
+
 | Status | Meaning |
 | --- | --- |
 | `new` | Received and not yet reviewed |

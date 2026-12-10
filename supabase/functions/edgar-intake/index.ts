@@ -2,10 +2,17 @@ import { createClient } from 'npm:@supabase/supabase-js@2';
 import { corsHeaders } from 'npm:@supabase/supabase-js@2/cors';
 import { handle, type Store } from './handler.ts';
 
-const db = createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!, { auth: { persistSession: false } });
+const url = Deno.env.get('SUPABASE_URL');
+const key = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY');
+if (!url || !key) throw new Error('Intake storage is not configured');
+const db = createClient(url, key, { auth: { persistSession: false } });
 const T = 'edgar_intake_records';
 
 const store: Store = {
+  async insertHeartbeat(row) {
+    const { error } = await db.from('edgar_pipeline_runs').insert(row);
+    if (error) throw error;
+  },
   async findByAccession(accession) {
     const { data, error } = await db.from(T).select('id,status').eq('accession', accession).maybeSingle();
     if (error) throw error;

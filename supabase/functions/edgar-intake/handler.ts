@@ -3,6 +3,18 @@ import { z } from 'npm:zod@3';
 
 export const MAX_BODY_BYTES = 1_000_000;
 
+const count = z.number().int().nonnegative().nullable();
+export const HeartbeatSchema = z.object({
+  source: z.literal('edgar'), type: z.literal('heartbeat'),
+  finished_at: z.string().datetime({ offset: true }),
+  window_from: z.string().datetime({ offset: true }),
+  window_to: z.string().datetime({ offset: true }),
+  filings_listed: count, opened: count, passed: count, review: count,
+  rejected: count, deferred: count, errors: count,
+  reject_reasons: z.record(count), sent: count, stored: count,
+  replaced: count, already_reviewed: count, failed: count,
+}).passthrough();
+
 const Filing = z.object({
   accession: z.string().min(1).max(64),
   form: z.string().min(1).max(32),
@@ -51,6 +63,7 @@ export const normCik = (c: string | null | undefined) => { const t = String(c ??
 export const normForm = (f: string) => f.trim().toUpperCase();
 
 export interface Store {
+  insertHeartbeat(row: Record<string, unknown>): Promise<void>;
   findByAccession(accession: string): Promise<{ id: string; status: string } | null>;
   /** Replace an unreviewed extraction only; the status predicate also protects against a concurrent review. */
   replaceNew(id: string, row: Record<string, unknown>): Promise<{ id: string; status: string } | null>;
@@ -63,8 +76,9 @@ export type Result = { status: number; body: Record<string, unknown> };
 
 export async function handle(req: Request, secret: string | undefined, store: Store): Promise<Result> {
   if (req.method !== 'POST') return { status: 405, body: { error: 'Use POST' } };
-  const version = new URL(req.url).pathname.split('/').filter(Boolean).pop();
-  if (version !== 'v1') return { status: 404, body: { error: 'Unknown version; use /edgar-intake/v1' } };
+  const path = new URL(req.url).pathname;
+  const heartbeat = path.endsWith('/edgar-intake/v1/heartbeat');
+  if (!heartbeat && !path.endsWith('/edgar-intake/v1')) return { status: 404, body: { error: 'Unknown version; use /edgar-intake/v1' } };
   if (!(await keyMatches(req.headers.get('x-intake-key'), secret))) return { status: 401, body: { error: 'Unauthorized' } };
   const declared = Number(req.headers.get('content-length') ?? '0');
   if (declared > MAX_BODY_BYTES) return { status: 413, body: { error: 'Body too large (max 1 MB)' } };
@@ -72,6 +86,13 @@ export async function handle(req: Request, secret: string | undefined, store: St
   if (new TextEncoder().encode(raw).length > MAX_BODY_BYTES) return { status: 413, body: { error: 'Body too large (max 1 MB)' } };
   let json: unknown;
   try { json = JSON.parse(raw); } catch { return { status: 400, body: { error: 'Body must be JSON' } }; }
+  if (heartbeat) {
+    const parsed = HeartbeatSchema.safeParse(json);
+    if (!parsed.success) return { status: 400, body: { error: 'Invalid heartbeat', fields: parsed.error.issues.map(i => `${i.path.join('.')}: ${i.message}`) } };
+    const { source, type, finished_at, window_from, window_to, filings_listed, opened, passed, review, rejected, deferred, errors, reject_reasons, sent, stored, replaced, already_reviewed, failed } = parsed.data;
+    await store.insertHeartbeat({ source, type, finished_at, window_from, window_to, filings_listed, opened, passed, review, rejected, deferred, errors, reject_reasons, sent, stored, replaced, already_reviewed, failed, raw: json });
+    return { status: 200, body: { ok: true } };
+  }
   const parsed = PayloadSchema.safeParse(json);
   if (!parsed.success) {
     return { status: 400, body: { error: 'Invalid payload', fields: parsed.error.issues.map(i => `${i.path.join('.') || '(root)'}: ${i.message}`) } };

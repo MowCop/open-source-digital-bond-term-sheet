@@ -26,6 +26,7 @@ import type { DealWorkspace } from '@/lib/dealWorkspace';
 import PartyProposalReview from '@/components/edgar/PartyProposalReview';
 import { ratingsLabel } from '@/lib/taxonomy/labels';
 import type { PartyRow } from '@/lib/taxonomy/partyReview';
+import EdgarPipelineMonitor from '@/components/edgar/EdgarPipelineMonitor';
 
 type Row = Tables<'edgar_intake_records'>;
 const db = supabase as any;
@@ -60,12 +61,15 @@ export default function EdgarIntakeAdmin() {
   return (
     <Card>
       <CardContent className="pt-6 space-y-3">
-        <div className="flex items-center justify-between">
+        <div className="flex flex-wrap items-start justify-between gap-3">
           <div>
             <h2 className="text-lg font-semibold">EDGAR intake</h2>
             <p className="text-xs text-muted-foreground">SEC filings received from the extraction pipeline. Values arrive as proposals; nothing is applied until a person accepts and saves.</p>
           </div>
-          <Button size="sm" variant="outline" onClick={() => qc.invalidateQueries({ queryKey: ['edgar-intake'] })}>Refresh</Button>
+          <div className="flex w-full items-start gap-3">
+            <EdgarPipelineMonitor />
+            <Button size="sm" variant="outline" onClick={() => { qc.invalidateQueries({ queryKey: ['edgar-intake'] }); qc.invalidateQueries({ queryKey: ['edgar-pipeline-runs'] }); }}>Refresh</Button>
+          </div>
         </div>
         {error && <p className="text-sm text-destructive">{(error as Error).message}</p>}
         {!rows.length ? <p className="text-sm text-muted-foreground">No filings received yet.</p> : (

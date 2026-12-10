@@ -9,6 +9,7 @@
 - This iteration is fixed-rate single tranche only. No coupon-type switcher.
 
 ## Tasks
+- [x] Add EDGAR heartbeat storage (master-admin read, service write, latest 500), London schedule status light and last-20-run details; deployed, 465 application tests and 17 endpoint tests passed, live heartbeat read back in signed-in UI and test row removed.
 - [x] EDGAR same-accession re-extraction replaces only records still marked new; reviewed/linked/ignored/duplicate records remain unchanged; 12 endpoint tests and 434 app tests passed; deployed.
 - [x] Fix Project monitoring finding 804d87c7: one shared tranche amount/currency/rate-type sync for table, structure, panel and EDGAR saves; Standard Text and live preview regressions; 434 tests passed.
 - [x] Add predictive rate-type entry in Deal structure: FR → FRN and FX → FXD, independently per tranche; 25 tests passed and signed-in typing/Enter/cancel checked without saving real terms.
