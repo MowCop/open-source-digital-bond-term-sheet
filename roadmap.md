@@ -9,6 +9,7 @@
 - This iteration is fixed-rate single tranche only. No coupon-type switcher.
 
 ## Tasks
+- [x] EDGAR sole bookrunners: expanded case-insensitive role matching; sole note without a role gap, stored JPMorgan fixture and Create handler regression (one bookrunner / 23 co-managers), updated crosswalk reference; 507 application tests passed and signed-in filing review checked without creating a real deal.
 - [x] EDGAR intake list: Ignore checkbox with undo, 24-hour tombstoned clean-up on heartbeat, Finder-style Filed grouping/filters and header sorting; 471 app + 20 endpoint tests passed; deployed.
 - [x] Add EDGAR heartbeat storage (master-admin read, service write, latest 500), London schedule status light and last-20-run details; deployed, 465 application tests and 17 endpoint tests passed, live heartbeat read back in signed-in UI and test row removed.
 - [x] EDGAR same-accession re-extraction replaces only records still marked new; reviewed/linked/ignored/duplicate records remain unchanged; 12 endpoint tests and 434 app tests passed; deployed.

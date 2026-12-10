@@ -94,7 +94,8 @@ Each entry in the extractor's `managers` list becomes one `@parties` row: PartyN
 | Role as the document labels it | `PartyRoleType` | Bucket |
 | --- | --- | --- |
 | Joint Book-Running Manager | `JOINT_BOOKRUNNER` | Converted |
-| Book-Running Manager (sole) | `JOINT_BOOKRUNNER` | Needs a person: no sole-bookrunner code |
+| Bookrunner / Book Runner / Book-Running / Book Running (with or without Manager, including Joint or Lead) | `JOINT_BOOKRUNNER` | Converted; case-insensitive |
+| Sole Bookrunner (including a self-led issuer broker-dealer) | `JOINT_BOOKRUNNER` | Decided: no person needed; preserve `Sole bookrunner: <name>` in notes |
 | Passive Joint Book-Running Manager | `JOINT_BOOKRUNNER` | Needs a person: "passive" is lost; note it in `AdditionalIssuanceInformation` |
 | Lead Manager / Joint Lead Manager | `LEAD_MANAGER` / `JOINT_LEAD_MANAGER` | Converted |
 | Co-Manager | `CO_MANAGER` | Converted |
@@ -106,6 +107,8 @@ Each entry in the extractor's `managers` list becomes one `@parties` row: PartyN
 | Stabilising Manager | `STABILISATION_MANAGER` | Converted |
 
 Issuer and guarantor rows come from the deal-level fields, with PartyType left for a person unless the filer's SIC code makes it clear.
+
+**Decided 10 December 2026:** a single mapped bookrunner is recorded as sole even when co-managers are present. Sole status is not a role gap and does not flag the parties proposal. Unclear roles remain open questions; passive and agent gaps are unchanged. Create deal counts the mapped bookrunner, not the co-managers.
 
 ## Code maps
 
@@ -173,6 +176,7 @@ These never enter the BDT payload as invented elements (HANDOVER invariant 4). T
 | Settlement cycle | `x:settlementBasis` | T+6 (BMO), T+3 (Toyota), T+5 (Equinix) |
 | Upsize option | `AdditionalIssuanceInformation` | Toyota: "may be increased prior to the Original Issue Date" |
 | Call schedule detail | `AdditionalIssuanceInformation` | Equinix: make-whole at Treasury + 25bp, par call 15 Dec 2033 |
+| Sole bookrunner status | `x:notes` → `AdditionalIssuanceInformation` | "Sole bookrunner: J.P. Morgan Securities LLC" |
 | Passive bookrunner status | `AdditionalIssuanceInformation` | "Passive Joint Book-Running Manager" |
 | Underwriting or agent commission | `x:mgmtFee` | Toyota: 0.030% (J.P. Morgan), 0.150% (TFS) |
 | EDGAR provenance | envelope | Accession number, form, filing time, extractor confidence, source quotes per field |
@@ -182,7 +186,7 @@ These never enter the BDT payload as invented elements (HANDOVER invariant 4). T
 Each gap is logged once in the gap log and decided once, then the decision becomes a crosswalk rule.
 
 - [ ] **Governing law "New York".** `fields.js` only exposes `GoverningLaw/CountryCode`, so `US` loses the state. Option: add the BDT subdivision choice (`US-NY`) to the dictionary from the XSD.
-- [ ] **Sole bookrunner.** `PartyRoleType` has no sole-bookrunner code. Option: `JOINT_BOOKRUNNER` with a note.
+- [x] **Sole bookrunner (10 December 2026).** `JOINT_BOOKRUNNER` with `Sole bookrunner: <name>` in notes, including self-led deals; no sole-role gap.
 - [ ] **MTN agents and purchasing agents.** No exact code. Option: `PLACEMENT_AGENT`.
 - [ ] **Passive bookrunners.** "Passive" has no code. Option: `JOINT_BOOKRUNNER` plus a note in `AdditionalIssuanceInformation`.
 - [ ] **Parent-company guarantee.** `E.GuaranteeType` covers government, state and joint guarantees only. Option: leave `GuaranteeType` empty and keep the `GUARANTOR` party row.
@@ -226,8 +230,12 @@ Three real December 2026 deals, checked by hand against their EDGAR term sheets,
 | Status | `SENIOR`, `BAIL-IN` | flagged: ranking not stated | `SENIOR` |
 | Specified denomination / multiples | 2000 / 1000 | 1000 / 1000 | |
 | CUSIP / ISIN | 06368M4K7 / US06368M4K78 (derived) | 89236TQR9 / US89236TQR94 (derived) | 29390XAQ7 / US29390XAQ79 (document) |
-| Parties | BMO Capital Markets Corp. (`JOINT_BOOKRUNNER`, flagged: sole) | J.P. Morgan; Toyota Financial Services Securities (`PLACEMENT_AGENT`, flagged) | 11 `JOINT_BOOKRUNNER`, 10 `CO_MANAGER` |
+| Parties | BMO Capital Markets Corp. (`JOINT_BOOKRUNNER`, sole note, not flagged) | J.P. Morgan; Toyota Financial Services Securities (`PLACEMENT_AGENT`, flagged) | 11 `JOINT_BOOKRUNNER`, 10 `CO_MANAGER` |
 | Ratings | | Moody's A1 positive; S&P A+ stable; Fitch A+ stable | Moody's Baa1 stable; S&P BBB+ stable; Fitch BBB+ positive |
 | `GoverningLaw` | | flagged: New York | |
 | `Optionality` | `CALL` | `NOT_APPLICABLE` | `CALL` |
 | Preliminary match | 424B2 preliminary, 333-285508 | none on file | 424B5 preliminary, 333-299680 |
+
+### JPMorgan sole-bookrunner regression
+
+`fixtures/jpmorgan-fwp.json` is the stored payload of FWP **0001193125-26-491599**: JPMorgan Chase & Co., J.P. Morgan Securities LLC labelled **Sole Bookrunner**, and **23 co-managers**. Mapping must produce one `JOINT_BOOKRUNNER` and 23 `CO_MANAGER` rows, no sole gap or role flag, and `Sole bookrunner: J.P. Morgan Securities LLC` in `x:notes` and refreshed `AdditionalIssuanceInformation`. Create deal must succeed and hand the parties to unsaved review.

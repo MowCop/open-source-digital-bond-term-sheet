@@ -1,0 +1,232 @@
+{
+  "deal": {
+    "issuer": "JPMorgan Chase & Co.",
+    "listing": null,
+    "ratings": null,
+    "managers": [
+      {
+        "name": "J.P. Morgan Securities LLC",
+        "role": "Sole Bookrunner"
+      },
+      {
+        "name": "ANZ Securities, Inc.",
+        "role": "Co-Manager"
+      },
+      {
+        "name": "BMO Capital Markets Corp.",
+        "role": "Co-Manager"
+      },
+      {
+        "name": "CIBC World Markets Corp.",
+        "role": "Co-Manager"
+      },
+      {
+        "name": "Intesa Sanpaolo IMI Securities Corp.",
+        "role": "Co-Manager"
+      },
+      {
+        "name": "Mizuho Securities USA LLC",
+        "role": "Co-Manager"
+      },
+      {
+        "name": "MUFG Securities Americas Inc.",
+        "role": "Co-Manager"
+      },
+      {
+        "name": "RBC Capital Markets, LLC",
+        "role": "Co-Manager"
+      },
+      {
+        "name": "SG Americas Securities, LLC",
+        "role": "Co-Manager"
+      },
+      {
+        "name": "SMBC Nikko Securities America, Inc.",
+        "role": "Co-Manager"
+      },
+      {
+        "name": "Standard Chartered Bank",
+        "role": "Co-Manager"
+      },
+      {
+        "name": "Academy Securities, Inc.",
+        "role": "Co-Manager"
+      },
+      {
+        "name": "American Veterans Group, PBC",
+        "role": "Co-Manager"
+      },
+      {
+        "name": "Blaylock Van, LLC",
+        "role": "Co-Manager"
+      },
+      {
+        "name": "CastleOak Securities, L.P.",
+        "role": "Co-Manager"
+      },
+      {
+        "name": "Drexel Hamilton, LLC",
+        "role": "Co-Manager"
+      },
+      {
+        "name": "Falcon Square Capital LLC",
+        "role": "Co-Manager"
+      },
+      {
+        "name": "Loop Capital Markets LLC",
+        "role": "Co-Manager"
+      },
+      {
+        "name": "Mischler Financial Group, Inc.",
+        "role": "Co-Manager"
+      },
+      {
+        "name": "Penserra Securities LLC",
+        "role": "Co-Manager"
+      },
+      {
+        "name": "R. Seelaus & Co., LLC",
+        "role": "Co-Manager"
+      },
+      {
+        "name": "Samuel A. Ramirez & Company, Inc.",
+        "role": "Co-Manager"
+      },
+      {
+        "name": "Siebert Williams Shank & Co., LLC",
+        "role": "Co-Manager"
+      },
+      {
+        "name": "Telsey Advisory Group LLC",
+        "role": "Co-Manager"
+      }
+    ],
+    "guarantor": null,
+    "issuer_lei": null,
+    "bookrunners": [
+      "J.P. Morgan Securities LLC"
+    ],
+    "co_managers": [
+      "ANZ Securities, Inc.",
+      "BMO Capital Markets Corp.",
+      "CIBC World Markets Corp.",
+      "Intesa Sanpaolo IMI Securities Corp.",
+      "Mizuho Securities USA LLC",
+      "MUFG Securities Americas Inc.",
+      "RBC Capital Markets, LLC",
+      "SG Americas Securities, LLC",
+      "SMBC Nikko Securities America, Inc.",
+      "Standard Chartered Bank",
+      "Academy Securities, Inc.",
+      "American Veterans Group, PBC",
+      "Blaylock Van, LLC",
+      "CastleOak Securities, L.P.",
+      "Drexel Hamilton, LLC",
+      "Falcon Square Capital LLC",
+      "Loop Capital Markets LLC",
+      "Mischler Financial Group, Inc.",
+      "Penserra Securities LLC",
+      "R. Seelaus & Co., LLC",
+      "Samuel A. Ramirez & Company, Inc.",
+      "Siebert Williams Shank & Co., LLC",
+      "Telsey Advisory Group LLC"
+    ],
+    "pricing_date": "2026-12-08",
+    "governing_law": null,
+    "settlement_date": "2026-12-15",
+    "settlement_cycle": "T+5"
+  },
+  "filing": {
+    "cik": "19617",
+    "ciks": [
+      "19617"
+    ],
+    "form": "FWP",
+    "company": "JPMORGAN CHASE & CO",
+    "accession": "0001193125-26-491599",
+    "filing_date": "2026-12-09",
+    "document_url": "https://www.sec.gov/Archives/edgar/data/19617/000119312526491599/d153301dfwp.htm",
+    "document_sha256": "44fa2c5bfbad28e5f93a4a9c69c1df71e3f1f0d3aef300763defbca73a16f7bb",
+    "registration_no": "333-285537"
+  },
+  "source": "edgar",
+  "verdict": {
+    "stage": "final",
+    "reason": "This is a JPMorgan pricing term sheet (FWP) with final size, coupon, price, spread, CUSIP and dates for a new fixed-to-floating subordinated notes issue.",
+    "confidence": 0.93,
+    "instrument_type": "fixed_to_floating",
+    "is_new_bond_offering": true
+  },
+  "evidence": {
+    "deal.issuer": "Issuer: JPMorgan Chase & Co.",
+    "deal.managers": "Sole Bookrunner: J.P. Morgan Securities LLC Co-Managers: ANZ Securities, Inc.",
+    "deal.bookrunners": "Sole Bookrunner: J.P. Morgan Securities LLC",
+    "deal.co_managers": "Co-Managers: ANZ Securities, Inc. BMO Capital Markets Corp. CIBC World Markets Corp.",
+    "tranches[0].isin": "CUSIP/ISIN: 46647PFQ4 / US46647PFQ46",
+    "deal.pricing_date": "Trade Date: December 8, 2026",
+    "tranches[0].cusip": "CUSIP/ISIN: 46647PFQ4 / US46647PFQ46",
+    "tranches[0].ranking": "Security Type: SEC Registered Subordinated Notes",
+    "deal.settlement_date": "Settlement Date: December 15, 2026 (T+5)",
+    "tranches[0].currency": "Currency: USD",
+    "deal.settlement_cycle": "Settlement Date: December 15, 2026 (T+5)",
+    "tranches[0].benchmark": "Benchmark Treasury: 5.000% due November 15, 2036",
+    "tranches[0].day_count": "30/360 during the Fixed Rate Period, Actual/360 during the Floating Rate Period",
+    "tranches[0].coupon_rate": "Fixed Rate Coupon: 6.216%, payable semiannually in arrears during the Fixed Rate Period.",
+    "tranches[0].coupon_type": "Fixed-to-Floating Rate Subordinated Notes due 2037",
+    "tranches[0].maturity_date": "Maturity: December 15, 2037",
+    "tranches[0].maturity_year": "Maturity: December 15, 2037",
+    "tranches[0].tranche_label": "Security: Fixed-to-Floating Rate Subordinated Notes due 2037",
+    "tranches[0].floating_index": "expected to be Compounded SOFR as described under",
+    "tranches[0].issue_price_pct": "Price to Public: 100% of face amount",
+    "tranches[0].min_denomination": "Denominations: $2,000 x $1,000",
+    "tranches[0].principal_amount": "Size: $3,000,000,000",
+    "tranches[0].first_coupon_date": "each June 15 and December 15, beginning June 15, 2027",
+    "tranches[0].reoffer_yield_pct": "Reoffer Yield: 6.216%",
+    "tranches[0].interest_frequency": "Semi-annual during the Fixed Rate Period and quarterly during the Floating Rate Period",
+    "tranches[0].floating_margin_bps": "Floating Rate Index plus a spread of 1.560% per annum",
+    "tranches[0].optional_redemption": "at a redemption price equal to the greater of: (i) (a) the sum of the present values",
+    "tranches[0].denomination_increment": "Denominations: $2,000 x $1,000",
+    "tranches[0].business_day_convention": "During the Fixed Rate Period, following business day. During the Floating Rate Period, modified following business day.",
+    "tranches[0].spread_to_benchmark_bps": "Spread to Benchmark Treasury: +122 basis points"
+  },
+  "tranches": [
+    {
+      "isin": "US46647PFQ46",
+      "cusip": "46647PFQ4",
+      "checks": {
+        "errors": [],
+        "warnings": [
+          "stage_mismatch: screener=preliminary, ai=final"
+        ],
+        "open_fields": []
+      },
+      "bail_in": null,
+      "ranking": "subordinated",
+      "currency": "USD",
+      "benchmark": "5.000% due November 15, 2036",
+      "day_count": "30/360 during the Fixed Rate Period; Actual/360 during the Floating Rate Period",
+      "coupon_rate": 6.216,
+      "coupon_type": "fixed_to_floating",
+      "isin_source": "document",
+      "maturity_date": "2037-12-15",
+      "maturity_year": 2037,
+      "tranche_label": "Fixed-to-Floating Rate Subordinated Notes due 2037",
+      "upsize_option": null,
+      "floating_index": "Compounded SOFR (expected)",
+      "rate_floor_pct": null,
+      "issue_price_pct": 100,
+      "min_denomination": 2000,
+      "principal_amount": 3000000000,
+      "change_of_control": null,
+      "first_coupon_date": "2027-06-15",
+      "reoffer_yield_pct": 6.216,
+      "interest_frequency": "Semi-annual during the Fixed Rate Period; quarterly during the Floating Rate Period",
+      "floating_margin_bps": 156,
+      "optional_redemption": "Redeemable in whole or in part from Dec 15, 2031 to before Dec 15, 2036 at greater of par and make-whole (Treasury Rate + 20 bps); in whole on Dec 15, 2036 at par; in whole or in part on or after Sep 15, 2037 at par; plus accrued interest.",
+      "denomination_increment": 1000,
+      "business_day_convention": "Fixed Rate Period: following business day; Floating Rate Period: modified following business day (New York Business Day)",
+      "spread_to_benchmark_bps": 122
+    }
+  ],
+  "extractor_version": "bdt-extractor-5"
+}

@@ -53,7 +53,8 @@ describe('crosswalk Test cases table', () => {
     expect(v(bmo, I + 'IntegralMultiples/Value')).toBe('1000');
     expect(grp(bmo, 'ids', 0)).toEqual([{ Type: 'CUSIP', Value: '06368M4K7' }, { Type: 'ISIN', Value: 'US06368M4K78' }]);
     expect(grp(bmo, 'parties').find(p => p.PartyName === 'BMO Capital Markets Corp.').Roles).toEqual(['JOINT_BOOKRUNNER']);
-    expect(gaps(bmo)).toContain('sole_bookrunner');
+    expect(gaps(bmo)).not.toContain('sole_bookrunner');
+    expect(v(bmo, 'x:notes')).toContain('Sole bookrunner: BMO Capital Markets Corp.');
     expect(v(bmo, PR + 'Optionality')).toBe('CALL');
   });
   it('Toyota FRN 2027: MTN agents flagged, no guessed role, New York flagged, ranking flagged', () => {

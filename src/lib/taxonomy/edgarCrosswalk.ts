@@ -8,7 +8,7 @@ import { FIELDS, E } from '../termsheet/fields.js';
 import { ratingsLabel, roleLabel } from './labels';
 import { mergeParties, pendingParties, type PartyRow } from './partyReview';
 
-export const EDGAR_CROSSWALK_VERSION = 'edgar-bdt-1.0.0';
+export const EDGAR_CROSSWALK_VERSION = 'edgar-bdt-1.0.1';
 
 const I = 'IssuanceDataGroup/Issuance/';
 const PR = 'IssuanceDataGroup/Product/';
@@ -71,9 +71,9 @@ const BDC: [RegExp, string][] = [[/^modified following/i, 'MODIFIED_FOLLOWING'],
 const AGENCY: [RegExp, string][] = [[/moody/i, 'MOODYS'], [/s\s*&\s*p|standard\s*&\s*poor/i, 'SNPG'], [/fitch/i, 'FITCH'], [/dbrs/i, 'DBRS']];
 const OUTLOOK = ['STABLE', 'POSITIVE', 'NEGATIVE', 'DEVELOPING'];
 const ROLE: [RegExp, string, string?][] = [
-  [/passive.*book.?running/i, 'JOINT_BOOKRUNNER', 'passive'],
-  [/joint\s+book.?running/i, 'JOINT_BOOKRUNNER'],
-  [/book.?running/i, 'JOINT_BOOKRUNNER', 'sole'],
+  [/passive.*\bbook[-\s]*(?:running|runner)\b/i, 'JOINT_BOOKRUNNER', 'passive'],
+  [/\bsole\s+book[-\s]*(?:running|runner)\b/i, 'JOINT_BOOKRUNNER', 'sole'],
+  [/\bbook[-\s]*(?:running|runner)\b/i, 'JOINT_BOOKRUNNER'],
   [/joint\s+lead\s+manager/i, 'JOINT_LEAD_MANAGER'], [/lead\s+manager/i, 'LEAD_MANAGER'],
   [/co-?manager/i, 'CO_MANAGER'], [/underwriter/i, 'UNDERWRITER'],
   [/purchasing\s+agent/i, 'PLACEMENT_AGENT', 'agent'], [/calculation\s+agent/i, 'CALCULATION_AGENT'],
@@ -133,23 +133,24 @@ export function mapEdgarRecord(p: EdgarPayload): EdgarMapping {
   const managers: { name: string; role: string }[] = Array.isArray(deal.managers) && deal.managers.length
     ? deal.managers.map((m: any) => ({ name: str(m?.name), role: str(m?.role) })).filter((m: any) => m.name)
     : [...(deal.bookrunners ?? []).map((n: unknown) => ({ name: str(n), role: 'Joint Book-Running Manager' })), ...(deal.co_managers ?? []).map((n: unknown) => ({ name: str(n), role: 'Co-Manager' }))].filter(m => m.name);
-  let soleFlag = false, agentFlag = false;
+  const soleNames = new Set<string>();
+  let agentFlag = false;
   for (const m of managers) {
     const hit = pick(ROLE, m.role);
     if (!hit) { ask(null, `Role of ${m.name}`, m.role || '(not stated)', 'no PartyRoleType mapping'); continue; }
     const [, code, why] = hit as [RegExp, string, string?];
     party(m.name, code, 'FINANCIALINSTITUTION');
     if (why === 'passive') { gap('passive_bookrunner', null, `${m.name} is a Passive Joint Book-Running Manager: "passive" has no code (proposed JOINT_BOOKRUNNER).`); home(null, 'Passive bookrunner', `${m.name}: Passive Joint Book-Running Manager`, 'x:notes → AdditionalIssuanceInformation', null); }
-    if (why === 'sole') soleFlag = true;
+    if (why === 'sole') soleNames.add(m.name);
     if (why === 'agent') agentFlag = true;
   }
   const bookrunners = parties.filter(x => x.Roles.includes('JOINT_BOOKRUNNER'));
-  if (bookrunners.length === 1 && managers.length === 1) soleFlag = true;
-  if (soleFlag) gap('sole_bookrunner', null, 'Sole bookrunner: PartyRoleType has no sole-bookrunner code (proposed JOINT_BOOKRUNNER).');
+  if (bookrunners.length === 1) soleNames.add(bookrunners[0].PartyName);
+  for (const name of soleNames) home(null, 'Sole bookrunner', name, 'x:notes → AdditionalIssuanceInformation', quote('deal.managers') ?? quote('deal.bookrunners'));
   if (agentFlag) gap('mtn_agent', null, 'MTN / purchasing agents: no exact PartyRoleType (proposed PLACEMENT_AGENT).');
   if (parties.length) {
     const partyQuotes = Object.fromEntries(Object.entries(ev).filter(([k, v]) => /^deal\.(issuer|guarantor|managers|bookrunners|co_managers|lead_managers|joint_lead_managers|global_coordinators|underwriters|trustee|agents|calculation_agent)$/.test(k) && typeof v === 'string')) as Record<string, string>;
-    addGroup(null, 'parties', 'Parties list', parties.map(x => `${x.PartyName} (${x.Roles.map(roleLabel).join(', ')})`).join('; '), parties, quote('deal.managers'), quote('deal.managers') ? 'quote' : 'derived', soleFlag || agentFlag ? 'role needs a person' : undefined);
+    addGroup(null, 'parties', 'Parties list', parties.map(x => `${x.PartyName} (${x.Roles.map(roleLabel).join(', ')})`).join('; '), parties, quote('deal.managers'), quote('deal.managers') ? 'quote' : 'derived', agentFlag ? 'role needs a person' : undefined);
     out.proposals[out.proposals.length - 1].quotes = partyQuotes;
   }
 
