@@ -148,7 +148,11 @@ export default function DealTermSheets({ deal, canEdit, canEditField, onOpenAllF
   const save = async (next: DealWorkspace, state: BdtState) => {
     let syncedWs = next;
     let syncedState = state;
-    for (const t of next.tranches) {
+    for (const [i, t] of next.tranches.entries()) {
+      // Tranche A's details live in the main term sheet; only push them there when edited in this table,
+      // otherwise a stale workspace row would erase amount/currency entered in All fields.
+      const before = ws.tranches.find(x => x.id === t.id);
+      if (i === 0 && before && before.amount === t.amount && before.currency === t.currency && before.rateType === t.rateType && ws.tranches[0]?.id === t.id) continue;
       const synced = syncTrancheDetails(syncedState, syncedWs, t.id, t);
       syncedWs = synced.ws; syncedState = synced.state;
     }
