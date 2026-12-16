@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState, useSyncExternalStore } from 'react';
 import { Send } from 'lucide-react';
 import type { Deal } from '@/types/bond';
 import { Button } from '@/components/ui/button';
@@ -11,9 +11,13 @@ import { dealBorrowerName } from '@/lib/borrowerName';
 import { loadDistribution, loadAlertStatus, type AlertStatus } from '@/lib/distribution';
 import { selectRecipients } from '@/lib/newIssueAlerts';
 import { bccList } from '@/lib/alertMail';
+import { applyMsgDraft, getMsgDraft, subscribeMsgDraft } from '@/lib/msgDraft';
 
 export default function LiveMsgPanel({ deal, onSend, canSend }: { deal: Deal; onSend: () => void; canSend: boolean }) {
   const live = useLiveMessage(deal);
+  // Unsaved IPT / guidance entries appear at once in this preview; sending still uses saved terms.
+  const draftTalk = useSyncExternalStore(subscribeMsgDraft, () => getMsgDraft(deal.id));
+  const shown = useMemo(() => live.state?.f ? applyMsgDraft(live.state, live.ws, draftTalk) : null, [live.state, live.ws, draftTalk]);
   const [status, setStatus] = useState<AlertStatus | null>(null);
   const [addresses, setAddresses] = useState<string[]>([]);
   useEffect(() => {
@@ -36,15 +40,16 @@ export default function LiveMsgPanel({ deal, onSend, canSend }: { deal: Deal; on
   </div>;
   if (live.error) return <p role="alert" className="text-sm text-destructive">Message unavailable: {live.error}</p>;
   if (!live.loaded) return <p role="status" className="text-sm text-muted-foreground">Loading message…</p>;
-  if (!live.state?.f) return <p className="text-sm text-muted-foreground">No saved Deal Terms.</p>;
+  if (!live.state?.f || !shown) return <p className="text-sm text-muted-foreground">No saved Deal Terms.</p>;
   const borrower = dealBorrowerName({ ...deal, bdtState: live.state });
   const event = eventForStage(live.stage);
-  const args = { state: live.state, ws: live.ws, borrower, event, notes: live.notes.terms, legalNotices: live.notes.legal ? [live.notes.legal] : [] };
+  const args = { state: shown.state, ws: shown.ws, borrower, event, notes: live.notes.terms, legalNotices: live.notes.legal ? [live.notes.legal] : [] };
   return <div className="space-y-2">
     {envelope}
     <MsgPreview instructions={draft.notes} onInstructions={v => update('notes', v)} text={buildMsgText(args)} lines={buildMsgLines(args)} changed={changedMsgLines(args, live.lastSent?.terms_snapshot ?? null, previousMsgText(live.lastSent))}
       subject={buildSubject(live.state, event, '', live.ws?.tranches[0]?.tenor ?? '')} sender={status?.sender ?? { name: '', org: '' }}
       distributionCount={bccList(addresses, status?.syndicateMailbox ?? '').length} updatedAt={live.updatedAt} connected={live.connected} />
+    {shown.pending && <p role="status" className="text-xs text-warning">Showing unsaved IPT / guidance entries — save them before sending.</p>}
     {canSend && <Button variant="outline" size="sm" className="gap-1" onClick={onSend}><Send className="h-4 w-4" />Send update</Button>}
   </div>;
 }

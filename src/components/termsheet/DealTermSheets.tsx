@@ -22,6 +22,7 @@ import { updateTranche, removeTranche, addTranche, needsRemoveConfirm, liveCurre
 import TranchePanel, { type TrancheSave } from './TranchePanel';
 import { dealBorrowerName } from '@/lib/borrowerName';
 import { emitDtsSaved } from '@/lib/dtsSaveEvent';
+import { setMsgDraft, talkDraft } from '@/lib/msgDraft';
 import { bdtToDealCache } from '@/lib/bdt-bridge';
 import type { Deal } from '@/types/bond';
 import {
@@ -103,6 +104,9 @@ export default function DealTermSheets({ deal, canEdit, canEditField, onOpenAllF
   useEffect(() => { setDraftState(savedState); }, [savedState]);
   const dirty = d !== ws || draftState !== savedState;
   const canEditGuidance = canEdit && (!canEditField || [P.ipt, P.guidance, P.spreadSet].every(canEditField));
+  // Typed IPT / guidance shows in the live Message straight away, each on its own tranche.
+  useEffect(() => { setMsgDraft(deal.id, 'structure', dirty ? talkDraft(savedState, ws, draftState, d) : null); }, [deal.id, dirty, savedState, ws, draftState, d]);
+  useEffect(() => () => setMsgDraft(deal.id, 'structure', null), [deal.id]);
   const usd = useMemo(() => usdEquivalent(d), [d]);
   const ccyTotals = useMemo(() => liveCurrencyTotals(d), [d]);
   const allocated = useMemo(() => allocatedUsd(d), [d]);
@@ -156,9 +160,10 @@ export default function DealTermSheets({ deal, canEdit, canEditField, onOpenAllF
       const synced = syncTrancheDetails(syncedState, syncedWs, t.id, t);
       syncedWs = synced.ws; syncedState = synced.state;
     }
-    const { error } = await supabase.from('deals').update({ deal_workspace: syncedWs as never, bdt_state: syncedState as never, ipt: syncedState.f[P.ipt] || null, guidance: syncedState.f[P.guidance] || null }).eq('id', deal.id).select('id').single();
+    const { data: saved, error } = await supabase.from('deals').update({ deal_workspace: syncedWs as never, bdt_state: syncedState as never, ipt: syncedState.f[P.ipt] || null, guidance: syncedState.f[P.guidance] || null }).eq('id', deal.id).select('bdt_state').single();
     if (error) { toast.error(`Could not save deal structure: ${error.message}`); return false; }
-    setWs(syncedWs); emitDtsSaved({ dealId: deal.id, ws: syncedWs, state: syncedState }); window.dispatchEvent(new Event('vdr:copilot-approved')); toast.success('Deal structure saved'); return true;
+    // The save decides each entry's final status; announce the stored record, not the draft.
+    setWs(syncedWs); emitDtsSaved({ dealId: deal.id, ws: syncedWs, state: (saved?.bdt_state as unknown as BdtState | null) ?? syncedState }); window.dispatchEvent(new Event('vdr:copilot-approved')); toast.success('Deal structure saved'); return true;
   };
 
   return (
@@ -292,12 +297,12 @@ export default function DealTermSheets({ deal, canEdit, canEditField, onOpenAllF
         </Dialog>
       ); })()}
 
-      {editing && <StructureDialog ws={d} state={draftState} canEditGuidance={canEditGuidance} onClose={() => setEditing(false)} onSave={async (n, state) => { if (await save(n, state)) setEditing(false); }} />}
+      {editing && <StructureDialog dealId={deal.id} ws={d} state={draftState} canEditGuidance={canEditGuidance} onClose={() => setEditing(false)} onSave={async (n, state) => { if (await save(n, state)) setEditing(false); }} />}
     </div>
   );
 }
 
-function StructureDialog({ ws, state, canEditGuidance, onClose, onSave }: { ws: DealWorkspace; state: BdtState; canEditGuidance: boolean; onClose: () => void; onSave: (w: DealWorkspace, state: BdtState) => void }) {
+function StructureDialog({ dealId, ws, state, canEditGuidance, onClose, onSave }: { dealId: string; ws: DealWorkspace; state: BdtState; canEditGuidance: boolean; onClose: () => void; onSave: (w: DealWorkspace, state: BdtState) => void }) {
   const [draftState, setDraftState] = useState(state);
   const [d, setD] = useState<DealWorkspace>(() => {
     const draft = structuredClone(ws);
@@ -305,6 +310,8 @@ function StructureDialog({ ws, state, canEditGuidance, onClose, onSave }: { ws: 
     if (draft.aggregateUsd === undefined && currencies.length === 1 && currencies[0] === 'USD') draft.aggregateUsd = draft.plannedTotals.USD ?? null;
     return draft;
   });
+  useEffect(() => { setMsgDraft(dealId, 'structure-dialog', talkDraft(state, ws, draftState, d)); }, [dealId, state, ws, draftState, d]);
+  useEffect(() => () => setMsgDraft(dealId, 'structure-dialog', null), [dealId]);
   const ccys = [...new Set(d.tranches.map(t => t.currency).filter(Boolean))];
   const usd = usdEquivalent(d);
 

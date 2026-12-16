@@ -35,6 +35,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { toast } from 'sonner';
 import { supabase } from '@/integrations/supabase/client';
 import type { Deal } from '@/types/bond';
+import { setMsgDraft, talkDraft } from '@/lib/msgDraft';
 import { docxFileToHtml } from '@/lib/docxToHtml';
 import { pdfFileToHtml } from '@/lib/pdfToHtml';
 import { stripHtml } from '@/lib/htmlText';
@@ -206,6 +207,9 @@ export default function TermSheetFill({
     onStateChange?.(liveState);
   }, [liveState, onStateChange]);
   useEffect(() => { onDirtyChange?.(dirty); }, [dirty, onDirtyChange]);
+  // Typed IPT / guidance shows in the live Message straight away; nothing is saved here.
+  useEffect(() => { setMsgDraft(deal.id, 'fill', dirty && viewStage == null ? talkDraft(dealToBdtState(deal), null, liveState, null) : null); }, [deal, dirty, viewStage, liveState]);
+  useEffect(() => () => setMsgDraft(deal.id, 'fill', null), [deal.id]);
   // External human approvals update the saved BDT record. Never replace an unsaved draft.
   useEffect(() => {
     if (!dirty) setState(wx(dealToBdtState(deal)));
