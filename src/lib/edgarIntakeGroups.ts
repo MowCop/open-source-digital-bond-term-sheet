@@ -39,8 +39,9 @@ export function buildDealGroups<T extends EdgarGroupRow>(rows: T[]): EdgarDealGr
     filings.sort(filingOrder);
     const latest = filings[filings.length - 1];
     const linked = filings.some(r => r.status === 'linked');
-    const pending = filings.some(r => r.status === 'new' || r.status === 'in_review');
-    const status = linked && pending ? 'update_available' : linked ? 'linked' : latest.status;
+    const pending = filings.filter(r => r.status === 'new' || r.status === 'in_review');
+    // A later repeat must not hide an earlier filing that still needs review.
+    const status = linked && pending.length ? 'update_available' : linked ? 'linked' : (pending.at(-1)?.status ?? latest.status);
     const ignoredTimes = filings.filter(r => r.status === 'ignored' && r.reviewed_at).map(r => r.reviewed_at!).sort();
     return {
       id, filings, latest, status,

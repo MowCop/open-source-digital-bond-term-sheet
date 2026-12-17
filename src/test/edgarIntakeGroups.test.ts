@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { buildDealGroups, groupStatusLabel } from '@/lib/edgarIntakeGroups';
+import { buildDealGroups, canToggleGroupIgnore, groupStatusLabel } from '@/lib/edgarIntakeGroups';
 import { mapEdgarGroup } from '@/lib/taxonomy/edgarGroupReview';
 import type { PartyRow } from '@/lib/taxonomy/partyReview';
 
@@ -30,6 +30,26 @@ describe('EDGAR deal groups in the intake queue', () => {
     expect(groups).toHaveLength(1);
     expect(groupStatusLabel(groups[0].status)).toBe('Update available');
     expect(groups[0].deal_id).toBe('deal-1');
+  });
+
+  it('keeps an unreviewed deal actionable when its latest filing is a repeat', () => {
+    const groups = buildDealGroups([
+      row('original', 'group-1', 'new', 'FWP'),
+      row('repeat', 'group-1', 'duplicate', 'FWP', 'final', '2026-12-10'),
+    ]);
+    expect(groups).toHaveLength(1);
+    expect(groups[0].latest.accession).toBe('repeat');
+    expect(groups[0].status).toBe('new');
+    expect(canToggleGroupIgnore(groups[0].status)).toBe(true);
+  });
+
+  it('keeps a group made only of repeats marked duplicate', () => {
+    const groups = buildDealGroups([
+      row('original', 'group-1', 'duplicate', 'FWP'),
+      row('repeat', 'group-1', 'duplicate', 'FWP', 'final', '2026-12-10'),
+    ]);
+    expect(groups[0].status).toBe('duplicate');
+    expect(canToggleGroupIgnore(groups[0].status)).toBe(false);
   });
 });
 
