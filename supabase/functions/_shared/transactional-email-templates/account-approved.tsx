@@ -7,16 +7,16 @@ interface Props { name?: string; role?: string; loginUrl?: string }
 export const AccountApprovedEmail = ({
   name = 'there',
   role,
-  loginUrl = 'https://eurobondmarkets.com/auth',
+  loginUrl = 'https://issueport.com/auth',
 }: Props) => (
   <Html>
     <Head />
-    <Preview>Your BondVDR access has been approved</Preview>
+    <Preview>Your IssuePort access has been approved</Preview>
     <Body style={{ backgroundColor: '#ffffff', fontFamily: 'Arial, sans-serif' }}>
       <Container style={{ padding: '24px', maxWidth: '560px' }}>
         <Heading style={{ fontSize: '20px', color: '#0f172a' }}>You're in, {name}</Heading>
         <Text style={{ fontSize: '14px', color: '#334155', lineHeight: '1.55' }}>
-          Your BondVDR account has been approved by the project administrator
+          Your IssuePort account has been approved by the project administrator
           {role ? <> and assigned the <strong>{role}</strong> role</> : null}. You can now sign in and start using the platform.
         </Text>
         <Section style={{ marginTop: '20px' }}>
@@ -32,14 +32,14 @@ export const AccountApprovedEmail = ({
               textDecoration: 'none',
             }}
           >
-            Sign in to BondVDR
+            Sign in to IssuePort
           </Button>
         </Section>
         <Text style={{ fontSize: '12px', color: '#64748b', marginTop: '24px' }}>
           If the button does not work, copy and paste this URL into your browser:{' '}
           <span style={{ color: '#0f172a' }}>{loginUrl}</span>
         </Text>
-        <Text style={{ fontSize: '12px', color: '#64748b', marginTop: '12px' }}>— The BondVDR team</Text>
+        <Text style={{ fontSize: '12px', color: '#64748b', marginTop: '12px' }}>— The IssuePort team</Text>
       </Container>
     </Body>
   </Html>
@@ -47,7 +47,7 @@ export const AccountApprovedEmail = ({
 
 export const template = {
   component: AccountApprovedEmail,
-  subject: 'Your BondVDR access has been approved',
+  subject: 'Your IssuePort access has been approved',
   displayName: 'Account approved',
-  previewData: { name: 'Jane Doe', role: 'syndicate_readonly', loginUrl: 'https://eurobondmarkets.com/auth' },
+  previewData: { name: 'Jane Doe', role: 'syndicate_readonly', loginUrl: 'https://issueport.com/auth' },
 } satisfies TemplateEntry

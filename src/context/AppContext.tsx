@@ -530,7 +530,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
             channelId: channel.id,
             dealId,
             senderId: 'system',
-            senderName: 'Digital Deal Room Bot',
+            senderName: 'IssuePort Bot',
             senderType: 'system',
             body: `📢 [${stageTag}] ${deal.issuerName} ${deal.currency} ${deal.tenor} — ${msg.subject}. Discuss Now →`,
             attachments: [],

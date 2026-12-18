@@ -4,7 +4,7 @@ import type { CommandRequest, CommandSnapshot } from '../../_shared/copilot-comm
 /**
  * DealHost is the only contract the agent core needs from the app it lives in.
  * This workspace implements it on its own tables (host.cloud.server.ts); the
- * Digital Deal Room implements it on real deals and its own permissions.
+ * IssuePort implements it on real deals and its own permissions.
  * Hosts must enforce authorization themselves and must never apply a
  * proposed change without an explicit human decision.
  */

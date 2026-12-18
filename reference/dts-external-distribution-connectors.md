@@ -1,6 +1,6 @@
 # DTS External Distribution and Connectors Reference
 
-**Project:** Digital Term Sheet (DTS) / Digital Deal Room, Lovable project "Digital Bond Term Sheet"
+**Project:** Digital Term Sheet (DTS) / IssuePort, Lovable project "Digital Bond Term Sheet"
 **Compiled:** 9 November 2026. All vendor facts were checked against public sources on that date (see Sources). Items marked **Unverified** could not be confirmed publicly.
 **Scope:** The 30 connectors in `src/lib/vendors.ts` (Bond Console → External API/MCP Connectors), plus DirectBooks and Origin Markets schema notes.
 

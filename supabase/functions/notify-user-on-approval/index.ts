@@ -69,7 +69,7 @@ Deno.serve(async (req) => {
       });
     }
 
-    const loginUrl = 'https://eurobondmarkets.com/auth';
+    const loginUrl = 'https://issueport.com/auth';
 
     // Send the branded approval email (best effort, but report failure)
     let invokeErr: { message: string } | null = null;

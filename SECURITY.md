@@ -12,7 +12,7 @@ Email **security@eurobondmarkets.com** with:
 
 We acknowledge reports within 5 business days and keep you informed until the issue is fixed. Please allow 90 days for a fix before any public disclosure.
 
-Do not test against the hosted service at eurobondmarkets.com in ways that could affect live deal communications or other users' data.
+Do not test against the hosted service at issueport.com in ways that could affect live deal communications or other users' data.
 
 ## Scope notes
 

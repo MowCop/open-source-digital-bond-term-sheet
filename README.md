@@ -1,14 +1,14 @@
-# Digital Deal Room: open-source Digital Term Sheet
+# IssuePort: open-source Digital Term Sheet
 
 [![CI](https://github.com/MowCop/open-source-digital-bond-term-sheet/actions/workflows/ci.yml/badge.svg)](https://github.com/MowCop/open-source-digital-bond-term-sheet/actions/workflows/ci.yml)
 [![License: Apache 2.0](https://img.shields.io/badge/License-Apache_2.0-blue.svg)](LICENSE)
 [![Standard: ICMA BDT 2.0](https://img.shields.io/badge/standard-ICMA%20BDT%202.0-0a3d62.svg)](https://www.icmagroup.org/fintech-and-digitalisation/)
 
-**Live demo: [eurobondmarkets.com](https://eurobondmarkets.com)** (access is granted on approval)
+**Live demo: [issueport.com](https://issueport.com)** (access is granted on approval)
 
-Digital Deal Room (DDR) is a workspace for the people who execute new bond issues: syndicate and DCM desks, issuers, and their legal counsel. It keeps one **Digital Term Sheet (DTS)** for each deal, updates it in real time during syndication, and publishes it in whatever form each audience needs: a text announcement for Bloomberg or email, **ICMA Bond Data Taxonomy (BDT) 2.0 XML** for systems, or a **DLT / tokenised** view.
+IssuePort is a workspace for the people who execute new bond issues: syndicate and DCM desks, issuers, and their legal counsel. It keeps one **Digital Term Sheet (DTS)** for each deal, updates it in real time during syndication, and publishes it in whatever form each audience needs: a text announcement for Bloomberg or email, **ICMA Bond Data Taxonomy (BDT) 2.0 XML** for systems, or a **DLT / tokenised** view.
 
-> **Status:** working prototype, built with [Lovable](https://lovable.dev) and deployed at eurobondmarkets.com. Demo deals and sample documents are illustrative. Nothing in this repository is an offer of securities or investment advice.
+> **Status:** working prototype, built with [Lovable](https://lovable.dev) and deployed at issueport.com. Demo deals and sample documents are illustrative. Nothing in this repository is an offer of securities or investment advice.
 
 ---
 
@@ -18,7 +18,7 @@ During a bond issue the terms change throughout the day, moving from initial pri
 
 ## Use cases
 
-| Use case | What the DDR does |
+| Use case | What IssuePort does |
 |---|---|
 | **Start a deal from documents** | Drop in an offering circular, preliminary term sheet, email or forwarded Bloomberg message. AI extraction proposes values for each BDT field, and a person reviews them before anything is saved. |
 | **Start a deal from nothing** | Type an issuer name to create a draft DTS and fill it in manually. GLEIF suggests the issuer's LEI and OpenFIGI suggests identifiers. |
@@ -121,7 +121,7 @@ Contributions are welcome from banks, syndicate/DCM and legal professionals, and
 
 ## Headless Taxonomy Engine (SDK / microservice)
 
-The ICMA BDT 2.0 engine behind the DDR is available on request as an SDK or a standalone microservice. It is not part of this repository. Contact the team via [eurobondmarkets.com](https://eurobondmarkets.com).
+The ICMA BDT 2.0 engine behind IssuePort is available on request as an SDK or a standalone microservice. It is not part of this repository. Contact the team via [issueport.com](https://issueport.com).
 
 ## Licence
 

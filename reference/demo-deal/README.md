@@ -1,6 +1,6 @@
 # Demo deal: Meridian Gulf Bank Tier 2 US$ Reg S 10.5NC5.5 Social Sukuk
 
-**Fictional.** Meridian Gulf Bank, Meridian Gulf Sukuk Limited, the banks, LEIs, ISIN, ratings and every number here are invented to demonstrate the Digital Deal Room. Nothing in this folder describes a real transaction or is an offer of securities.
+**Fictional.** Meridian Gulf Bank, Meridian Gulf Sukuk Limited, the banks, LEIs, ISIN, ratings and every number here are invented to demonstrate IssuePort. Nothing in this folder describes a real transaction or is an offer of securities.
 
 The four syndicate messages are numbered in the order they are replayed:
 

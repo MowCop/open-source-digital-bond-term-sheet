@@ -35,7 +35,7 @@ export const SupportRequestEmail = ({
           New support request
         </Heading>
         <Text style={{ fontSize: '14px', color: '#334155' }}>
-          A user submitted the contact-support form on BondVDR / eurobondmarkets.com.
+          A user submitted the contact-support form on IssuePort / issueport.com.
           Reply directly to this email to respond to the submitter.
         </Text>
         <Section
@@ -87,7 +87,7 @@ export const SupportRequestEmail = ({
 
 export const template = {
   component: SupportRequestEmail,
-  subject: (data: Props) => `[BondVDR Support] ${data?.subject ?? '(no subject)'}`,
+  subject: (data: Props) => `[IssuePort Support] ${data?.subject ?? '(no subject)'}`,
   displayName: 'Support request',
   // Recipient comes from the AUTHOR_NOTIFICATION_EMAIL secret; no personal address in source.
   to: Deno.env.get('AUTHOR_NOTIFICATION_EMAIL') || 'karl@eurobondmarkets.com',

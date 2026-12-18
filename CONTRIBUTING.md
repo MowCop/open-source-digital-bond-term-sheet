@@ -1,4 +1,4 @@
-# Contributing to Digital Deal Room
+# Contributing to IssuePort
 
 Thank you for contributing. This project is open source in support of one goal: making new bond issues reach pricing with term-sheet data that every participant can trust. Contributions are welcome from participating banks, syndicate / DCM and legal professionals, and developers.
 
@@ -34,7 +34,7 @@ Do not open public issues for security vulnerabilities.
 
 - Email **security@eurobondmarkets.com** with a description, affected paths, reproduction steps and (if possible) a minimal proof of concept.
 - We acknowledge reports within 5 business days and will keep you informed through remediation.
-- Please allow a reasonable window (90 days) for a fix before any public disclosure, and do not test against the hosted portal at www.eurobondmarkets.com in ways that could affect live deal communications or other users' data.
+- Please allow a reasonable window (90 days) for a fix before any public disclosure, and do not test against the hosted portal at www.issueport.com in ways that could affect live deal communications or other users' data.
 
 ## Licensing
 

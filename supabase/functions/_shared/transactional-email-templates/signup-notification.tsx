@@ -26,14 +26,14 @@ export const SignupNotificationEmail = ({
 }: Props) => (
   <Html>
     <Head />
-    <Preview>New BondVDR signup: {email}</Preview>
+    <Preview>New IssuePort signup: {email}</Preview>
     <Body style={{ backgroundColor: '#ffffff', fontFamily: 'Arial, sans-serif' }}>
       <Container style={{ padding: '24px', maxWidth: '560px' }}>
         <Heading style={{ fontSize: '20px', color: '#0f172a' }}>
           New user signup
         </Heading>
         <Text style={{ fontSize: '14px', color: '#334155' }}>
-          A new user has just created an account on BondVDR and is pending review.
+          A new user has just created an account on IssuePort and is pending review.
         </Text>
         <Section
           style={{
@@ -58,7 +58,7 @@ export const SignupNotificationEmail = ({
           </Text>
         </Section>
         <Text style={{ fontSize: '12px', color: '#64748b', marginTop: '24px' }}>
-          Review and approve in the User Admin area of BondVDR.
+          Review and approve in the User Admin area of IssuePort.
         </Text>
       </Container>
     </Body>
@@ -67,7 +67,7 @@ export const SignupNotificationEmail = ({
 
 export const template = {
   component: SignupNotificationEmail,
-  subject: (data: Props) => `New BondVDR signup: ${data?.email ?? 'unknown'}`,
+  subject: (data: Props) => `New IssuePort signup: ${data?.email ?? 'unknown'}`,
   displayName: 'Signup Notification',
   // No fixed `to`: the caller (notify-author-on-signup) picks the recipient —
   // the AUTHOR_NOTIFICATION_EMAIL secret first, karl@eurobondmarkets.com as fallback.
