@@ -831,6 +831,42 @@ export type Database = {
         }
         Relationships: []
       }
+      deal_regcap_confirmations: {
+        Row: {
+          confirmed_at: string
+          confirmed_by: string
+          confirmed_by_name: string
+          deal_id: string
+          item: string
+          tranche_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          confirmed_at?: string
+          confirmed_by: string
+          confirmed_by_name: string
+          deal_id: string
+          item: string
+          tranche_id: string
+        }
+        Update: {
+          confirmed_at?: string
+          confirmed_by?: string
+          confirmed_by_name?: string
+          deal_id?: string
+          item?: string
+          tranche_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "deal_regcap_confirmations_deal_id_fkey"
+            columns: ["deal_id"]
+            isOneToOne: false
+            referencedRelation: "deals"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       deal_signoffs: {
         Row: {
           deal_id: string
@@ -1987,6 +2023,15 @@ export type Database = {
       prune_ignored_edgar_records: {
         Args: { _cutoff: string }
         Returns: number
+      }
+      set_regcap_confirmation: {
+        Args: {
+          _confirmed: boolean
+          _deal: string
+          _item: string
+          _tranche: string
+        }
+        Returns: undefined
       }
     }
     Enums: {

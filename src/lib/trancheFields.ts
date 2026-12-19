@@ -100,6 +100,12 @@ const ROWS: Row[] = [
   { p: I + 'Proceeds/Net/Value', scope: 'own' },
   { p: I + 'Redemption/FinalRedemptionPercentage', scope: 'own' },
   { p: PR + 'DayCountFraction', scope: 'own' },
+  // Regulatory capital (Analytics panel): each tranche has its own regime/tier; call dates start from the deal-level values.
+  { p: 'x:regulatoryRegime', scope: 'own' },
+  { p: 'x:eligibleLiabilities', scope: 'own' },
+  { p: 'x:triggerCet1Pct', scope: 'own' },
+  { p: 'x:firstCallDate', scope: 'copied' },
+  { p: 'x:firstIncentiveDate', scope: 'copied' },
 ];
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any

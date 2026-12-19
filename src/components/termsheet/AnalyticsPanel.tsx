@@ -1,9 +1,9 @@
 import { Select, SelectContent, SelectGroup, SelectItem, SelectLabel, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { useAnalyticsResult } from '@/hooks/useTrancheAnalytics';
-import { PROFILES, REG_CAP_GROUPS, TRIGGER_CET1_PATH, isPerpetual, regCapView, regulatoryCapitalChanges, regulatoryCapitalSelection, toggleConfirmation, type AnalyticsField, type FieldName, type RegCapConfirmations } from '@/lib/analytics';
+import { FIRST_CALL_PATH, FIRST_INCENTIVE_PATH, PROFILES, REG_CAP_GROUPS, TRIGGER_CET1_PATH, confirmationsFor, isAmberStatus, isPerpetual, regCapView, regulatoryCapitalChanges, regulatoryCapitalSelection, type AnalyticsField, type FieldName, type RegCapView } from '@/lib/analytics';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Input } from '@/components/ui/input';
-import { useAuth } from '@/context/AuthContext';
+import { useRegCapConfirmations } from '@/hooks/useRegCapConfirmations';
 import { issuerSegment, segmentLabel } from '@/lib/issuerSegments';
 import { P, type BdtState } from '@/lib/bdt-bridge';
 
@@ -14,16 +14,30 @@ const cell = (v: unknown) => (v == null || v === '' ? '—' : String(v));
 const figure = (f?: AnalyticsField) => (!f || f.status === 'not_applicable' ? null : f.status === 'pending' || f.value == null ? 'Pending' : String(f.value));
 
 /** One tranche's Analytics Service output and capital inputs; scenarios and schedules stay out of the term sheet. */
-export default function AnalyticsPanel({ dealId, trancheKey, label, state, profile, canEdit, onProfile, onTerms, confirmed, onConfirmed }: {
-  dealId: string; trancheKey: string; label: string; state: Pick<BdtState, 'f' | 'parties'>; profile?: string; canEdit: boolean; onProfile: (p: string | undefined) => void; onTerms?: (changes: Record<string, string>) => void; confirmed?: RegCapConfirmations; onConfirmed?: (c: RegCapConfirmations) => void;
+/** Confirm-from-documents ticks: each one is saved, with who and when, as it is ticked or unticked. */
+function Confirmations({ dealId, trancheKey, items, canEdit }: { dealId: string; trancheKey: string; items: RegCapView['confirm']; canEdit: boolean }) {
+  const { rows, set, saving } = useRegCapConfirmations(dealId);
+  const confirmed = confirmationsFor(rows, trancheKey);
+  return (
+    <ul className="space-y-1 text-xs">
+      {items.map((c, n) => { const tick = confirmed[c.key]; const id = `regcap-${trancheKey || 'A'}-${n}`; return (
+        <li key={c.key} className="flex items-center gap-2">
+          <Checkbox id={id} checked={!!tick} disabled={!canEdit || saving} onCheckedChange={checked => set(trancheKey, c.key, checked === true)} />
+          <label htmlFor={id}>{c.label}</label>
+          {tick && <span className="text-[10px] text-muted-foreground">{tick.by} · {new Date(tick.at).toLocaleString()}</span>}
+        </li>); })}
+    </ul>
+  );
+}
+
+export default function AnalyticsPanel({ dealId, trancheKey, label, state, profile, canEdit, onProfile, onTerms }: {
+  dealId: string; trancheKey: string; label: string; state: Pick<BdtState, 'f' | 'parties'>; profile?: string; canEdit: boolean; onProfile: (p: string | undefined) => void; onTerms?: (changes: Record<string, string>) => void;
 }) {
   const result = useAnalyticsResult(dealId, trancheKey);
   const segmentId = issuerSegment(state)?.segment;
   const segment = segmentLabel(segmentId);
   const capitalSelection = regulatoryCapitalSelection(state);
   const ok = result.state === 'ok' ? result.response : null;
-  const { authUser } = useAuth();
-  const who = (authUser as { name?: string; email?: string; id?: string } | null)?.name || (authUser as { email?: string } | null)?.email || authUser?.id || '';
   const regCap = regCapView(ok?.regulatory_capital);
   const down = result.state === 'unavailable' || result.state === 'loading';
   return (
@@ -63,6 +77,12 @@ export default function AnalyticsPanel({ dealId, trancheKey, label, state, profi
               <Input id={`cet1-${trancheKey || 'A'}`} type="number" step="0.001" className="h-8 w-32" value={String(state.f[TRIGGER_CET1_PATH] ?? '')} disabled={!canEdit} onChange={e => onTerms({ [TRIGGER_CET1_PATH]: e.target.value })} />
             </div>
           )}
+          {([[FIRST_CALL_PATH, 'First call date', 'call'], [FIRST_INCENTIVE_PATH, 'First incentive-to-redeem date', 'incentive']] as const).map(([path, l, k]) => (
+            <div key={k} className="space-y-1">
+              <label htmlFor={`${k}-${trancheKey || 'A'}`} className="block text-xs text-muted-foreground">{l}</label>
+              <Input id={`${k}-${trancheKey || 'A'}`} type="date" className="h-8 w-40" value={String(state.f[path] ?? '')} disabled={!canEdit} onChange={e => onTerms({ [path]: e.target.value })} />
+            </div>
+          ))}
           <div className="flex h-8 items-center gap-2">
             <Checkbox id={`perpetual-${trancheKey || 'A'}`} checked={isPerpetual(state)} disabled={!canEdit} onCheckedChange={checked => onTerms({ [P.maturityType]: checked ? 'PERPETUAL' : 'FIXED' })} />
             <label htmlFor={`perpetual-${trancheKey || 'A'}`} className="text-xs">Perpetual</label>
@@ -89,19 +109,10 @@ export default function AnalyticsPanel({ dealId, trancheKey, label, state, profi
           {regCap.reference && <div className="text-xs text-muted-foreground">{regCap.reference}</div>}
           {regCap.automatic.length > 0 && (
             <ul className="space-y-0.5 text-xs">
-              {regCap.automatic.map(a => <li key={a.key} className="flex gap-2"><span className={`w-16 shrink-0 font-medium uppercase ${a.status === 'fail' || a.status === 'confirm' ? 'text-warning' : a.status === 'pass' ? 'text-emerald-500' : 'text-muted-foreground'}`}>{a.status || '—'}</span><span>{a.label}</span></li>)}
+              {regCap.automatic.map(a => <li key={a.key} className="flex gap-2"><span className={`w-16 shrink-0 font-medium uppercase ${isAmberStatus(a.status) ? 'text-warning' : a.status === 'pass' ? 'text-emerald-500' : 'text-muted-foreground'}`}>{a.status || '—'}</span><span>{a.label}</span></li>)}
             </ul>
           )}
-          {regCap.confirm.length > 0 && (
-            <ul className="space-y-1 text-xs">
-              {regCap.confirm.map(c => { const tick = confirmed?.[c.key]; const id = `regcap-${trancheKey || 'A'}-${c.key}`; return (
-                <li key={c.key} className="flex items-center gap-2">
-                  <Checkbox id={id} checked={!!tick} disabled={!canEdit || !onConfirmed} onCheckedChange={() => onConfirmed?.(toggleConfirmation(confirmed, c.key, who))} />
-                  <label htmlFor={id}>{c.label}</label>
-                  {tick && <span className="text-[10px] text-muted-foreground">{tick.by} · {new Date(tick.at).toLocaleString()}</span>}
-                </li>); })}
-            </ul>
-          )}
+          {regCap.confirm.length > 0 && <Confirmations dealId={dealId} trancheKey={trancheKey} items={regCap.confirm} canEdit={canEdit} />}
           {regCap.note && <div className="text-xs text-muted-foreground">{regCap.note}</div>}
         </div>
       )}

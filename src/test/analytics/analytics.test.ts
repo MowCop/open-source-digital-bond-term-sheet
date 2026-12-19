@@ -5,7 +5,8 @@ import {
   A, analyticsChecks, analyticsOverlay, analyticsRequest, chooseProfile, dedupeUnavailable, getAnalytics, requestAnalytics,
   resetAnalytics, setAnalyticsTransport, withCalculated, type AdapterReply, type AnalyticsRequest, type AnalyticsResponse, type AnalyticsResult,
 } from '@/lib/analytics';
-import { FIRST_CALL_PATH, FIRST_INCENTIVE_PATH, PERPETUAL_PATH, REGIME_PATH, TIER_PATH, TRIGGER_CET1_PATH, regCapView, regulatoryCapitalChanges, regulatoryCapitalSelection, toggleConfirmation } from '@/lib/analytics';
+import { FIRST_CALL_PATH, FIRST_INCENTIVE_PATH, PERPETUAL_PATH, REGIME_PATH, TIER_PATH, TRIGGER_CET1_PATH, regCapView, regulatoryCapitalChanges, regulatoryCapitalSelection, confirmationsFor, isAmberStatus } from '@/lib/analytics';
+import { trancheBdtState } from '@/lib/trancheState';
 import { EXTENDED_MATURITY_PATH, ISSUER_SEGMENTS, SEGMENT_PATH, inSegment, issuerSegment, segmentChecks } from '@/lib/issuerSegments';
 import { ANALYTICS_RETIRED_RULE_IDS, validateDeal } from '@/lib/bondValidator';
 import { ANALYTICS_AUTHORITATIVE, setAnalyticsAuthoritative } from '../../../supabase/functions/_shared/analytics-switch';
@@ -130,9 +131,50 @@ describe('request mapping', () => {
     expect(v.confirm).toEqual([{ key: 'Subordination', label: 'Subordination' }, { key: 'scr_deferral', label: 'Deferral on SCR breach' }]);
     expect(regCapView(undefined)).toBeNull();
     expect(regCapView({ automatic: [{ id: 'trigger', label: 'AT1 trigger not stated', status: 'confirm' }, { id: 'amortisation', label: 'Tier 2 amortisation over the final 5 years', status: 'info' }] })?.automatic.map(x => x.status)).toEqual(['confirm', 'info']);
-    const ticked = toggleConfirmation(undefined, 'scr_deferral', 'Karl M', '2026-12-19T16:40:00.000Z');
-    expect(ticked).toEqual({ scr_deferral: { by: 'Karl M', at: '2026-12-19T16:40:00.000Z' } });
-    expect(toggleConfirmation(ticked, 'scr_deferral', 'Karl M')).toEqual({});
+    const rows = [{ tranche_id: 'A', item: 'Subordination', confirmed_by_name: 'Karl M', confirmed_at: '2026-12-19T16:40:00.000Z' }, { tranche_id: 'tr_b', item: 'Subordination', confirmed_by_name: 'Ana P', confirmed_at: '2026-12-19T16:45:00.000Z' }];
+    expect(confirmationsFor(rows, '')).toEqual({ Subordination: { by: 'Karl M', at: '2026-12-19T16:40:00.000Z' } });
+    expect(confirmationsFor(rows, 'tr_b')).toEqual({ Subordination: { by: 'Ana P', at: '2026-12-19T16:45:00.000Z' } });
+    expect(confirmationsFor(undefined, 'tr_c')).toEqual({});
+  });
+  it('reads the service v0.5.0 regulatory capital answer exactly as built', () => {
+    const v = regCapView({
+      regime: 'EU_CRR', tier: 'at1', rules_version: '2026-12', reference: 'CRR Art. 52', note: 'Eligibility flags only',
+      automatic: [
+        { id: 'perpetual', status: 'pass', message: 'Instrument is perpetual' },
+        { id: 'first_call', status: 'fail', message: 'First call is before 5 years from issue' },
+        { id: 'trigger', status: 'confirm', message: 'AT1 trigger not stated' },
+        { id: 'amortisation', status: 'info', message: 'Tier 2 amortisation over the final 5 years' },
+      ],
+      confirm_from_documents: ['No incentive to redeem', 'Supervisory permission for redemption (Art. 77_78)'],
+    } as never)!;
+    expect(v.reference).toBe('CRR Art. 52');
+    expect(v.note).toBe('Eligibility flags only');
+    expect(v.automatic).toEqual([
+      { key: 'perpetual', label: 'Instrument is perpetual', status: 'pass' },
+      { key: 'first_call', label: 'First call is before 5 years from issue', status: 'fail' },
+      { key: 'trigger', label: 'AT1 trigger not stated', status: 'confirm' },
+      { key: 'amortisation', label: 'Tier 2 amortisation over the final 5 years', status: 'info' },
+    ]);
+    expect(v.automatic.map(a => isAmberStatus(a.status))).toEqual([false, true, true, false]);   // confirm is amber like fail
+    // The string itself is both the label and the stored confirmation key, unchanged.
+    expect(v.confirm).toEqual([
+      { key: 'No incentive to redeem', label: 'No incentive to redeem' },
+      { key: 'Supervisory permission for redemption (Art. 77_78)', label: 'Supervisory permission for redemption (Art. 77_78)' },
+    ]);
+  });
+  it('gives each tranche its own call dates and regime/tier, starting from the deal-level call dates', () => {
+    const bank = { parties: [{ PartyName: 'Bank PLC', Roles: ['ISSUER'], PartyType: 'FINANCIALINSTITUTION' }] as never };
+    const main = state({ ...PRICED, [P.currency]: 'EUR', ...regulatoryCapitalChanges('EU_CRR:bank_tier2'), [FIRST_CALL_PATH]: '2031-12-15', [FIRST_INCENTIVE_PATH]: '2036-12-15' }, bank);
+    const tranche = (values: Record<string, unknown>) => ({ id: 'tr_b', label: 'B', rateType: 'fixed' as const, currency: 'EUR', amount: 5e8, values: { [P.maturityDate]: '2056-12-15', [P.coupon]: '5', ...values } });
+    const ws = (values: Record<string, unknown>) => ({ version: 1 as const, shared: {}, plannedTotals: {}, fx: {}, tranches: [{ id: 'tr_a', label: 'A', rateType: 'fixed' as const, currency: 'EUR', amount: 5e8, values: {} }, tranche(values)] });
+    const req = (values: Record<string, unknown>, i = 1) => analyticsRequest(trancheBdtState(main as never, ws(values), i), { dealId: 'd', tranche: i ? 'B' : 'A' })!;
+    // 10NC5 on A (deal-level values), 30NC10 on B.
+    expect(req({}, 0).regulatory_capital).toEqual({ regime: 'EU_CRR', tier: 'bank_tier2', first_call_date: '2031-12-15', first_incentive_date: '2036-12-15' });
+    const b = { ...regulatoryCapitalChanges('EU_CRR:bank_tier2'), [FIRST_CALL_PATH]: '2036-12-15' };
+    expect(req(b).regulatory_capital).toEqual({ regime: 'EU_CRR', tier: 'bank_tier2', first_call_date: '2036-12-15', first_incentive_date: '2036-12-15' });
+    expect(req(b, 0).regulatory_capital?.first_call_date).toBe('2031-12-15');                    // A unchanged
+    expect(req({ ...b, [FIRST_INCENTIVE_PATH]: '' }).regulatory_capital).toEqual({ regime: 'EU_CRR', tier: 'bank_tier2', first_call_date: '2036-12-15' }); // cleared on B stays cleared
+    expect(req({ [FIRST_CALL_PATH]: '2036-12-15' })).not.toHaveProperty('regulatory_capital'); // B never borrows A's regime or tier
     const r = ok(response({}, { checks: [{ id: 'regcap_first_call', level: 'amber', message: 'First call is before 5 years from issue' }, { id: 'regcap_original_maturity', level: 'info', message: 'Original maturity at least 10 years' }] }));
     expect(analyticsChecks(state({}), r).map(c => [c.l, c.d, c.info ?? false])).toEqual([['warn', 'regcap_first_call', false], ['pass', 'regcap_original_maturity', true]]);
   });

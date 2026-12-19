@@ -23,8 +23,6 @@ export interface Tranche {
   cusip?: string;
   /** Banker's Analytics Service profile override; absent = chosen from currency and market. */
   analyticsProfile?: string;
-  /** Regulatory capital confirm-from-documents items ticked by the deal team: who and when. */
-  regCapConfirmed?: Record<string, { by: string; at: string }>;
   values: Record<string, unknown>;
 }
 

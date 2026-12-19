@@ -35,7 +35,8 @@
 - Per-tranche View/XML/DLT use trancheBdtState (src/lib/trancheState.ts); DLT edits Tranche A only.
 - Co-Pilot grouped commands use _shared/copilot-commands.ts to preview scoped edits; copilot_execute_command atomically checks saved terms/workspace/notes and term-editor rights, applies snapshots and audits. No agent execution tool; historical publications stay unchanged and existing bulletin text is invalidated, never silently rewritten.
 - Key Co-Pilot by deal ID (missing deal ≠ membership failure); size 'before' from saved terms.
-- EDGAR intake: raw payloads in public.edgar_intake_records; pure crosswalk src/lib/taxonomy/edgarCrosswalk.ts yields proposals only, never FINAL (reference/edgar-intake/). B+ review: src/lib/edgarTrancheReview.ts.
-- Settlement: new issues settle on the cycle agreed at pricing and are outside the T+1 mandates — never an error or warning; secondary standard cycles are effective-dated data only in _shared/settlement-cycles.ts, used solely for secondary trades/prices (reference/settlement-cycles.md).
-- Old in-app calendar/tenor/yield checks, suggestMaturity and Co-Pilot checkCalendar run until ANALYTICS_AUTHORITATIVE (_shared/analytics-switch.ts, default off) is on — one switch, rules listed in reference/deal-checker-capabilities.md.
+- EDGAR intake: raw payloads in edgar_intake_records; pure crosswalk src/lib/taxonomy/edgarCrosswalk.ts yields proposals only, never FINAL. B+ review: src/lib/edgarTrancheReview.ts.
+- Settlement: new-issue settlement is never an error/warning (outside T+1 mandates); effective-dated secondary cycles only in _shared/settlement-cycles.ts (reference/settlement-cycles.md).
+- Old calendar/tenor/yield checks, suggestMaturity, checkCalendar run until the one switch ANALYTICS_AUTHORITATIVE (_shared/analytics-switch.ts, default off) is on.
 - Tranche rows and one amount/currency/rate sync for table, structure, panel and EDGAR: src/lib/trancheRows.ts.
+- Regulatory capital ticks: deal_regcap_confirmations via set_regcap_confirmation only (who/when/audit server-side), never deal_workspace — table Save must not overwrite them.

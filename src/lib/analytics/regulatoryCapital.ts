@@ -34,7 +34,7 @@ export const REG_CAP_GROUPS: { label: string; options: RegCapOption[] }[] = [
 ];
 export const REG_CAP_OPTIONS = REG_CAP_GROUPS.flatMap(g => g.options);
 
-/** Dates remain in All fields; regime/tier, AT1 trigger and perpetual are edited together in the Analytics panel. */
+/** Deal-level (Tranche A) dates in All fields; every tranche edits its own regime/tier, call dates, AT1 trigger and perpetual in the Analytics panel. */
 export const REG_CAP_FIELDS = [
   { sec: 'red', p: FIRST_CALL_PATH, l: 'First call date', t: 'date', ext: 1, from: 1, req: 0 },
   { sec: 'red', p: FIRST_INCENTIVE_PATH, l: 'First incentive-to-redeem date', t: 'date', ext: 1, from: 1, req: 0 },
@@ -108,14 +108,20 @@ export function regCapView(rc: RegulatoryCapitalResult | null | undefined): RegC
     const status = typeof o.status === 'boolean' ? (o.status ? 'pass' : 'fail') : str(o.status ?? (typeof o.passed === 'boolean' ? (o.passed ? 'pass' : 'fail') : ''));
     return { key: str(o.id ?? labelOf(o)), label: labelOf(o), status: status.toLowerCase() };
   }).filter(x => x.label);
-  const confirm = list(rc.confirm_from_documents).map((x) => { const o = typeof x === 'string' ? { label: x } : obj(x); return { key: str(o.id ?? labelOf(o)), label: labelOf(o) }; }).filter(x => x.label);
+  // A plain string is its own key, exactly as the service sent it.
+  const confirm = list(rc.confirm_from_documents).map((x) => { if (typeof x === 'string') return { key: x, label: x }; const o = obj(x); return { key: str(o.id ?? labelOf(o)), label: labelOf(o) }; }).filter(x => x.label);
   return { reference: str(rc.reference), automatic, confirm, note: str(rc.note) };
 }
 
-/** Deal-team ticks of the confirm-from-documents items, stored with the tranche: who and when. */
+/** Amber statuses: a failed test and one the deal team must confirm. */
+export const isAmberStatus = (status: string) => status === 'fail' || status === 'confirm';
+
+/** Deal-team ticks of the confirm-from-documents items, saved the moment they are ticked: who and when. */
 export type RegCapConfirmations = Record<string, { by: string; at: string }>;
-export function toggleConfirmation(cur: RegCapConfirmations | undefined, key: string, by: string, at = new Date().toISOString()): RegCapConfirmations {
-  const next = { ...(cur ?? {}) };
-  if (next[key]) delete next[key]; else next[key] = { by, at };
-  return next;
+export interface RegCapConfirmationRow { tranche_id: string; item: string; confirmed_by_name: string; confirmed_at: string }
+/** Tranche A is always 'A'; later tranches use their own id, so ticks never move between tranches. */
+export const regCapTrancheId = (trancheKey: string) => trancheKey || 'A';
+export function confirmationsFor(rows: RegCapConfirmationRow[] | null | undefined, trancheKey: string): RegCapConfirmations {
+  const id = regCapTrancheId(trancheKey);
+  return Object.fromEntries((rows ?? []).filter(r => r.tranche_id === id).map(r => [r.item, { by: r.confirmed_by_name, at: r.confirmed_at }]));
 }
