@@ -3,15 +3,6 @@
 ## Outcome
 Every bond number in the DTS comes from the Analytics Service. Until `ANALYTICS_BASE_URL` and `ANALYTICS_API_KEY` exist (neither is set today), the DTS runs in the "Analytics unavailable" fallback: calculated fields show pending, the Deal Checker goes amber with one item, and bankers keep typing.
 
-```text
-Fill / tranche table / doc drop / Deal Checker / Co-Pilot tool
-        |  (debounce 300 ms, newest request wins)
-src/lib/analytics  (pure: map, merge, provenance, display)
-        |
-supabase/functions/analytics  (session check, key, 2 s timeout, 1 retry, timing)
-        |
-POST {ANALYTICS_BASE_URL}/v1/calculate
-```
 
 ## Build steps
 1. **Adapter.** New edge function `analytics` plus shared client `_shared/analytics-client.ts` (also imported by Co-Pilot). Verifies the caller's session and deal membership, validates the body with Zod, calls the service with a 2 s timeout and one retry, returns the response untouched. Missing secrets, timeout, network error or 5xx return `{ unavailable: true, reason }`; 401 and 422 are passed back as errors with the service's `detail`. Logs request ID, status and milliseconds only, never the body.
