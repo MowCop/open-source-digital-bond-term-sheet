@@ -33,6 +33,7 @@ export default function AnalyticsPanel({ dealId, trancheKey, label, state, profi
         {result.state === 'no_profile' && <span className="text-xs text-warning" role="status">Choose a profile</span>}
         {result.state === 'unavailable' && <span className="text-xs text-warning" role="status">Analytics unavailable</span>}
         {result.state === 'invalid' && <span className="text-xs text-warning" role="status">{result.detail}</span>}
+        {typeof ok?.conventions?.day_count === 'string' && <span className="text-xs text-muted-foreground">{ok.conventions.day_count}</span>}
         {ok?.stamp?.engine && <span className="ml-auto text-[10px] text-muted-foreground">{[ok.stamp.engine, ok.stamp.engine_version, ok.stamp.calendar_version && `calendar ${ok.stamp.calendar_version}`].filter(Boolean).join(' · ')}</span>}
       </div>
       {(ok || down) && (

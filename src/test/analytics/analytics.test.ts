@@ -59,6 +59,24 @@ describe('request mapping', () => {
     expect(analyticsOverlay(state(PRICED), r)).toEqual({});
     vi.useRealTimers(); resetAnalytics(); setAnalyticsTransport(null);
   });
+  it('passes BDT day-count codes unchanged and shows an unsupported one as an amber item on that tranche only', async () => {
+    for (const code of ['ICMA_ACT/ACT', 'ISDA_ACT/ACT', 'ACT/ACT', 'ACT/360', 'ACT/365', 'ACT/365F', '30/360', '30U/360', '30E/360', 'ISMA_30/360', 'ISDA_30E/360', 'NL/365', 'BUS/252'])
+      expect(analyticsRequest(state({ ...PRICED, [P.dayCount]: code }), { dealId: 'd', tranche: 'A' })!.overrides).toEqual({ day_count: code });
+    vi.useFakeTimers(); resetAnalytics();
+    setAnalyticsTransport(async (b) => b.tranche === 'tB'
+      ? { invalid: true, detail: 'day count BUS/252 is not supported', edge_ms: 3 }
+      : { ok: true, edge_ms: 3, response: response({ reoffer_yield: { value: 5.3, source: 'calculated', status: 'ok' } }, { conventions: { day_count: '30/360 (Bond Basis)' } }) });
+    const a = state({ ...PRICED, [P.dayCount]: '30U/360' }), b = state({ ...PRICED, [P.dayCount]: 'BUS/252' });
+    requestAnalytics('dc', '', analyticsRequest(a, { dealId: 'dc', tranche: 'A' }));
+    requestAnalytics('dc', 'tB', analyticsRequest(b, { dealId: 'dc', tranche: 'B' }));
+    await vi.advanceTimersByTimeAsync(400);
+    const items = dedupeUnavailable([...analyticsChecks(a, getAnalytics('dc')), ...analyticsChecks(b, getAnalytics('dc', 'tB'), 'B')]);
+    expect(items).toEqual([{ l: 'warn', src: 'analytics', path: P.dayCount, t: 'Tranche B: Day count BUS/252 is not supported by analytics', d: 'day count BUS/252 is not supported' }]);
+    const ra = getAnalytics('dc');
+    expect(ra.state === 'ok' && ra.response.conventions.day_count).toBe('30/360 (Bond Basis)');   // tranche A still calculated
+    expect(analyticsOverlay(a, ra)[P.reofferYield]).toMatchObject({ kind: 'calculated', value: '5.3' });
+    vi.useRealTimers(); resetAnalytics(); setAnalyticsTransport(null);
+  });
   it('warns on a covered bond outside Financials', () => {
     const cov = { 'IssuanceDataGroup/Product/StatusOfNote/AdditionalStatusOfNote': 'COVERED' };
     expect(segmentChecks(state(cov)).map(c => c.t)).toEqual(['Covered bond with a non-financial issuer segment']);

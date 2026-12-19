@@ -3,6 +3,10 @@ import { FIELDS } from '../termsheet/index.js';
 import { analyticsOverlay } from './merge';
 import type { AnalyticsResult } from './types';
 
+const DAY_COUNT_PATH = 'IssuanceDataGroup/Product/DayCountFraction';
+/** The service's 422 for a BDT day count it does not price (BUS/252, ACT/365L, 30E+/360, 30/360M, 30/365). */
+export const isUnsupportedDayCount = (detail: string | null | undefined) => /day count .*is not supported/i.test(String(detail ?? ''));
+
 export const UNAVAILABLE = 'Analytics unavailable';
 const LEVEL = { red: 'fail', amber: 'warn', info: 'pass' } as const;
 const label = (p: string) => (FIELDS as { p: string; l: string }[]).find(f => f.p === p)?.l ?? p;
@@ -11,6 +15,10 @@ const label = (p: string) => (FIELDS as { p: string; l: string }[]).find(f => f.
 export function analyticsChecks(state: Pick<BdtState, 'f' | 'fieldMeta'>, result: AnalyticsResult, tranche = ''): CheckItem[] {
   const pre = tranche ? `Tranche ${tranche}: ` : '';
   if (result.state === 'unavailable') return [{ l: 'warn', src: 'analytics', t: UNAVAILABLE }];
+  if (result.state === 'invalid' && isUnsupportedDayCount(result.detail)) {
+    const code = String(state.f[DAY_COUNT_PATH] ?? '').trim();
+    return [{ l: 'warn', src: 'analytics', path: DAY_COUNT_PATH, t: `${pre}Day count ${code ? `${code} ` : ''}is not supported by analytics`, d: result.detail }];
+  }
   if (result.state === 'invalid') return [{ l: 'warn', src: 'analytics', t: `${pre}Analytics input rejected`, d: result.detail }];
   if (result.state === 'no_profile') return [{ l: 'warn', src: 'analytics', t: `${pre}Analytics profile not chosen`, d: result.detail }];
   if (result.state !== 'ok') return [];

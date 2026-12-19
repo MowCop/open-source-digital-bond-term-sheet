@@ -89,6 +89,7 @@ export function analyticsRequest(state: Pick<BdtState, 'f' | 'parties'>, o: Requ
   if (!priced) return null;
   const tn = txt(f, A.settlementBasis).match(/\bT\s*\+\s*(\d{1,2})\b/i);
   const overrides = {
+    // The BDT DayCount code exactly as recorded: the service accepts them and rejects the ones it does not price.
     ...(txt(f, P.dayCount) ? { day_count: txt(f, P.dayCount) } : {}),
     ...(FREQ[txt(f, type === 'floating' ? A.floatFreq : P.couponFreq)] ? { frequency: FREQ[txt(f, type === 'floating' ? A.floatFreq : P.couponFreq)] } : {}),
     ...(tn ? { settlement_days: Number(tn[1]) } : {}),
