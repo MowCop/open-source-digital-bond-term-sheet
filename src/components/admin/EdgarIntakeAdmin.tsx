@@ -1,10 +1,11 @@
 import { useMemo, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { ExternalLink, ArrowDown, ArrowUp, ChevronDown, ChevronRight } from 'lucide-react';
 import { Checkbox } from '@/components/ui/checkbox';
 import { DEFAULT_SORT, groupByDate, hoursUntilDeletion, ignoredExpired, matchesDateFilter, nextSort, sortRows, type DateFilter, type DateGroup, type Sort, type SortKey } from '@/lib/edgarIntakeList';
-import { buildDealGroups, canToggleGroupIgnore, filingTrailLabel, groupStatusLabel, type EdgarDealGroup } from '@/lib/edgarIntakeGroups';
+import { buildDealGroups, canToggleGroupIgnore, edgarGroupSegment, filingTrailLabel, groupStatusLabel, type EdgarDealGroup } from '@/lib/edgarIntakeGroups';
+import { ISSUER_SEGMENTS, segmentFromCode } from '@/lib/issuerSegments';
 import { toast } from 'sonner';
 import { supabase } from '@/integrations/supabase/client';
 import type { Tables } from '@/integrations/supabase/types';
@@ -78,11 +79,13 @@ export default function EdgarIntakeAdmin() {
   const open = dealGroups.find(g => g.id === openId) ?? null;
   const [sort, setSort] = useState<Sort>(DEFAULT_SORT);
   const [filter, setFilter] = useState<DateFilter>('all');
+  const [searchParams, setSearchParams] = useSearchParams();
+  const segment = segmentFromCode(searchParams.get('segment')) ?? 'all';
   const [range, setRange] = useState<{ from?: string; to?: string }>({});
   const [collapsed, setCollapsed] = useState<Set<DateGroup>>(new Set());
   const now = new Date();
   const live = dealGroups.filter(g => !ignoredExpired({ status: g.status, reviewed_at: g.reviewed_at }, now));
-  const shown = live.filter(g => matchesDateFilter(g.latest.filing_date, filter, now, range));
+  const shown = live.filter(g => matchesDateFilter(g.latest.filing_date, filter, now, range) && (segment === 'all' || edgarGroupSegment(g) === segment));
   const groups = groupByDate(sortRows(shown, sort, sortValue), g => g.latest.filing_date, now, sort.key === 'filed' ? sort.dir : 'desc');
   const onToggle = async (g: Group, v: boolean) => { if (await toggleIgnore(g, v)) qc.invalidateQueries({ queryKey: ['edgar-intake'] }); };
   const Head = ({ k, children }: { k: SortKey; children: string }) => (
@@ -114,6 +117,17 @@ export default function EdgarIntakeAdmin() {
               <label className="flex items-center gap-1">From <Input type="date" className="h-7 w-36 text-xs" value={range.from ?? ''} onChange={e => setRange(r => ({ ...r, from: e.target.value || undefined }))} /></label>
               <label className="flex items-center gap-1">To <Input type="date" className="h-7 w-36 text-xs" value={range.to ?? ''} onChange={e => setRange(r => ({ ...r, to: e.target.value || undefined }))} /></label>
             </>}
+            <Select value={segment} onValueChange={value => setSearchParams(prev => {
+              const next = new URLSearchParams(prev);
+              if (value === 'all') next.delete('segment'); else next.set('segment', value);
+              return next;
+            }, { replace: true })}>
+              <SelectTrigger aria-label="EDGAR issuer segment filter" className="h-7 w-56 text-xs"><SelectValue /></SelectTrigger>
+              <SelectContent>
+                <SelectItem value="all">All segments</SelectItem>
+                {ISSUER_SEGMENTS.map(s => <SelectItem key={s.id} value={s.id}>{s.label}</SelectItem>)}
+              </SelectContent>
+            </Select>
             <span className="ml-auto text-muted-foreground">Showing {shown.length} deals ({shown.reduce((n, g) => n + g.filings.length, 0)} filings)</span>
           </div>
           <Table>

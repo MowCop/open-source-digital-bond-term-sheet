@@ -6,7 +6,7 @@ import {
   resetAnalytics, setAnalyticsTransport, withCalculated, type AdapterReply, type AnalyticsRequest, type AnalyticsResponse, type AnalyticsResult,
 } from '@/lib/analytics';
 import { FIRST_CALL_PATH, FIRST_INCENTIVE_PATH, PERPETUAL_PATH, REGIME_PATH, TIER_PATH, TRIGGER_CET1_PATH, regCapView, regulatoryCapitalChanges, regulatoryCapitalSelection, toggleConfirmation } from '@/lib/analytics';
-import { EXTENDED_MATURITY_PATH, ISSUER_SEGMENTS, SEGMENT_PATH, issuerSegment, segmentChecks } from '@/lib/issuerSegments';
+import { EXTENDED_MATURITY_PATH, ISSUER_SEGMENTS, SEGMENT_PATH, inSegment, issuerSegment, segmentChecks } from '@/lib/issuerSegments';
 import { ANALYTICS_RETIRED_RULE_IDS, validateDeal } from '@/lib/bondValidator';
 import { ANALYTICS_AUTHORITATIVE, setAnalyticsAuthoritative } from '../../../supabase/functions/_shared/analytics-switch';
 
@@ -43,10 +43,15 @@ describe('request mapping', () => {
     expect([['FINANCIALINSTITUTION', 'financials'], ['CORPORATION', 'corporates'], ['SUPRANATIONAL', 'ssa'], ['SOVEREIGN', 'sovereign'], ['MUNICIPAL', 'muni'], ['PROVINCE', 'muni'], ['STATE', 'muni'], ['COUNTY', 'muni']]
       .every(([t, seg]) => typed(t)?.segment === seg)).toBe(true);
     expect(typed('NATIONAL')).toBeNull();
-    expect(typed('PARTNERSHIP')).toBeNull();
+    expect(typed('PARTNERSHIP')).toEqual({ segment: 'corporates', source: 'party type' });
     expect(typed('')).toBeNull();
     expect(typed('CORPORATION', { [SEGMENT_PATH]: 'AGENCIES_AND_SUPRANATIONALS' })).toEqual({ segment: 'ssa', source: 'entered' }); // e.g. KfW
     expect(ISSUER_SEGMENTS.map(x => x.id)).toEqual(['financials', 'corporates', 'ssa', 'sovereign', 'muni']);
+    const partnership = state({}, { parties: [{ PartyName: 'X', Roles: ['ISSUER'], PartyType: 'PARTNERSHIP' }] as never });
+    expect(inSegment(partnership, 'corporates')).toBe(true);
+    expect(inSegment(partnership, 'financials')).toBe(false);
+    expect(inSegment(partnership, 'all')).toBe(true);
+    expect(inSegment(state({ [SEGMENT_PATH]: 'FINANCIALS' }, { parties: partnership.parties }), 'financials')).toBe(true); // entered segment wins
     expect(analyticsRequest(state({ ...PRICED }, { parties: [{ PartyName: 'X', Roles: ['ISSUER'], PartyType: 'NATIONAL' }] as never }), { dealId: 'd', tranche: 'A' })).not.toHaveProperty('issuer_segment');
   });
   it('shows the profile picker instead of guessing when the service has no default profile', async () => {

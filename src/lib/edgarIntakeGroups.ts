@@ -1,4 +1,5 @@
 /** One EDGAR queue row per deal group; every accession remains in the group's filing trail. Pure, no UI. */
+import { segmentFromCode, type IssuerSegment } from './issuerSegments';
 
 export interface EdgarGroupRow {
   id: string;
@@ -55,3 +56,17 @@ export function buildDealGroups<T extends EdgarGroupRow>(rows: T[]): EdgarDealGr
 
 export const groupStatusLabel = (status: string) => status === 'update_available' ? 'Update available' : status;
 export const canToggleGroupIgnore = (status: string) => !['linked', 'update_available', 'duplicate'].includes(status);
+
+/** Only an explicitly supplied EDGAR segment counts; nothing is inferred from issuer names or SIC codes here. */
+export const edgarSegment = (payload: unknown): IssuerSegment | null => {
+  const deal = (payload as { deal?: { issuer_segment?: unknown } } | null)?.deal;
+  return segmentFromCode(deal?.issuer_segment);
+};
+/** Latest stated value wins; an earlier-only value still tags the group, matching merged review proposals. */
+export function edgarGroupSegment<T extends EdgarGroupRow & { payload?: unknown }>(group: EdgarDealGroup<T>): IssuerSegment | null {
+  for (const filing of [...group.filings].reverse()) {
+    const segment = edgarSegment(filing.payload);
+    if (segment) return segment;
+  }
+  return null;
+}

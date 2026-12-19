@@ -65,6 +65,7 @@ import { parseAmount } from '@/lib/bdt-bridge';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
 import { useAuth } from '@/context/AuthContext';
 import { setCopilotFocus, getCopilotFocus } from '@/lib/copilot/focus';
+import { ISSUER_SEGMENTS, inSegment, segmentFromCode } from '@/lib/issuerSegments';
 
 function BdtXmlPanel({ deal, override }: { deal: Deal; override?: BdtState }) {
   const state = useMemo(() => { const s = JSON.parse(JSON.stringify(externalState(override ?? dealToBdtState(deal)))); refreshAuto(s); return s; }, [deal, override]);
@@ -333,6 +334,7 @@ export default function DealsPage() {
   const { isAdmin: authenticatedAdmin, roles: authenticatedRoles, authUser } = useAuth();
   const { deals, messages, createDeal, updateDeal, deleteDeal, undoExtraction, publishBulletinFromDeal, saveBulletinDraft, currentUser, addAuditEntry } = useScopedApp();
   const fullApp = useApp();
+  const [searchParams, setSearchParams] = useSearchParams();
   const [demoBusy, setDemoBusy] = useState(false);
   const demoDeal = deals.find(isDemoDeal);
   const loadDemo = async () => {
@@ -394,9 +396,10 @@ export default function DealsPage() {
     return m;
   }, [messages]);
 
+  const segmentFilter = segmentFromCode(searchParams.get('segment')) ?? 'all';
   const sortedDeals = useMemo(
-    () => [...deals].sort((a, b) => b.updatedAt.getTime() - a.updatedAt.getTime()),
-    [deals]
+    () => deals.filter(d => inSegment(dealToBdtState(d), segmentFilter)).sort((a, b) => b.updatedAt.getTime() - a.updatedAt.getTime()),
+    [deals, segmentFilter]
   );
 
   const handleAddBookrunner = () => {
@@ -470,7 +473,6 @@ export default function DealsPage() {
     }
   };
 
-  const [searchParams] = useSearchParams();
   useEffect(() => {
     const dealId = searchParams.get('dealId');
     if (dealId && deals.some(d => d.id === dealId)) {
@@ -616,6 +618,20 @@ export default function DealsPage() {
         )}
       </div>
 
+      <div className="flex justify-end">
+        <Select value={segmentFilter} onValueChange={value => setSearchParams(prev => {
+          const next = new URLSearchParams(prev);
+          if (value === 'all') next.delete('segment'); else next.set('segment', value);
+          return next;
+        }, { replace: true })}>
+          <SelectTrigger aria-label="Issuer segment filter" className="h-8 w-56 text-xs"><SelectValue /></SelectTrigger>
+          <SelectContent>
+            <SelectItem value="all">All segments</SelectItem>
+            {ISSUER_SEGMENTS.map(s => <SelectItem key={s.id} value={s.id}>{s.label}</SelectItem>)}
+          </SelectContent>
+        </Select>
+      </div>
+
       {/* Deal Pipeline */}
       <div className="grid grid-cols-7 gap-2">
         {STAGES.map(stage => (
@@ -629,7 +645,7 @@ export default function DealsPage() {
       {/* Headline list */}
       <div className="space-y-2">
         {sortedDeals.length === 0 && (
-          <div className="text-center py-12 text-sm text-muted-foreground">No deals yet</div>
+          <div className="text-center py-12 text-sm text-muted-foreground">{deals.length ? 'No matching deals' : 'No deals yet'}</div>
         )}
         {sortedDeals.map(deal => {
           const expanded = expandedDealId === deal.id;

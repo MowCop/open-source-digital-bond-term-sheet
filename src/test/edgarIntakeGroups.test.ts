@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { buildDealGroups, canToggleGroupIgnore, groupStatusLabel } from '@/lib/edgarIntakeGroups';
+import { buildDealGroups, canToggleGroupIgnore, edgarGroupSegment, groupStatusLabel } from '@/lib/edgarIntakeGroups';
 import { mapEdgarGroup } from '@/lib/taxonomy/edgarGroupReview';
 import type { PartyRow } from '@/lib/taxonomy/partyReview';
 
@@ -41,6 +41,17 @@ describe('EDGAR deal groups in the intake queue', () => {
     expect(groups[0].latest.accession).toBe('repeat');
     expect(groups[0].status).toBe('new');
     expect(canToggleGroupIgnore(groups[0].status)).toBe(true);
+  });
+
+  it('uses the latest stated segment for filters, retaining an earlier-only segment', () => {
+    const tagged = (id: string, group: string, segment?: string, date = '2026-12-09') => ({
+      ...row(id, group, 'new', 'FWP', 'final', date), payload: { deal: { issuer: id, ...(segment ? { issuer_segment: segment } : {}) } },
+    });
+    const latest = buildDealGroups([tagged('old', 'g1', 'corporates'), tagged('new', 'g1', 'financials', '2026-12-10')]);
+    expect(edgarGroupSegment(latest[0])).toBe('financials');
+    const earlierOnly = buildDealGroups([tagged('old', 'g2', 'ssa'), tagged('new', 'g2', undefined, '2026-12-10')]);
+    expect(edgarGroupSegment(earlierOnly[0])).toBe('ssa');
+    expect(edgarGroupSegment(buildDealGroups([tagged('none', 'g3')])[0])).toBeNull();
   });
 
   it('keeps a group made only of repeats marked duplicate', () => {

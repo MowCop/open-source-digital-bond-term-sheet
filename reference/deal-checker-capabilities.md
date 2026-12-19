@@ -80,7 +80,8 @@ One definition, `src/lib/issuerSegments.ts`, used for profile selection, Deal Ch
 | Munis | `muni` | Including local and regional government |
 
 - **Field:** "Issuer segment" (x:issuerSegment) at deal level, in the Parties section. BDT 2.0 has no segment element; the BDT issuer Party type is reused as the default.
-- **Party type → segment:** FINANCIALINSTITUTION → Financials; CORPORATION → Corporates; SUPRANATIONAL → Agencies and Supranationals; SOVEREIGN → Sovereigns; MUNICIPAL, PROVINCE, STATE, COUNTY → Munis. NATIONAL and PARTNERSHIP are ambiguous and give no segment (awaiting Karl's decision). Agencies have no BDT party type and are always chosen in the field. The entered field always wins.
+- **Party type → segment:** FINANCIALINSTITUTION → Financials; CORPORATION and PARTNERSHIP → Corporates; SUPRANATIONAL → Agencies and Supranationals; SOVEREIGN → Sovereigns; MUNICIPAL, PROVINCE, STATE, COUNTY → Munis. NATIONAL remains unmapped pending Karl's later decision. Agencies have no BDT party type and are always chosen in the field. The entered field always wins.
+- **Filters:** the deal list and EDGAR queue have an issuer-segment filter (All segments plus the five segments). Deals use the entered field or PartyType fallback. EDGAR uses the latest stated segment in the filing group, retaining an earlier-only value; missing/unmapped values appear only under All segments.
 - **Rule:** a covered bond whose segment is not Financials → warning.
 - **EDGAR:** a record that states `deal.issuer_segment` (financials, corporates, ssa, sovereign) proposes the field; otherwise the review shows the open question "Issuer segment". US munis are not SEC-registered and are not on EDGAR (MSRB EMMA), so `muni` is never proposed.
 

@@ -28,8 +28,8 @@ export const PARTY_TYPE_SEGMENT: Record<string, IssuerSegment | null> = {
   SUPRANATIONAL: 'ssa',
   SOVEREIGN: 'sovereign',
   MUNICIPAL: 'muni', PROVINCE: 'muni', STATE: 'muni', COUNTY: 'muni',
-  NATIONAL: null,     // national government (Sovereigns) or national agency (Agencies and Supranationals): not decided
-  PARTNERSHIP: null,  // Corporates or Financials: not decided
+  NATIONAL: null,     // national government (Sovereigns) or national agency (Agencies and Supranationals): Karl will confirm later
+  PARTNERSHIP: 'corporates',
 };
 
 type State = { f: Record<string, unknown>; parties?: { Roles?: string[]; PartyType?: string }[] };
