@@ -1,3 +1,4 @@
+import { analyticsAuthoritative } from '../../supabase/functions/_shared/analytics-switch';
 import { floatingRateChecks, esgChecks, identifierChecks } from './conventionChecks';
 /**
  * bdt-bridge.ts
@@ -413,6 +414,9 @@ export function tenorFrom(startISO: string, maturityISO: string): string {
 export const EVOLVING_UNTIL_PRICING = /Maturity|InterestRate|InterestPayment|AggregateAmount|AggregateNominalAmount|IssuePrice|Reoffer|Yield|Spread|PricingDate|SettlementDate|IssueDate|ISIN|^x:(spreadSet|priceTalk|yieldTalk|usdEquivalent|sizeIndication)/;
 
 const VDR_RULE_IDS = new Set([
+  'coupon-dates-non-business',
+  'spread-yield-inconsistent',
+  'yield-coupon-gap',
   'benchmark-currency-mismatch',
   'governing-law-currency',
   'isin-country-mismatch',
@@ -426,12 +430,13 @@ const LEVEL_FROM_SEVERITY: Record<string, CheckLevel> = { error: 'fail', warning
 /**
  * THE validation surface. `checks(state)` from the vendored core runs first;
  * the VDR currency-benchmark, identifier and convention rules are appended as
- * further entries in the same list. Calendar, settlement and pricing arithmetic
- * comes from the Analytics Service (src/lib/analytics), added by the Deal Checker.
+ * further entries in the same list. Analytics Service results (src/lib/analytics)
+ * are added by the Deal Checker. The in-app calendar, tenor and yield rules keep
+ * running beside them until the `analyticsAuthoritative` switch is on.
  */
 export function unifiedChecks(state: BdtState, alertText?: string, tenor?: string): CheckItem[] {
-  // The vendored price/coupon/yield direction check is arithmetic: the Analytics Service's "disagree" replaces it.
-  const core: CheckItem[] = (checks(state) as CheckItem[]).filter(c => !/^Price, coupon and yield /.test(c.t)).map(c => ({ ...c, src: 'bdt' as const }));
+  // The vendored price/coupon/yield direction check is arithmetic: it stops only when the switch hands it to the Analytics Service.
+  const core: CheckItem[] = (checks(state) as CheckItem[]).filter(c => !analyticsAuthoritative() || !/^Price, coupon and yield /.test(c.t)).map(c => ({ ...c, src: 'bdt' as const }));
   // Evolving execution fields are never issues before pricing; at Priced the completeness check covers them.
   const idx = core.findIndex(c => / required fields are empty$|^All fields required at this stage/.test(c.t));
   if (idx >= 0) {

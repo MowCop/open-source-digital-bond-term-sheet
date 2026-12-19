@@ -87,7 +87,7 @@ export function validateBdt(doc: BdtDocument): ValidationReport {
   if (dc && ccy === 'EUR' && /FIXED/i.test(v(P.interestType)) && !/ACT\/ACT/.test(dc)) warnings.push({ code: 'DAYCOUNT_CONVENTION', path: P.dayCount, message: 'EUR fixed-rate notes usually use ACT/ACT (ICMA).' });
 
   const pd = v(P.pricingDate), sd = v(P.settlementDate);
-  // Settlement cycle (T+n) and calendars are the Analytics Service's concern: only the date order is checked here.
+  // No T+n test: a new issue settles on the cycle agreed at pricing, so no cycle is a warning (reference/settlement-cycles.md). Only the date order is checked.
   if (pd && sd && sd < pd) errors.push({ code: 'SETTLEMENT_BEFORE_PRICING', path: P.settlementDate, message: 'Settlement date must be on or after pricing date.' });
   const mat = v(P.maturity);
   if (mat && sd && mat <= sd) errors.push({ code: 'MATURITY_BEFORE_SETTLEMENT', path: P.maturity, message: 'Maturity must be after settlement.' });

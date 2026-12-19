@@ -36,4 +36,6 @@
 - Co-Pilot grouped commands use _shared/copilot-commands.ts to preview scoped edits; copilot_execute_command atomically checks saved terms/workspace/notes and term-editor rights, applies snapshots and audits. No agent execution tool; historical publications stay unchanged and existing bulletin text is invalidated, never silently rewritten.
 - Key Co-Pilot by deal ID (missing deal ≠ membership failure); size 'before' from saved terms.
 - EDGAR intake: raw payloads in public.edgar_intake_records; pure crosswalk src/lib/taxonomy/edgarCrosswalk.ts yields proposals only, never FINAL (reference/edgar-intake/). B+ review: src/lib/edgarTrancheReview.ts.
+- Settlement: new issues settle on the cycle agreed at pricing and are outside the T+1 mandates — never an error or warning; secondary standard cycles are effective-dated data only in _shared/settlement-cycles.ts, used solely for secondary trades/prices (reference/settlement-cycles.md).
+- Old in-app calendar/tenor/yield checks, suggestMaturity and Co-Pilot checkCalendar run until ANALYTICS_AUTHORITATIVE (_shared/analytics-switch.ts, default off) is on — one switch, rules listed in reference/deal-checker-capabilities.md.
 - Tranche rows and one amount/currency/rate sync for table, structure, panel and EDGAR: src/lib/trancheRows.ts.

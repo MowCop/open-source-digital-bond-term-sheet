@@ -3,7 +3,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 const { message, knowledge } = vi.hoisted(() => ({ message: vi.fn(), knowledge: vi.fn() }));
 vi.mock("../../../supabase/functions/deal-copilot/specialist-model.ts", () => ({ specialistMessage: message }));
 vi.mock("../../../supabase/functions/deal-copilot/knowledge/tools.ts", () => ({
-  knowledgeSpecs: {}, runKnowledgeTool: knowledge,
+  knowledgeSpecs: {}, offeredKnowledge: () => [], runKnowledgeTool: knowledge,
 }));
 // Dynamic path keeps Deno-only dependencies out of the browser TypeScript graph.
 const specialistPath = "../../../supabase/functions/deal-copilot/specialists.ts";

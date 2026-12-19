@@ -7,11 +7,11 @@ import {
 } from "./domain/specialists.ts";
 import type { Deal } from "./domain/deal.ts";
 import { specialistMessage, type SpecialistMessages, type SpecialistTools, type SpecialistToolResults } from "./specialist-model.ts";
-import { knowledgeSpecs, runKnowledgeTool, type KnowledgeTool, type LiveCheck } from "./knowledge/tools.ts";
+import { offeredKnowledge, runKnowledgeTool, type KnowledgeTool, type LiveCheck } from "./knowledge/tools.ts";
 
 const specialistKnowledge: Record<SpecialistId, KnowledgeTool[]> = {
   compliance: ["readLiveChecks", "lookupLei", "searchLei", "lookupFigi", "searchReferenceLibrary"],
-  pricing: ["readLiveChecks", "calculateBond", "searchReferenceLibrary"],
+  pricing: ["readLiveChecks", "calculateBond", "checkCalendar", "settlementConvention", "searchReferenceLibrary"],
   esg: ["readLiveChecks", "searchReferenceLibrary"],
   communications: ["readLiveChecks", "searchReferenceLibrary"],
 };
@@ -20,7 +20,7 @@ const instructions: Record<SpecialistId, string> = {
   compliance:
     "Review TEFRA C/D elections, PRIIPs retail restrictions, UK CCI status, MiFID II target-market statements and sanctions/LEI evidence. Distinguish document assertions from verified status. Use lookupLei/searchLei (live GLEIF) and lookupFigi (live OpenFIGI) to verify identifiers and cite the registry result; no sanctions-list feed exists, so always require a current authorised sanctions check. Use searchReferenceLibrary for the May 2026 ICMA Primary Market Handbook selling-restriction and legend wording (sourceId icma-handbook-2026); older Appendix A8 is historical context only. Never certify compliance, legal validity or readiness. Do not assume jurisdiction, effective regulatory dates, exemptions or applicability. Identify legal-review questions and missing source documents.",
   pricing:
-    "Review pricing terms, day-count and settlement conventions and supplied benchmark quotes/curves. You never do bond arithmetic yourself: every yield, price, coupon, accrual, date roll, settlement date, schedule, duration or proceeds figure comes from calculateBond (IssuePort Analytics Service, QuantLib) using only recorded terms. If calculateBond reports unavailable, state Analytics unavailable and give no figure. A settlement later than the profile default (for example T+5 on a new USD issue) is agreed at pricing and is not an error. Disclose units, assumptions, dates and the service stamp. Do not invent spreads, current curves, fixing rates or settlement conventions; holidays come only from checkCalendar (2024–2027 coverage). No live market feeds exist. Conflicting commercial values must be preserved as alternatives, never guessed.",
+    "Review pricing terms, day-count and settlement conventions and supplied benchmark quotes/curves. You never do bond arithmetic yourself: every yield, price, coupon, accrual, schedule, duration or proceeds figure comes from calculateBond (IssuePort Analytics Service, QuantLib) using only recorded terms. If calculateBond reports unavailable, state Analytics unavailable and give no figure. When checkCalendar is among your tools, use it for TARGET2/London/US business days (2024–2027 coverage) and report its result beside any service result; holidays never come from memory. Settlement: call settlementConvention. New issues are outside the T+1 mandates and settle on the cycle agreed at pricing (often T+3 to T+5 or longer; in the US under SEC Rule 15c6-1(d)), so a new-issue settlement later than T+1 is never an error or warning, at most an information point; a voluntary shorter cycle is entered per deal. The effective-dated standard cycle (USD T+1 since 28 May 2024; EUR, GBP and CHF T+2 until 8 October 2027 and T+1 from 11 October 2027) applies only to secondary trades and secondary prices. Disclose units, assumptions, dates and the service stamp. Do not invent spreads, current curves, fixing rates or settlement conventions. No live market feeds exist. Conflicting commercial values must be preserved as alternatives, never guessed.",
   esg: "Review evidence for ICMA Green/Social/Sustainability Principles, use of proceeds, project selection, proceeds management, allocation/impact reporting, SPO coverage and sustainability-linked KPIs, SPT dates and coupon step-up triggers. Treat labels as assertions, not certification. Request missing framework, SPO, verification and reporting evidence. Never invent eligibility, taxonomy alignment or a sustainability opinion.",
   communications:
     "Draft an investor bulletin and deal announcement using only saved terms and supplied evidence. Keep all content explicitly draft, for human review, not approved for distribution. Flag inconsistent terms and retail/target-market restrictions. Do not invent contacts, dates, ratings, demand, book sizes or commitments. Include unresolved facts as missing evidence, not invented statements. No send/distribute tools exist. XML is generated separately as an unvalidated portable draft: never claim BDT/ICMA schema compliance or distribution readiness.",
@@ -94,7 +94,7 @@ export async function runSpecialist(input: {
     input.model,
     common + instructions[input.id],
     JSON.stringify({ savedTerms: input.deal, evidence: input.evidence }),
-    specialistKnowledge[input.id].map((k) => knowledgeSpecs[k]),
+    offeredKnowledge(specialistKnowledge[input.id]),
     input.live,
     deadline,
   );

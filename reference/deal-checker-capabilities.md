@@ -2,14 +2,14 @@
 
 Keep this document in step with the Deal Checker. Any change to its checks, fixes or knowledge sources must update this file in the same change.
 
-Code map: `src/lib/analytics/` + `supabase/functions/analytics` (Analytics Service: all bond arithmetic), `src/lib/bdt-bridge.ts` (unifiedChecks), `src/lib/termsheet/validate.js` (vendored, read-only), `src/lib/bondValidator.ts`, `src/lib/gleif.ts`, `src/lib/openfigi.ts`, `src/lib/conventionChecks.ts`, `src/lib/checkActions.ts`, `src/lib/deepAudit.ts`, `supabase/functions/audit-deal-fields-ai`, `src/components/termsheet/UnifiedDealChecker.tsx`.
+Code map: `supabase/functions/_shared/analytics-switch.ts` (the `analyticsAuthoritative` switch), `supabase/functions/_shared/settlement-cycles.ts` (settlement cycle data), `src/lib/analytics/` + `supabase/functions/analytics` (Analytics Service), `src/lib/execution/dates.ts`, `src/lib/bdt-bridge.ts` (unifiedChecks), `src/lib/termsheet/validate.js` (vendored, read-only), `src/lib/bondValidator.ts`, `src/lib/gleif.ts`, `src/lib/openfigi.ts`, `src/lib/conventionChecks.ts`, `src/lib/checkActions.ts`, `src/lib/deepAudit.ts`, `supabase/functions/audit-deal-fields-ai`, `src/components/termsheet/UnifiedDealChecker.tsx`.
 
 ## Overview
 
 The Deal Checker acts as an automated bond compliance and syndicate validation desk. It is a **single unified validation surface** (`unifiedChecks`) that evaluates term sheet state in real time across four levels:
 
 1. **ICMA taxonomy rules and identifiers** (instant offline validation, no arithmetic)
-2. **Bond arithmetic from the IssuePort Analytics Service (QuantLib)**: calendars, settlement, schedules, price/yield/spread consistency
+2. **Bond arithmetic from the IssuePort Analytics Service (QuantLib)**: calendars, settlement, schedules, price/yield/spread consistency. Until the `analyticsAuthoritative` switch is on, the old in-app date, holiday and yield checks keep running beside it (section 2).
 3. **Live institutional registry verification** (GLEIF for LEIs, OpenFIGI for securities)
 4. **AI document extraction and automated repair** ("Try to Fix" and auto-suggest driven by dropped prospectuses and term sheets)
 
@@ -25,19 +25,44 @@ The field-certainty workspace retains the same live checks and field navigation.
 - **Identifier check digits:** ISIN (Luhn), Common Codes, offline LEI (ISO 7064 MOD 97-10).
 - **Date chronology:** Pricing Date ≤ Issue Date ≤ Settlement Date < Maturity Date; flags divergence between final redemption and maturity.
 - **Selling restrictions & target markets:** global note format vs US TEFRA (TEFRA D with temporary global notes; TEFRA C with permanent global notes); wholesale/ECP target markets vs retail prohibition legends (PRIIPs `NO_EEA` / `NO_UK`); UK Consumer Composite Investments (CCI) determinations.
-- **Amounts and denominations:** total aggregate equals product aggregate; minimum denomination multiples. Price/coupon/yield consistency is not checked in the app (see section 2).
+- **Amounts and denominations:** total aggregate equals product aggregate; minimum denomination multiples. Price/coupon/yield direction is checked in the app until the switch is on (see section 2).
 
 ### 2. Bond arithmetic: IssuePort Analytics Service (QuantLib)
-One external engine does all bond maths; the browser and backend functions never calculate. The only caller is the `analytics` adapter (session check, API key from secrets, 2 s timeout, one retry, logs request id/status/time only).
+The service is the one engine for calculated values. It is not deployed yet, so its retirement of the old in-app checks sits behind ONE switch.
+
+#### The `analyticsAuthoritative` switch (default OFF)
+One value, `ANALYTICS_AUTHORITATIVE` in `supabase/functions/_shared/analytics-switch.ts`, read by the browser and by Co-Pilot. It is switched on only after the live service has been compared with the old checks on real deals.
+
+While it is **off** the rules below run exactly as before. Service results, when available, are listed alongside them, and the "Analytics unavailable" item is added to the list; it never hides or replaces them.
+
+Turning it **on** turns off exactly these rules, and nothing else:
+
+| # | Rule | Where |
+|---|---|---|
+| 1 | A maturity, settlement, issue, pricing or first coupon date is not a business day (TARGET2 / London / US, with the Modified Following date) | `dateChecks` in `src/lib/execution/dates.ts` |
+| 2 | Maturity is inconsistent with the tenor (more than 5 days from settlement + tenor) | `dateChecks` |
+| 3 | Maturity-from-tenor suggestion (settlement + tenor, rolled Modified Following), shown as Expected | `suggestMaturity`, used by `withExpected` in `src/lib/fieldStatus` |
+| 4 | Coupon dates fall on non-business days (first four coupon dates) | `coupon-dates-non-business` in `src/lib/bondValidator.ts` |
+| 5 | Large coupon / yield divergence (more than 3 points) | `yield-coupon-gap` |
+| 6 | Spread + mid-swap ≠ reoffer yield | `spread-yield-inconsistent` |
+| 7 | Price, coupon and yield direction (premium, discount, par) | vendored check, filtered in `unifiedChecks` |
+| 8 | Co-Pilot `checkCalendar` (TARGET2 / London / US holiday tables 2024–2027, Following and Modified Following roll, T+n date) | `supabase/functions/deal-copilot/knowledge/tools.ts` |
+| 9 | Holiday calendar coverage note, non-business-day settlement / maturity / issue / pricing date, tenor / maturity mismatch (legacy validator only, not shown in the unified Deal Checker) | `calendar-coverage`, `settlement-non-business`, `maturity-non-business`, `issue-non-business`, `pricing-non-business`, `tenor-maturity-mismatch` in `src/lib/bondValidator.ts` (`ANALYTICS_RETIRED_RULE_IDS`) |
+
+`supabase/functions/_shared/execution-validator.js` is the generated mirror of these rules. Nothing imports it; it is kept until the switch goes on.
+
+Not behind the switch, removed for good (see [Settlement cycles](settlement-cycles.md)): the "Settlement not T+1 / T+2" warning and the "standard cycles are T+2 to T+5" warning. Co-Pilot's own accrual and T+1/T+2 settlement calculators also stay retired; `calculateBond` answers those.
+
+#### The service
+The only caller is the `analytics` adapter (session check, API key from secrets, 2 s timeout, one retry, logs request id/status/time only).
 - **Checks:** the service's `checks` are appended to the Deal Checker with source `analytics`: red → fail, amber → warning, info → shown with an info icon and counted as passed. Calendars, business-day adjustment, coupon schedule, settlement cycle and price/yield/spread/coupon consistency all come from here.
 - **Disagree:** an entered value the service disagrees with is kept; the service value shows beside the field ("QuantLib …") and the checker adds a warning that opens the field. No "Try to fix".
 - **Calculated values:** fill only empty fields, held beside the field (never in the BDT value), marked "Calculated", replaced on every new answer, stored with the service stamp (engine, calendar and profile versions, input hash, request id). They stay out of Messages, alerts and XML until a banker presses Confirm.
-- **Settlement:** T+n is a profile default only. A later agreed settlement (e.g. T+5 on a new USD issue) is never an error; the service returns an info item.
+- **Settlement:** new issues are outside the T+1 mandates and settle on the cycle agreed at pricing, so a new-issue settlement later than T+1 is never an error or warning, whichever way the switch is set. T+n is a profile default only; the service returns an info item when the entered settlement differs. Secondary-market standard cycles are effective-dated data used only for secondary trades and prices. Full rules: [Settlement cycles](settlement-cycles.md).
 - **Profiles:** USD + SEC registered → USD-SEC-CORP; USD + supranational/sovereign/national issuer → USD-SSA; EUR → EUR-EUROBOND; GBP → GBP-EUROBOND; banker override per tranche. No profile (USD 144A/Reg S corporates, other currencies, zero coupon) → no calculation and no warning.
-- **Fallback:** secrets `ANALYTICS_BASE_URL` / `ANALYTICS_API_KEY` missing, timeout, unreachable, 5xx or bad key → empty calculated fields show "Pending", one warning "Analytics unavailable", nothing is calculated in the app.
+- **Fallback:** secrets `ANALYTICS_BASE_URL` / `ANALYTICS_API_KEY` missing, timeout, unreachable, 5xx or bad key → empty calculated fields show "Pending", one warning "Analytics unavailable", no value is calculated in the app as a substitute; the old checks above still run while the switch is off.
 - **Panels:** scenarios (±5/±10 bp yield and price) and the coupon schedule with moved dates and the service's reason, per tranche on Deal term sheets; never saved.
-- **Retired from the app:** hard-coded and rule-based TARGET2/London/US holiday tables, calendar coverage note, non-business-day checks (settlement, maturity, issue, pricing, coupon dates), coupon date generator, tenor/maturity mismatch, T+1/T+2 settlement rule, T+2–T+10 settlement-cycle warning, coupon/yield gap, mid-swap + spread implied yield, price/coupon/yield direction, the tenor-based maturity suggestion, and Co-Pilot's own accrual, settlement and calendar tools.
-- **Still in the app (no arithmetic):** benchmark & currency pairing (EUR vs Bund/DBR/OBL/Bobl; USD vs US Treasuries; GBP vs Gilts; CHF vs Eidgenossen; JPY vs JGBs), governing law compatibility, date order (pricing ≤ issue, settlement after pricing, maturity after issue/settlement), day count vs interest type, denomination, identifiers.
+- **Always in the app (not behind the switch):** benchmark & currency pairing (EUR vs Bund/DBR/OBL/Bobl; USD vs US Treasuries; GBP vs Gilts; CHF vs Eidgenossen; JPY vs JGBs), governing law compatibility, date order (pricing ≤ issue, settlement after pricing, maturity after issue/settlement), day count vs interest type, denomination, identifiers.
 
 ### 2a. Floating-rate conventions (when Interest type is FLOATING)
 - **Day count vs currency:** ACT/360 for EUR, USD, CHF; ACT/365F for GBP, CAD, AUD; ACT/360 or ACT/365F for JPY (warning otherwise).

@@ -1,12 +1,15 @@
 /**
  * Deal Checker resources exposed to Co-Pilot (coordinator + specialists).
  * Same sources as the Deal Checker: live checker results (sent by the browser),
- * GLEIF + OpenFIGI registries, the Analytics Service (all bond arithmetic), and the
+ * GLEIF + OpenFIGI registries, the Analytics Service (all bond arithmetic), the old
+ * TARGET2/London/US holiday tables (until the analyticsAuthoritative switch is on), and the
  * ICMA/BDT reference library. All results are evidence for review; nothing here
  * edits a deal.
  */
 import { LIBRARY } from "./library.ts";
 import { analyticsLogLine, callAnalytics, type AnalyticsDeps } from "../../_shared/analytics-client.ts";
+import { analyticsAuthoritative } from "../../_shared/analytics-switch.ts";
+import { NEW_ISSUE_SETTLEMENT_RULE, SECONDARY_SETTLEMENT_CYCLES, secondarySettlementCycle } from "../../_shared/settlement-cycles.ts";
 
 /**
  * Bond arithmetic for Co-Pilot. The agent never calculates: every yield, price, coupon, date roll,
@@ -24,6 +27,85 @@ export async function calculateBond(input: { request?: Record<string, unknown> }
   if (call.outcome === 'ok') return { source: 'IssuePort Analytics Service (QuantLib)', result: call.response };
   if (call.outcome === 'invalid') return { source: 'IssuePort Analytics Service (QuantLib)', invalid: true, detail: call.detail };
   return { unavailable: true, message: 'Analytics unavailable', instruction: 'Do not calculate, estimate or approximate the figure yourself. Tell the user analytics are unavailable and that entered values are unchanged.' };
+}
+
+// Old Deal Checker holiday tables, kept until the analyticsAuthoritative switch is on (then calculateBond answers).
+// Mirrors src/lib/bondValidator.ts (CALENDAR_MAX_YEAR 2027). Update both together.
+export const CALENDAR_MAX_YEAR = 2027;
+const CAL: Record<string, Set<string>> = {
+  TARGET2: new Set([
+    '2024-01-01','2024-03-29','2024-04-01','2024-05-01','2024-12-25','2024-12-26',
+    '2025-01-01','2025-04-18','2025-04-21','2025-05-01','2025-12-25','2025-12-26',
+    '2026-01-01','2026-04-03','2026-04-06','2026-05-01','2026-12-25','2026-12-28',
+    '2027-01-01','2027-03-26','2027-03-29','2027-05-01','2027-12-25','2027-12-27',
+  ]),
+  LONDON: new Set([
+    '2024-01-01','2024-03-29','2024-04-01','2024-05-06','2024-05-27','2024-08-26','2024-12-25','2024-12-26',
+    '2025-01-01','2025-04-18','2025-04-21','2025-05-05','2025-05-26','2025-08-25','2025-12-25','2025-12-26',
+    '2026-01-01','2026-04-03','2026-04-06','2026-05-04','2026-05-25','2026-08-31','2026-12-25','2026-12-28',
+    '2027-01-01','2027-03-26','2027-03-29','2027-05-03','2027-05-31','2027-08-30','2027-12-27','2027-12-28',
+  ]),
+  US: new Set([
+    '2024-01-01','2024-01-15','2024-02-19','2024-05-27','2024-06-19','2024-07-04','2024-09-02','2024-10-14','2024-11-11','2024-11-28','2024-12-25',
+    '2025-01-01','2025-01-20','2025-02-17','2025-05-26','2025-06-19','2025-07-04','2025-09-01','2025-10-13','2025-11-11','2025-11-27','2025-12-25',
+    '2026-01-01','2026-01-19','2026-02-16','2026-05-25','2026-06-19','2026-07-03','2026-09-07','2026-10-12','2026-11-11','2026-11-26','2026-12-25',
+    '2027-01-01','2027-01-18','2027-02-15','2027-05-31','2027-06-18','2027-07-05','2027-09-06','2027-10-11','2027-11-11','2027-11-25','2027-12-24',
+  ]),
+};
+const CCY_CAL: Record<string, string[]> = { EUR: ['TARGET2'], GBP: ['LONDON'], USD: ['US'] };
+const iso = (d: Date) => d.toISOString().slice(0, 10);
+const okDate = (s: string) => /^\d{4}-\d{2}-\d{2}$/.test(s) && !isNaN(Date.parse(s + 'T00:00:00Z'));
+
+export function checkCalendar(input: { date: string; calendars?: string[]; currency?: string; settlementLag?: number }) {
+  if (analyticsAuthoritative()) throw new Error('checkCalendar is retired: use calculateBond (Analytics Service)');
+  const date = String(input.date ?? '');
+  if (!okDate(date)) throw new Error('date must be YYYY-MM-DD');
+  const cals = (input.calendars?.length ? input.calendars : CCY_CAL[String(input.currency ?? '').toUpperCase()] ?? [])
+    .map((c) => String(c).toUpperCase()).filter((c) => CAL[c]);
+  if (!cals.length) throw new Error('Supply calendars (TARGET2, LONDON, US) or currency EUR/GBP/USD');
+  const year = Number(date.slice(0, 4));
+  const isBiz = (d: Date) => d.getUTCDay() % 6 !== 0 && cals.every((c) => !CAL[c].has(iso(d)));
+  const d = new Date(date + 'T00:00:00Z');
+  const holidays = cals.filter((c) => CAL[c].has(date));
+  const out: Record<string, unknown> = {
+    date, calendars: cals, businessDay: isBiz(d), weekend: d.getUTCDay() % 6 === 0, holidayIn: holidays,
+    coverage: year > CALENDAR_MAX_YEAR || year < 2024 ? `Outside calendar coverage 2024–${CALENDAR_MAX_YEAR}; result unreliable` : `Covered 2024–${CALENDAR_MAX_YEAR}`,
+  };
+  const lag = input.settlementLag;
+  if (lag !== undefined) {
+    if (!Number.isInteger(lag) || lag < 0 || lag > 10) throw new Error('settlementLag must be 0-10');
+    const s = new Date(d); let n = 0, guard = 0;
+    while (n < lag && guard++ < 40) { s.setUTCDate(s.getUTCDate() + 1); if (isBiz(s)) n++; }
+    out.settlementDate = iso(s); out.settlementLag = `T+${lag}`;
+  }
+  // Following/Modified Following roll for a non-business day.
+  if (!out.businessDay) {
+    const f = new Date(d); let g = 0; while (!isBiz(f) && g++ < 15) f.setUTCDate(f.getUTCDate() + 1);
+    const p = new Date(d); g = 0; while (!isBiz(p) && g++ < 15) p.setUTCDate(p.getUTCDate() - 1);
+    out.following = iso(f); out.modifiedFollowing = f.getUTCMonth() === d.getUTCMonth() ? iso(f) : iso(p);
+  }
+  out.source = 'VDR Deal Checker holiday tables (TARGET2/ECB, London/BoE, US Federal/SIFMA)';
+  return out;
+}
+
+/**
+ * Settlement conventions as recorded data (reference/settlement-cycles.md), never Co-Pilot's own rule:
+ * new issues settle on the cycle agreed at pricing; the effective-dated standard cycle is for secondary trades only.
+ */
+export function settlementConvention(input: { currency?: string; tradeDate?: string }) {
+  const currency = String(input?.currency ?? '').toUpperCase();
+  const tradeDate = String(input?.tradeDate ?? new Date().toISOString().slice(0, 10));
+  if (!/^[A-Z]{3}$/.test(currency)) throw new Error('currency must be a 3-letter code');
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(tradeDate)) throw new Error('tradeDate must be YYYY-MM-DD');
+  const cycle = secondarySettlementCycle(currency, tradeDate);
+  return {
+    newIssues: NEW_ISSUE_SETTLEMENT_RULE,
+    secondaryMarket: cycle
+      ? { currency, tradeDate, standardCycle: `T+${cycle.days}`, basis: cycle.basis, use: 'Secondary trades and secondary prices only; never a test for a new issue.' }
+      : { currency, tradeDate, standardCycle: null, note: 'No standard secondary cycle is recorded for this currency and date. Do not assume one; ask.' },
+    recordedCycles: SECONDARY_SETTLEMENT_CYCLES.filter(c => c.currency === currency),
+    source: 'IssuePort settlement cycles (reference/settlement-cycles.md)',
+  };
 }
 
 const LEI_RE = /^[A-Z0-9]{20}$/;
@@ -148,12 +230,17 @@ export const knowledgeSpecs = {
   lookupLei: { name: 'lookupLei', description: 'Live GLEIF registry lookup of one LEI: legal name, entity and registration status, renewal date, country.', input_schema: obj({ lei: { type: 'string' } }, ['lei']) },
   searchLei: { name: 'searchLei', description: 'Live GLEIF name search returning up to 5 LEI candidates. Suggestions only.', input_schema: obj({ name: { type: 'string' } }, ['name']) },
   lookupFigi: { name: 'lookupFigi', description: 'Live OpenFIGI mapping of an ISIN to FIGI, composite and share-class FIGI, name, ticker and security type.', input_schema: obj({ isin: { type: 'string' } }, ['isin']) },
+  checkCalendar: { name: 'checkCalendar', description: 'Business-day check against the Deal Checker TARGET2, London and US holiday tables (2024–2027), with Following/Modified Following roll and optional T+n settlement date. Supply calendars or currency.', input_schema: obj({ date: { type: 'string' }, calendars: { type: 'array', items: { type: 'string' } }, currency: { type: 'string' }, settlementLag: { type: 'number' } }, ['date']) },
+  settlementConvention: { name: 'settlementConvention', description: 'Settlement conventions from recorded data: the new-issue rule (outside the T+1 mandates; cycle agreed at pricing, entered per deal; a later settlement is never an error) and the effective-dated SECONDARY-market standard cycle for a currency and trade date (USD T+1 since 28 May 2024; EUR, GBP, CHF T+2 until 8 Oct 2027, T+1 from 11 Oct 2027). Use for every settlement-cycle question; never apply the secondary cycle to a new issue.', input_schema: obj({ currency: { type: 'string' }, tradeDate: { type: 'string' } }, ['currency']) },
   calculateBond: { name: 'calculateBond', description: 'ALL bond arithmetic: yield, price, coupon, spread, settlement and first coupon dates, business-day adjusted coupon schedule, tenor, modified duration, DV01, gross/net proceeds, +/-5 and +/-10bp scenarios and consistency checks for ONE tranche, from the IssuePort Analytics Service (QuantLib). Never calculate these yourself. request follows contract v1: profile_id (USD-SEC-CORP, USD-SSA, EUR-EUROBOND, GBP-EUROBOND), coupon_type (fixed/floating), spread_basis (government/mid_swaps/floating), ISO dates, rates and prices in percent, spreads in bp; send only recorded terms and leave unknown ones out. If it returns unavailable, say "Analytics unavailable" and give no figure.', input_schema: obj({ request: { type: 'object' } }, ['request']) },
   searchPublicSources: { name: 'searchPublicSources', description: 'Search free public sources (SEC EDGAR filings full-text search, Wikipedia) about the borrower or deal. Live, returns URLs and retrieval time.', input_schema: obj({ query: { type: 'string' } }, ['query']) },
   querySubscriptionSource: { name: 'querySubscriptionSource', description: "Query the user's paid subscription (moodys, sp, fitch, bloomberg) about the borrower. DEMO: returns illustrative-only data that must be labelled 'Demo subscription data, illustrative only'.", input_schema: obj({ provider: { type: 'string' }, borrower: { type: 'string' }, topic: { type: 'string' } }, ['provider', 'borrower']) },
-  searchReferenceLibrary: { name: 'searchReferenceLibrary', description: 'Search the reference library: complete ICMA Primary Market Handbook, last updated May 2026 (preferred over older editions; sourceId icma-handbook-2026), historical September 2018 Appendix A8 pro formas, Appendix C1 (Bond Data Taxonomy: purpose, legal nature, Digital Term Sheet use), ICMA DLT and blockchain in bond markets FAQ (2022), HKMA Sept 2026 HKSAR Digital Green Bonds press release (real DLT bond example), ICMA BDT v2.0 XSD/enums/type restrictions/example, and the Deal Checker capabilities reference. Optional sourceId: icma-handbook-2026, icma-a8, icma-c1, icma-dlt-faq, hkma-digital-green-2026, checker-capabilities, bdt-xsd, bdt-enums, bdt-types, bdt-example.', input_schema: obj({ query: { type: 'string' }, sourceId: { type: 'string' }, limit: { type: 'number' } }, ['query']) },
+  searchReferenceLibrary: { name: 'searchReferenceLibrary', description: 'Search the reference library: complete ICMA Primary Market Handbook, last updated May 2026 (preferred over older editions; sourceId icma-handbook-2026), historical September 2018 Appendix A8 pro formas, Appendix C1 (Bond Data Taxonomy: purpose, legal nature, Digital Term Sheet use), ICMA DLT and blockchain in bond markets FAQ (2022), HKMA Sept 2026 HKSAR Digital Green Bonds press release (real DLT bond example), ICMA BDT v2.0 XSD/enums/type restrictions/example, and the Deal Checker capabilities reference. Optional sourceId: settlement-cycles (new-issue versus secondary settlement rules), icma-handbook-2026, icma-a8, icma-c1, icma-dlt-faq, hkma-digital-green-2026, checker-capabilities, bdt-xsd, bdt-enums, bdt-types, bdt-example.', input_schema: obj({ query: { type: 'string' }, sourceId: { type: 'string' }, limit: { type: 'number' } }, ['query']) },
 };
 export type KnowledgeTool = keyof typeof knowledgeSpecs;
+/** Tools offered to the models: checkCalendar goes when the switch hands calendars to the Analytics Service. */
+export const offeredKnowledge = (names: KnowledgeTool[] = Object.keys(knowledgeSpecs) as KnowledgeTool[]) =>
+  names.filter((n) => n !== 'checkCalendar' || !analyticsAuthoritative()).map((n) => knowledgeSpecs[n]);
 
 export async function runKnowledgeTool(name: string, input: any, live?: LiveCheck[]): Promise<unknown | undefined> {
   switch (name) {
@@ -161,6 +248,8 @@ export async function runKnowledgeTool(name: string, input: any, live?: LiveChec
     case 'lookupLei': return lookupLei(input);
     case 'searchLei': return searchLei(input);
     case 'lookupFigi': return lookupFigi(input);
+    case 'checkCalendar': return checkCalendar(input);
+    case 'settlementConvention': return settlementConvention(input);
     case 'calculateBond': return calculateBond(input);
     case 'searchReferenceLibrary': return searchReferenceLibrary(input);
     case 'searchPublicSources': return searchPublicSources(input);

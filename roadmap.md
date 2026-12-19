@@ -1,7 +1,7 @@
 # Roadmap — Digital Term Sheet (ICMA BDT 2.0)
 
 ## Agreed architecture
-- One validation surface: `checks(state)` first, VDR benchmark/identifier/convention rules appended to the same list; all bond arithmetic (calendars, settlement, pricing consistency) comes from the Analytics Service via src/lib/analytics.
+- One validation surface: `checks(state)` first, VDR benchmark/identifier/convention rules appended to the same list; Analytics Service results come via src/lib/analytics; the old in-app calendar/tenor/yield checks run beside them until the analyticsAuthoritative switch is on.
 - `bdt_state` is authoritative; flat `deals` columns are a derived cache written only on save.
 - Release snapshots are immutable rows in `deal_term_sheet_releases`, never JSON in the working state.
 - Bridge lives at `src/lib/bdt-bridge.ts`; `src/lib/termsheet/` is vendored and never modified.
@@ -9,7 +9,9 @@
 - This iteration is fixed-rate single tranche only. No coupon-type switcher.
 
 ## Tasks
-- [x] Analytics Service connection (plan 19 Dec 2026): `analytics` adapter + shared client, src/lib/analytics mapping/provenance/checks/store, Calculated / QuantLib-disagree / Pending field marks, Deal Checker feed, per-tranche scenario and schedule panel with profile override, Co-Pilot calculateBond, analytics_calls latency records + Master Admin summary, in-app arithmetic retired (list in reference/deal-checker-capabilities.md). 527 app + 8 adapter tests; fallback verified signed in on the Equinix deal without saving.
+- [x] Analytics Service connection (plan 19 Dec 2026): `analytics` adapter + shared client, src/lib/analytics mapping/provenance/checks/store, Calculated / QuantLib-disagree / Pending field marks, Deal Checker feed, per-tranche scenario and schedule panel with profile override, Co-Pilot calculateBond, analytics_calls latency records + Master Admin summary, in-app arithmetic retirement (later put behind the analyticsAuthoritative switch). 527 app + 8 adapter tests; fallback verified signed in on the Equinix deal without saving.
+- [x] Amendments 19 Dec 2026: old date/holiday/tenor/yield checks, suggestMaturity and Co-Pilot checkCalendar restored behind the one `analyticsAuthoritative` switch (default off; list in reference/deal-checker-capabilities.md); fixed T+n settlement rules removed for good; effective-dated secondary cycles in _shared/settlement-cycles.ts; reference/settlement-cycles.md in the Co-Pilot library.
+- [ ] Switch `analyticsAuthoritative` on — waiting on Karl: only after the live service is compared with the old checks on real deals.
 - [ ] Analytics Service go-live — waiting on Karl: deploy the service, then add secrets ANALYTICS_BASE_URL and ANALYTICS_API_KEY; then check a real answer end to end (day-count and calendar names accepted by the service, calculated/disagree display, stamp on save, latency rows).
 - [ ] Co-Pilot calculateBond calls are logged but not yet written to analytics_calls (the tool has no deal/user context); add when load-testing Co-Pilot.
 - [x] EDGAR one row per deal: shared filing groups and backfill (both JPMorgan filings grouped), grouped queue/trail, merged latest plus earlier-only proposals with source accessions, linked-group Update available and whole-group ignored cleanup; 510 application + 26 endpoint tests passed, deployed and signed-in JPMorgan queue/trail/review checked without creating a deal.

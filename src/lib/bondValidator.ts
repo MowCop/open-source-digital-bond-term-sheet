@@ -9,7 +9,8 @@
  *
  * CHANGES FROM v1.0
  * ─────────────────
- * FIX-1  USD settlement corrected to T+1 (SEC rule, effective 28 May 2024).
+ * FIX-1  Superseded Dec 2026: no fixed T+n rule. New issues settle on the cycle agreed at pricing;
+ *         secondary cycles are effective-dated data in supabase/functions/_shared/settlement-cycles.ts.
  * FIX-2  LEI check digit now validated via ISO 17442 / ISO 7064 MOD 97-10.
  * FIX-3  CUSIP check digit now validated via the CUSIP modified-Luhn algorithm.
  * FIX-4  Issue date added to business-day checks (was missing; only settlement
@@ -27,6 +28,7 @@
  * ─────────────────────────────────────────────────────────────────────────────
  */
 
+import { analyticsAuthoritative } from '../../supabase/functions/_shared/analytics-switch';
 import { Deal, DealStage, DayCountFraction, InterestType, InterestPaymentFrequency } from '@/types/bond';
 
 // ─── Result & audit types ─────────────────────────────────────────────────────
@@ -74,14 +76,98 @@ export interface DealCheckerAuditEntry {
   timestamp: string;
 }
 
-// Bond arithmetic (holiday calendars, business-day rolls, coupon schedules, settlement cycles and
-// price/yield/spread consistency) is NOT done here: it comes only from the IssuePort Analytics
-// Service through src/lib/analytics. This file keeps the non-arithmetic validations.
+/**
+ * Rules the `analyticsAuthoritative` switch turns off (the Analytics Service then answers them).
+ * While the switch is off they run exactly as before, alongside any service results.
+ */
+export const ANALYTICS_RETIRED_RULE_IDS = new Set([
+  'calendar-coverage', 'settlement-non-business', 'maturity-non-business', 'issue-non-business', 'pricing-non-business',
+  'coupon-dates-non-business', 'tenor-maturity-mismatch', 'yield-coupon-gap', 'spread-yield-inconsistent',
+]);
+
+// ─── Business-day calendar ────────────────────────────────────────────────────
+// Hard-coded TARGET2, London bank holidays and US Federal holidays 2024–2027.
+// FIX-9: CALENDAR_MAX_YEAR is used to emit a warning when dates exceed coverage.
+// Extend each set annually when central banks publish the next-year calendar.
+
+export const CALENDAR_MAX_YEAR = 2027;
+
+const TARGET2_HOLIDAYS = new Set([
+  '2024-01-01','2024-03-29','2024-04-01','2024-05-01','2024-12-25','2024-12-26',
+  '2025-01-01','2025-04-18','2025-04-21','2025-05-01','2025-12-25','2025-12-26',
+  '2026-01-01','2026-04-03','2026-04-06','2026-05-01','2026-12-25','2026-12-28',
+  '2027-01-01','2027-03-26','2027-03-29','2027-05-01','2027-12-25','2027-12-27',
+]);
+
+const LONDON_HOLIDAYS = new Set([
+  '2024-01-01','2024-03-29','2024-04-01','2024-05-06','2024-05-27','2024-08-26','2024-12-25','2024-12-26',
+  '2025-01-01','2025-04-18','2025-04-21','2025-05-05','2025-05-26','2025-08-25','2025-12-25','2025-12-26',
+  '2026-01-01','2026-04-03','2026-04-06','2026-05-04','2026-05-25','2026-08-31','2026-12-25','2026-12-28',
+  '2027-01-01','2027-03-26','2027-03-29','2027-05-03','2027-05-31','2027-08-30','2027-12-27','2027-12-28',
+]);
+
+const US_HOLIDAYS = new Set([
+  '2024-01-01','2024-01-15','2024-02-19','2024-05-27','2024-06-19','2024-07-04','2024-09-02','2024-10-14','2024-11-11','2024-11-28','2024-12-25',
+  '2025-01-01','2025-01-20','2025-02-17','2025-05-26','2025-06-19','2025-07-04','2025-09-01','2025-10-13','2025-11-11','2025-11-27','2025-12-25',
+  '2026-01-01','2026-01-19','2026-02-16','2026-05-25','2026-06-19','2026-07-03','2026-09-07','2026-10-12','2026-11-11','2026-11-26','2026-12-25',
+  '2027-01-01','2027-01-18','2027-02-15','2027-05-31','2027-06-18','2027-07-05','2027-09-06','2027-10-11','2027-11-11','2027-11-25','2027-12-24',
+]);
+
+type CalendarKey = 'TARGET2' | 'LONDON' | 'US';
+
+function holidaySet(calendar: CalendarKey): Set<string> {
+  if (calendar === 'TARGET2') return TARGET2_HOLIDAYS;
+  if (calendar === 'LONDON')  return LONDON_HOLIDAYS;
+  return US_HOLIDAYS;
+}
+
+function toISO(d: Date): string {
+  return d.toISOString().slice(0, 10);
+}
+
+function isWeekend(d: Date): boolean {
+  const day = d.getDay();
+  return day === 0 || day === 6;
+}
+
+function isBusinessDay(dateStr: string, calendar: CalendarKey): boolean {
+  const iso = normalizeISO(dateStr);
+  if (!iso) return true; // Unparseable: skip check to avoid false positives
+  const d = new Date(iso + 'T12:00:00Z');
+  if (isNaN(d.getTime())) return true;
+  if (isWeekend(d)) return false;
+  return !holidaySet(calendar).has(toISO(d));
+}
+
+function calendarForCurrency(currency: string): CalendarKey {
+  if (currency === 'GBP') return 'LONDON';
+  if (currency === 'USD')  return 'US';
+  return 'TARGET2';
+}
+
+// Modified Following: advance to next business day unless it crosses a month boundary,
+// in which case roll back to the preceding business day (ICMA Rule 251.2).
+function modifiedFollowing(dateStr: string, calendar: CalendarKey): string {
+  const iso = normalizeISO(dateStr);
+  if (!iso) return dateStr;
+  const d = new Date(iso + 'T12:00:00Z');
+  if (isNaN(d.getTime())) return dateStr;
+  const origMonth = d.getUTCMonth();
+  let candidate = new Date(d);
+  while (!isBusinessDay(toISO(candidate), calendar)) {
+    candidate.setUTCDate(candidate.getUTCDate() + 1);
+  }
+  if (candidate.getUTCMonth() !== origMonth) {
+    candidate = new Date(d);
+    while (!isBusinessDay(toISO(candidate), calendar)) {
+      candidate.setUTCDate(candidate.getUTCDate() - 1);
+    }
+  }
+  return toISO(candidate);
+}
 
 // Normalize a free-form date string ("14 January 2026", "14/01/2026", "2026-01-14",
 // "Jan 14, 2026") to ISO yyyy-mm-dd. Returns null if unparseable.
-const toISO = (d: Date): string => d.toISOString().slice(0, 10);
-
 function normalizeISO(s: string | undefined): string | null {
   if (!s) return null;
   const trimmed = s.trim();
@@ -223,6 +309,47 @@ function parseDate(s: string | undefined): Date | null {
   return isNaN(d.getTime()) ? null : d;
 }
 
+function diffDays(a: Date, b: Date): number {
+  return Math.round((b.getTime() - a.getTime()) / 86400000);
+}
+
+// FIX-9 helper: returns true when a date string's year exceeds our calendar coverage
+function beyondCalendarCoverage(dateStr: string | undefined): boolean {
+  if (!dateStr || dateStr === 'TBA') return false;
+  const d = parseDate(dateStr);
+  if (!d) return false;
+  return d.getUTCFullYear() > CALENDAR_MAX_YEAR;
+}
+
+// ─── Tenor → approximate days ─────────────────────────────────────────────────
+
+function tenorToDays(tenor: string): number | null {
+  const mY = tenor.trim().match(/^(\d+)\s*Y$/i);
+  if (mY) return parseInt(mY[1], 10) * 365;
+  const mM = tenor.trim().match(/^(\d+)\s*M$/i);
+  if (mM) return parseInt(mM[1], 10) * 30;
+  return null;
+}
+
+// ─── Coupon date generator ─────────────────────────────────────────────────────
+
+function generateCouponDates(
+  issueDateStr: string,
+  freq: InterestPaymentFrequency,
+  n: number = 4,
+): string[] {
+  const issueDate = parseDate(issueDateStr);
+  if (!issueDate) return [];
+  const monthStep = freq === 'ANNUAL' ? 12 : freq === 'SEMI_ANNUAL' ? 6 : freq === 'QUARTERLY' ? 3 : 1;
+  const dates: string[] = [];
+  for (let i = 1; i <= n; i++) {
+    const d = new Date(issueDate);
+    d.setUTCMonth(d.getUTCMonth() + monthStep * i);
+    dates.push(toISO(d));
+  }
+  return dates;
+}
+
 // ─── Day count ↔ interest type consistency  (FIX-8: tightened) ───────────────
 // Eurobond fixed-rate: ACT/ACT (ICMA convention).
 // Floating-rate notes: ACT/360 (€/$ LIBOR/EURIBOR) or ACT/365 (SONIA/ESTR).
@@ -239,6 +366,38 @@ function dayCountConsistentWithType(
   // Fixed Eurobond: ACT/360 and ACT/365 are both wrong
   if (iType === 'FIXED' && (dcf === 'ACT_360' || dcf === 'ACT_365')) return false;
   return true;
+}
+
+// ─── Reoffer yield ↔ coupon sanity ────────────────────────────────────────────
+
+function checkYieldCouponConsistency(
+  coupon: string | undefined,
+  reofferYield: string | undefined,
+): boolean {
+  if (!coupon || !reofferYield) return true;
+  const c = parseFloat(coupon.replace('%', '').replace(/[^\d.]/g, ''));
+  const y = parseFloat(reofferYield.replace('%', '').replace(/[^\d.]/g, ''));
+  if (isNaN(c) || isNaN(y)) return true;
+  return Math.abs(c - y) < 3;
+}
+
+// ─── Mid-swap + spread → implied yield  ──────────────────────────────────────
+// FIX: spread parsing now correctly handles negative spreads (e.g. -5bps).
+
+function checkSpreadYieldImplied(
+  midSwap: string | undefined,
+  spread: string | undefined,
+  reofferYield: string | undefined,
+): { ok: boolean; implied?: string } {
+  if (!midSwap || !spread || !reofferYield) return { ok: true };
+  const ms = parseFloat(midSwap.replace('%', '').replace(/[^\d.\-]/g, ''));
+  // Parse spread: allow leading minus and optional 'bps' suffix
+  const spreadClean = spread.replace(/bps|bp/i, '').trim();
+  const sp = parseFloat(spreadClean) / 100; // bps → %
+  const ry = parseFloat(reofferYield.replace('%', '').replace(/[^\d.]/g, ''));
+  if (isNaN(ms) || isNaN(sp) || isNaN(ry)) return { ok: true };
+  const implied = ms + sp;
+  return { ok: Math.abs(implied - ry) < 0.05, implied: implied.toFixed(3) + '%' };
 }
 
 // ─── Pricing benchmark ↔ currency convention ─────────────────────────────────
@@ -417,9 +576,11 @@ export function validateDeal(
 ): { results: ValidationResult[]; auditEntries: DealCheckerAuditEntry[] } {
   const results: ValidationResult[] = [];
   const auditEntries: DealCheckerAuditEntry[] = [];
+  const cal = calendarForCurrency(deal.currency ?? 'EUR');
 
   // Helper: push a result, applying override annotation if the admin has cleared this rule
   function push(result: ValidationResult): void {
+    if (analyticsAuthoritative() && ANALYTICS_RETIRED_RULE_IDS.has(result.id)) return;
     if (
       result.severity === 'error' &&
       overrideContext?.overriddenRuleIds.includes(result.id)
@@ -446,6 +607,81 @@ export function validateDeal(
     results.push(result);
   }
 
+  // ── FIX-9: Calendar coverage warning ────────────────────────────────────────
+  const datesToCheck = [deal.settlementDate, deal.maturityDate, deal.issueDate, deal.pricingDate];
+  const beyondCoverage = datesToCheck.some(beyondCalendarCoverage);
+  if (beyondCoverage) {
+    push({
+      id: 'calendar-coverage',
+      severity: 'info',
+      field: 'maturityDate',
+      title: `Holiday calendar ends ${CALENDAR_MAX_YEAR}`,
+      detail: `One or more dates extend beyond ${CALENDAR_MAX_YEAR}, the last year covered by the hard-coded holiday sets. Business-day checks for those dates may be inaccurate. Update TARGET2_HOLIDAYS, LONDON_HOLIDAYS and US_HOLIDAYS in bondValidator.ts before any deal settling after 31 Dec ${CALENDAR_MAX_YEAR}.`,
+    });
+  }
+
+  // ── 1. Settlement date: weekend / holiday ────────────────────────────────────
+  if (deal.settlementDate && deal.settlementDate !== 'TBA') {
+    const isoSettle = normalizeISO(deal.settlementDate);
+    if (isoSettle && !isBusinessDay(isoSettle, cal)) {
+      const adjusted = modifiedFollowing(deal.settlementDate, cal);
+      push({
+        id: 'settlement-non-business',
+        severity: 'error',
+        field: 'settlementDate',
+        title: 'Settlement on non-business day',
+        detail: `Settlement date ${deal.settlementDate} (${isoSettle}) falls on a weekend or ${cal} holiday. Modified Following convention suggests ${adjusted}.`,
+        icmaRef: 'ICMA Rule 251.2 / Business Day Convention',
+      });
+    }
+  }
+
+  // ── 2. Maturity date: weekend / holiday ──────────────────────────────────────
+  if (deal.maturityDate && deal.maturityDate !== 'TBA') {
+    const isoMat = normalizeISO(deal.maturityDate);
+    if (isoMat && !isBusinessDay(isoMat, cal)) {
+      const adjusted = modifiedFollowing(deal.maturityDate, cal);
+      push({
+        id: 'maturity-non-business',
+        severity: 'info',
+        field: 'maturityDate',
+        title: 'Scheduled maturity falls on a non-business day',
+        detail: `Scheduled maturity date ${deal.maturityDate} (${isoMat}) is not a ${cal} business day. This is normal — the stated maturity is the scheduled anniversary of settlement and the actual redemption payment will be adjusted per the Business Day Convention (typically Modified Following → ${adjusted}). No action required unless the deal is documented as "Unadjusted".`,
+        icmaRef: 'ICMA Rule 251.2',
+      });
+    }
+  }
+
+  // ── FIX-4: Issue date: weekend / holiday ─────────────────────────────────────
+  if (deal.issueDate && deal.issueDate !== 'TBA') {
+    const isoIssue = normalizeISO(deal.issueDate);
+    if (isoIssue && !isBusinessDay(isoIssue, cal)) {
+      const adjusted = modifiedFollowing(deal.issueDate, cal);
+      push({
+        id: 'issue-non-business',
+        severity: 'info',
+        field: 'issueDate',
+        title: 'Scheduled issue date falls on a non-business day',
+        detail: `Issue date ${deal.issueDate} falls on a weekend or ${cal} holiday. Scheduled issue dates do not need to be business days — actual cashflows adjust under the Business Day Convention (typically Modified Following → ${adjusted}).`,
+        icmaRef: 'ICMA Rule 251.2',
+      });
+    }
+  }
+
+  // ── 3. Pricing date: weekend / holiday ───────────────────────────────────────
+  if (deal.pricingDate && deal.pricingDate !== 'TBA') {
+    const isoPrice = normalizeISO(deal.pricingDate);
+    if (isoPrice && !isBusinessDay(isoPrice, cal)) {
+      push({
+        id: 'pricing-non-business',
+        severity: 'warning',
+        field: 'pricingDate',
+        title: 'Pricing on non-business day',
+        detail: `Pricing date ${deal.pricingDate} is a weekend or public holiday. Confirm this is intentional.`,
+      });
+    }
+  }
+
   // ── FIX-5: Pricing date must not be after issue date ──────────────────────────
   const pricingD = parseDate(deal.pricingDate);
   const issueDforPricing = parseDate(deal.issueDate);
@@ -457,6 +693,23 @@ export function validateDeal(
       title: 'Pricing date after issue date',
       detail: `Pricing date (${deal.pricingDate}) is after issue date (${deal.issueDate}). Bonds price before or on the issue date.`,
     });
+  }
+
+  // ── 4. Coupon payment dates: weekend / holiday ───────────────────────────────
+  if (deal.issueDate && deal.issueDate !== 'TBA' && deal.interestPaymentFrequency && deal.interestType !== 'ZERO_COUPON') {
+    const couponDates = generateCouponDates(deal.issueDate, deal.interestPaymentFrequency, 4);
+    const badDates = couponDates.filter(d => !isBusinessDay(d, cal));
+    if (badDates.length > 0) {
+      const adjConv = deal.businessDayConvention ?? 'not specified';
+      push({
+        id: 'coupon-dates-non-business',
+        severity: 'warning',
+        field: 'interestPaymentFrequency',
+        title: 'Coupon dates fall on non-business days',
+        detail: `${badDates.length} of the first 4 coupon dates (${badDates.join(', ')}) are non-${cal} business days. Business day convention is ${adjConv}.`,
+        icmaRef: 'ICMA Rule 251.1(iii)',
+      });
+    }
   }
 
   // ── 5. Maturity date after issue date ────────────────────────────────────────
@@ -474,8 +727,23 @@ export function validateDeal(
     }
   }
 
-  // Tenor, settlement-cycle and business-day checks come from the Analytics Service: T+n is a profile
-  // default only, so an agreed later settlement (e.g. T+5 on a new USD issue) is never an error here.
+  // ── 6. Tenor ↔ maturity consistency ─────────────────────────────────────────
+  if (issueD && maturityD && deal.tenor) {
+    const expectedDays = tenorToDays(deal.tenor);
+    const actualDays = diffDays(issueD, maturityD);
+    if (expectedDays !== null && Math.abs(actualDays - expectedDays) > 14) {
+      push({
+        id: 'tenor-maturity-mismatch',
+        severity: 'warning',
+        field: 'tenor',
+        title: 'Tenor/maturity mismatch',
+        detail: `Stated tenor is ${deal.tenor} (~${expectedDays} days) but issue→maturity is ${actualDays} days. Difference of ${Math.abs(actualDays - expectedDays)} days — please verify.`,
+      });
+    }
+  }
+
+  // No T+n test: new issues are outside the T+1 mandates and settle on the cycle agreed at pricing, so a
+  // later settlement (e.g. T+5 on a new USD issue) is never an error or warning (reference/settlement-cycles.md).
 
   // ── 8. ISIN check-digit ──────────────────────────────────────────────────────
   if (deal.isin && deal.isin !== 'TBA') {
@@ -571,6 +839,29 @@ export function validateDeal(
       title: 'Day count / interest type mismatch',
       detail: `${deal.dayCountFraction} is atypical for ${deal.interestType} bonds. Fixed rate Eurobonds conventionally use ACT/ACT (ICMA); floating rate notes use ACT/360 or ACT/365. 30/360 on a FRN and ACT/365 on a fixed Eurobond are non-standard.`,
       icmaRef: 'ICMA Rule 251.1 / ISDA 2006 s.4.16',
+    });
+  }
+
+  // ── 14. Reoffer yield ↔ coupon sanity ────────────────────────────────────────
+  if (!checkYieldCouponConsistency(deal.coupon, deal.reofferYield)) {
+    push({
+      id: 'yield-coupon-gap',
+      severity: 'warning',
+      field: 'reofferYield',
+      title: 'Large coupon/yield divergence',
+      detail: `Coupon (${deal.coupon}) and reoffer yield (${deal.reofferYield}) differ by more than 3pp. Verify issue price and pricing basis.`,
+    });
+  }
+
+  // ── 15. Mid-swap + spread → implied yield ────────────────────────────────────
+  const yieldCheck = checkSpreadYieldImplied(deal.midSwapRate, deal.reofferSpread, deal.reofferYield);
+  if (!yieldCheck.ok) {
+    push({
+      id: 'spread-yield-inconsistent',
+      severity: 'warning',
+      field: 'reofferSpread',
+      title: 'Spread + mid-swap ≠ reoffer yield',
+      detail: `Mid-swap (${deal.midSwapRate}) + spread (${deal.reofferSpread}) implies ${yieldCheck.implied}, but reoffer yield is ${deal.reofferYield}. Check for stale mid-swap snapshot or bps conversion error.`,
     });
   }
 
@@ -700,7 +991,7 @@ export function validateDeal(
   const EARLY_STAGES: DealStage[] = ['Mandate', 'Announced', 'Launched', 'Books Open'];
   const PRICING_DEPENDENT_RULES = new Set([
     'isin-invalid', 'isin-country-mismatch', 'cusip-invalid', 'common-code-format',
-    'settlement-convention', 'settlement-non-business', 'pricing-after-issue',
+    'settlement-non-business', 'pricing-after-issue',
     'pricing-non-business', 'yield-coupon-gap', 'spread-yield-inconsistent',
     'reoffer-price-extreme', 'floating-no-spread', 'frn-no-reference-rate',
     'denomination-below-minimum',

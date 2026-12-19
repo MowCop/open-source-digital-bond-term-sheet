@@ -5,7 +5,8 @@ import {
   A, analyticsChecks, analyticsOverlay, analyticsRequest, autoProfile, chooseProfile, dedupeUnavailable, getAnalytics, requestAnalytics,
   resetAnalytics, setAnalyticsTransport, withCalculated, type AdapterReply, type AnalyticsRequest, type AnalyticsResponse, type AnalyticsResult,
 } from '@/lib/analytics';
-import { validateDeal } from '@/lib/bondValidator';
+import { ANALYTICS_RETIRED_RULE_IDS, validateDeal } from '@/lib/bondValidator';
+import { ANALYTICS_AUTHORITATIVE, setAnalyticsAuthoritative } from '../../../supabase/functions/_shared/analytics-switch';
 
 const STAMP = { contract_version: '1', service_version: '1.0.0', engine: 'QuantLib', engine_version: '1.36', profile_id: 'USD-SEC-CORP', profiles_version: '3', calendar_version: '2026.2', input_hash: 'h-1', request_id: 'deal-A-1' };
 const state = (f: Record<string, string>, extra: Partial<BdtState> = {}) => ({
@@ -122,11 +123,45 @@ describe('fallback', () => {
 });
 
 describe('settlement', () => {
-  it('does not flag T+5 on a new USD issue, in the validator or the unified checks', () => {
-    const { results } = validateDeal({ currency: 'USD', issueDate: '2026-12-08', pricingDate: '2026-12-08', settlementDate: '2026-12-15', maturityDate: '2036-12-15', tenor: '10Y', interestType: 'FIXED' } as never);
-    expect(results.filter(r => /settlement|business|tenor|calendar/i.test(`${r.id} ${r.title}`))).toEqual([]);
-    const items = unifiedChecks(state({ [P.pricingDate]: '2026-12-08', [P.settlementDate]: '2026-12-15', [P.maturityDate]: '2036-12-13' }), undefined, '10Y').filter(c => c.l !== 'pass');
-    expect(items.filter(c => /settlement|business day|tenor/i.test(c.t))).toEqual([]);
+  afterEach(() => setAnalyticsAuthoritative());
+  const usd = { currency: 'USD', issueDate: '2026-12-15', pricingDate: '2026-12-08', settlementDate: '2026-12-15', maturityDate: '2036-12-15', tenor: '10Y', interestType: 'FIXED' } as never;
+  const fill = state({ [P.pricingDate]: '2026-12-08', [P.settlementDate]: '2026-12-15', [P.maturityDate]: '2036-12-15' });
+  it('never flags T+5 on a new USD issue, whichever way the switch is set', () => {
+    for (const on of [false, true]) {
+      setAnalyticsAuthoritative(on);
+      expect(validateDeal(usd).results.filter(r => r.severity !== 'info' && /settlement/i.test(`${r.id} ${r.title}`))).toEqual([]);
+      expect(validateDeal({ ...(usd as object), issueDate: '2026-12-08' } as never).results.map(r => r.id)).not.toContain('settlement-convention');
+      expect(unifiedChecks(fill, undefined, '10Y').filter(c => c.l !== 'pass' && /settlement/i.test(c.t))).toEqual([]);
+    }
+  });
+});
+
+describe('analyticsAuthoritative switch', () => {
+  afterEach(() => setAnalyticsAuthoritative());
+  // Maturity on a Saturday, 7 years against a 10Y tenor, and mid-swap + spread that does not add up to the yield.
+  const bad = state({ [P.currency]: 'EUR', [P.pricingDate]: '2027-01-08', [P.settlementDate]: '2027-01-15', [P.maturityDate]: '2034-01-14', [P.midSwapRate]: '3.00', [P.spreadToBenchmark]: '100', [P.reofferYield]: '4.50', [P.coupon]: '4.5' });
+  const old = (items: { t: string }[]) => items.map(c => c.t).filter(t => /business day|inconsistent with tenor|Spread \+ mid-swap/.test(t));
+  it('is off by default', () => expect(ANALYTICS_AUTHORITATIVE).toBe(false));
+  it('off: the old date, holiday and yield checks run, and "Analytics unavailable" is added beside them', () => {
+    const base = unifiedChecks(bad, undefined, '10Y');
+    expect(old(base)).toEqual(expect.arrayContaining([
+      expect.stringMatching(/Maturity date 2034-01-14 is not a TARGET2 business day/), expect.stringMatching(/inconsistent with tenor 10Y/), 'Spread + mid-swap ≠ reoffer yield']));
+    const shown = [...base, ...analyticsChecks(bad, { state: 'unavailable', reason: 'not_configured' })];
+    expect(shown.filter(c => c.t === 'Analytics unavailable')).toHaveLength(1);
+    expect(old(shown)).toEqual(old(base));
+    const live = [...base, ...analyticsChecks(bad, ok(response({}, { checks: [{ id: 'mat.roll', level: 'amber', message: 'Maturity falls on a Saturday' }] })))];
+    expect(old(live)).toEqual(old(base));
+    expect(live.map(c => c.t)).toContain('Maturity falls on a Saturday');
+  });
+  it('on: exactly the listed rules stop, everything else stays', () => {
+    const before = unifiedChecks(bad, undefined, '10Y').map(c => c.t);
+    setAnalyticsAuthoritative(true);
+    const after = unifiedChecks(bad, undefined, '10Y').map(c => c.t);
+    expect(old(after.map(t => ({ t })))).toEqual([]);
+    expect(before.filter(t => !after.includes(t)).every(t => /business day|inconsistent with tenor|Spread \+ mid-swap|Price, coupon and yield|coupon\/yield|Coupon dates/.test(t))).toBe(true);
+    const ids = (on: boolean) => { setAnalyticsAuthoritative(on); return validateDeal({ currency: 'EUR', issueDate: '2027-01-16', pricingDate: '2027-01-09', settlementDate: '2027-01-16', maturityDate: '2040-01-14', tenor: '10Y', interestType: 'FIXED', interestPaymentFrequency: 'ANNUAL', coupon: '1%', reofferYield: '6%', midSwapRate: '3%', reofferSpread: '100bps' } as never).results.map(r => r.id); };
+    expect(ids(false).filter(id => ANALYTICS_RETIRED_RULE_IDS.has(id)).sort()).toEqual([...ANALYTICS_RETIRED_RULE_IDS].sort());
+    expect(ids(true).filter(id => ANALYTICS_RETIRED_RULE_IDS.has(id))).toEqual([]);
   });
 });
 
