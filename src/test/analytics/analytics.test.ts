@@ -5,7 +5,7 @@ import {
   A, analyticsChecks, analyticsOverlay, analyticsRequest, chooseProfile, dedupeUnavailable, getAnalytics, requestAnalytics,
   resetAnalytics, setAnalyticsTransport, withCalculated, type AdapterReply, type AnalyticsRequest, type AnalyticsResponse, type AnalyticsResult,
 } from '@/lib/analytics';
-import { FIRST_CALL_PATH, FIRST_INCENTIVE_PATH, REGIME_PATH, TIER_PATH, regCapView, toggleConfirmation } from '@/lib/analytics';
+import { FIRST_CALL_PATH, FIRST_INCENTIVE_PATH, PERPETUAL_PATH, REGIME_PATH, TIER_PATH, TRIGGER_CET1_PATH, regCapView, regulatoryCapitalChanges, regulatoryCapitalSelection, toggleConfirmation } from '@/lib/analytics';
 import { EXTENDED_MATURITY_PATH, ISSUER_SEGMENTS, SEGMENT_PATH, issuerSegment, segmentChecks } from '@/lib/issuerSegments';
 import { ANALYTICS_RETIRED_RULE_IDS, validateDeal } from '@/lib/bondValidator';
 import { ANALYTICS_AUTHORITATIVE, setAnalyticsAuthoritative } from '../../../supabase/functions/_shared/analytics-switch';
@@ -89,6 +89,33 @@ describe('request mapping', () => {
     expect(req({ [REGIME_PATH]: 'EU_SOLVENCY_II', [TIER_PATH]: 'TIER1CAPITAL' })).not.toHaveProperty('regulatory_capital'); // RT1: out of scope
     expect(req(full, {} as never)).not.toHaveProperty('regulatory_capital');                                  // corporates
   });
+  it('maps bank AT1, Tier 2 and eligible liabilities, including the AT1 trigger', () => {
+    const bank = { parties: [{ PartyName: 'Bank PLC', Roles: ['ISSUER'], PartyType: 'FINANCIALINSTITUTION' }] as never };
+    const req = (choice: string, trigger = '') => {
+      const changes = regulatoryCapitalChanges(choice);
+      const s = state({ ...PRICED, [P.currency]: 'EUR', ...changes, ...(trigger ? { [TRIGGER_CET1_PATH]: trigger } : {}) }, bank);
+      expect(regulatoryCapitalSelection(s)).toBe(choice);
+      return analyticsRequest(s, { dealId: 'd', tranche: 'A' })!;
+    };
+    expect(req('EU_CRR:at1', '5.125').regulatory_capital).toMatchObject({ regime: 'EU_CRR', tier: 'at1', trigger_cet1_pct: 5.125 });
+    expect(req('UK_CRR:at1').regulatory_capital).toEqual({ regime: 'UK_CRR', tier: 'at1' });
+    expect(req('EU_CRR:bank_tier2').regulatory_capital).toEqual({ regime: 'EU_CRR', tier: 'bank_tier2' });
+    expect(req('UK_CRR:bank_tier2').regulatory_capital).toEqual({ regime: 'UK_CRR', tier: 'bank_tier2' });
+    expect(req('EU_CRR:eligible_liabilities').regulatory_capital).toEqual({ regime: 'EU_CRR', tier: 'eligible_liabilities' });
+    expect(req('UK_CRR:eligible_liabilities').regulatory_capital).toEqual({ regime: 'UK_CRR', tier: 'eligible_liabilities' });
+    expect(regulatoryCapitalChanges('EU_SOLVENCY_II:tier2')[TRIGGER_CET1_PATH]).toBe('');
+  });
+  it('reuses BDT PERPETUAL, omits maturity and prices to the recorded first call', () => {
+    const bank = { parties: [{ PartyName: 'Bank PLC', Roles: ['ISSUER'], PartyType: 'FINANCIALINSTITUTION' }] as never };
+    const s = state({ ...PRICED, ...regulatoryCapitalChanges('EU_CRR:at1'), [PERPETUAL_PATH]: 'PERPETUAL', [FIRST_CALL_PATH]: '2031-12-15' }, bank);
+    const r = analyticsRequest(s, { dealId: 'd', tranche: 'A' })!;
+    expect(r.perpetual).toBe(true);
+    expect(r).not.toHaveProperty('maturity_date');
+    expect(r.regulatory_capital?.first_call_date).toBe('2031-12-15');
+    const dated = analyticsRequest(state({ ...PRICED, [PERPETUAL_PATH]: 'FIXED' }), { dealId: 'd', tranche: 'A' })!;
+    expect(dated).not.toHaveProperty('perpetual');
+    expect(dated.maturity_date).toBe('2036-12-15');
+  });
   it('shows the service regulatory capital block as returned and records who ticked a confirmation and when', () => {
     const v = regCapView({ reference: 'Delegated Regulation (EU) 2015/35 Art. 73', note: 'Eligibility flags only',
       automatic: [{ id: 'original_maturity', label: 'Original maturity at least 10 years', status: 'pass' }, { id: 'first_call', label: 'First call not before 5 years from issue', status: 'fail' }],
@@ -97,6 +124,7 @@ describe('request mapping', () => {
     expect(v.automatic).toEqual([{ key: 'original_maturity', label: 'Original maturity at least 10 years', status: 'pass' }, { key: 'first_call', label: 'First call not before 5 years from issue', status: 'fail' }]);
     expect(v.confirm).toEqual([{ key: 'Subordination', label: 'Subordination' }, { key: 'scr_deferral', label: 'Deferral on SCR breach' }]);
     expect(regCapView(undefined)).toBeNull();
+    expect(regCapView({ automatic: [{ id: 'trigger', label: 'AT1 trigger not stated', status: 'confirm' }, { id: 'amortisation', label: 'Tier 2 amortisation over the final 5 years', status: 'info' }] })?.automatic.map(x => x.status)).toEqual(['confirm', 'info']);
     const ticked = toggleConfirmation(undefined, 'scr_deferral', 'Karl M', '2026-12-19T16:40:00.000Z');
     expect(ticked).toEqual({ scr_deferral: { by: 'Karl M', at: '2026-12-19T16:40:00.000Z' } });
     expect(toggleConfirmation(ticked, 'scr_deferral', 'Karl M')).toEqual({});

@@ -28,12 +28,11 @@ Insurer capital bonds in the Financials segment. The tests are done by the Issue
 ## Not in scope
 
 - Restricted Tier 1.
-- Bank capital and MREL: AT1, bank Tier 2, senior non-preferred.
-No rules exist for these; do not state or infer any.
+No rules exist for Restricted Tier 1; do not state or infer any. Bank capital and eligible liabilities are covered separately in [Regulatory capital for banks](regulatory-capital-banks.md).
 
 ## In the DTS
 
-- Inputs on a Financials deal: Regulatory regime (EU Solvency II / UK Solvency), intended tier (the BDT Regulatory capital label: Tier 2 or Tier 3), First call date, First incentive-to-redeem date.
+- Inputs on a Financials tranche: one Analytics-panel picker chooses Solvency II / Solvency UK and Tier 2 / Tier 3 (also updating the BDT Regulatory capital label); First call date and First incentive-to-redeem date remain in All fields. The same picker has a separate Banks group.
 - Sent to the service as `regulatory_capital: { regime, tier, first_call_date, first_incentive_date }`, only when the regime and the tier are both set.
 - The service returns `regulatory_capital` with `reference` (rule citation), `automatic` items (pass/fail on original maturity, first call and incentive dates), `confirm_from_documents` and a note. Failed items also arrive as amber checks with ids `regcap_*`; passes as info.
 - The tranche's Analytics panel shows the rule reference, each automatic item with its status, and the confirm-from-documents list as checkboxes the deal team ticks, stored with the deal with who and when.

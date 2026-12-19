@@ -22,6 +22,7 @@ import { updateTranche, removeTranche, addTranche, needsRemoveConfirm, liveCurre
 import TranchePanel, { type TrancheSave } from './TranchePanel';
 import AnalyticsPanel from './AnalyticsPanel';
 import { requestDealAnalytics, trancheKey } from '@/hooks/useTrancheAnalytics';
+import { ELIGIBLE_LIABILITIES_PATH, REGIME_PATH, TIER_PATH, TRIGGER_CET1_PATH } from '@/lib/analytics';
 import { dealBorrowerName } from '@/lib/borrowerName';
 import { emitDtsSaved } from '@/lib/dtsSaveEvent';
 import { setMsgDraft, talkDraft } from '@/lib/msgDraft';
@@ -116,7 +117,20 @@ export default function DealTermSheets({ deal, canEdit, canEditField, onOpenAllF
   const allocated = useMemo(() => allocatedUsd(d), [d]);
   const manualAggregate = d.aggregateUsd ?? null;
   const sel = d.tranches[Math.min(selected, d.tranches.length - 1)];
+  const canEditCapital = canEdit && (!canEditField || [REGIME_PATH, TIER_PATH, TRIGGER_CET1_PATH, ELIGIBLE_LIABILITIES_PATH, P.maturityType].every(canEditField));
   const upd = (i: number, p: Partial<Tranche>) => setD(cur => updateTranche(cur, i, p));
+  // Capital controls edit the selected tranche's draft only; Save persists them with the table.
+  const editTerms = (i: number, changes: Record<string, string>) => {
+    const merge = (values: Record<string, unknown>) => {
+      const next = { ...values };
+      for (const [path, value] of Object.entries(changes)) {
+        if (value) next[path] = value; else delete next[path];
+      }
+      return next;
+    };
+    if (i === 0) setDraftState(cur => ({ ...cur, f: merge(cur.f) as BdtState['f'] }));
+    else setD(cur => cur.tranches[i] ? updateTranche(cur, i, { values: merge(cur.tranches[i].values) }) : cur);
+  };
   const removeRow = (i: number) => {
     if (needsRemoveConfirm(d.tranches[i]) && !confirm(`Tranche ${d.tranches[i].label} has recorded terms. Remove it?`)) return;
     if (!confirm(`Delete tranche ${d.tranches[i].label}? It is removed when you save.`)) return;
@@ -288,7 +302,7 @@ export default function DealTermSheets({ deal, canEdit, canEditField, onOpenAllF
         </div>
       )}
 
-      {sel && <AnalyticsPanel dealId={deal.id} trancheKey={trancheKey(d, d.tranches.indexOf(sel))} label={sel.label} state={trancheBdtState(draftState, d, d.tranches.indexOf(sel))} profile={sel.analyticsProfile} canEdit={canEdit} onProfile={p => upd(d.tranches.indexOf(sel), { analyticsProfile: p })} confirmed={sel.regCapConfirmed} onConfirmed={c => upd(d.tranches.indexOf(sel), { regCapConfirmed: c })} />}
+      {sel && <AnalyticsPanel dealId={deal.id} trancheKey={trancheKey(d, d.tranches.indexOf(sel))} label={sel.label} state={trancheBdtState(draftState, d, d.tranches.indexOf(sel))} profile={sel.analyticsProfile} canEdit={canEdit} onProfile={p => upd(d.tranches.indexOf(sel), { analyticsProfile: p })} onTerms={canEditCapital ? changes => editTerms(d.tranches.indexOf(sel), changes) : undefined} confirmed={sel.regCapConfirmed} onConfirmed={c => upd(d.tranches.indexOf(sel), { regCapConfirmed: c })} />}
 
       <InfoTip text="Double-click a tranche, or use the arrow at the end of its row, to open its term sheet. Esc closes it." />
 

@@ -1,6 +1,6 @@
 import { P, type BdtState } from '../bdt-bridge';
 import { chooseProfile } from './profile';
-import { regulatoryCapitalInput } from './regulatoryCapital';
+import { isPerpetual, regulatoryCapitalInput } from './regulatoryCapital';
 import { EXTENDED_MATURITY_PATH, isCoveredBond, issuerSegment } from '../issuerSegments';
 import { SCENARIOS_BP, type AnalyticsRequest, type FieldName, type SpreadBasis } from './types';
 
@@ -69,12 +69,12 @@ export function analyticsRequest(state: Pick<BdtState, 'f' | 'parties'>, o: Requ
   const f = state.f, profile = chooseProfile(o.profile), type = couponType(f);
   const currency = /^[A-Z]{3}$/.test(txt(f, P.currency).toUpperCase()) ? txt(f, P.currency).toUpperCase() : undefined;
   if (!type || (!profile && !currency)) return null;
-  const segment = issuerSegment(state)?.segment, regCap = regulatoryCapitalInput(state);
+  const segment = issuerSegment(state)?.segment, regCap = regulatoryCapitalInput(state), perpetual = isPerpetual(state);
   const basis = spreadBasis(f), paths = fieldPaths(basis);
   const known = {
     pricing_date: date(f, P.pricingDate),
     settlement_date: date(f, P.settlementDate),
-    maturity_date: date(f, P.maturityDate),
+    maturity_date: perpetual ? undefined : date(f, P.maturityDate),
     extended_maturity_date: date(f, EXTENDED_MATURITY_PATH),
     first_coupon_date: date(f, A.firstCoupon),
     face_amount: num(f, P.nominalAmount),
@@ -86,7 +86,7 @@ export function analyticsRequest(state: Pick<BdtState, 'f' | 'parties'>, o: Requ
     issue_price: num(f, P.issuePrice),
   };
   const sent = Object.fromEntries(Object.entries(known).filter(([, v]) => v !== undefined));
-  const priced = ['maturity_date', 'reference_rate', 'spread_bp', 'reoffer_yield', 'coupon', 'issue_price'].some(k => k in sent);
+  const priced = perpetual || !!regCap || ['maturity_date', 'reference_rate', 'spread_bp', 'reoffer_yield', 'coupon', 'issue_price'].some(k => k in sent);
   if (!priced) return null;
   const tn = txt(f, A.settlementBasis).match(/\bT\s*\+\s*(\d{1,2})\b/i);
   const overrides = {
@@ -101,6 +101,7 @@ export function analyticsRequest(state: Pick<BdtState, 'f' | 'parties'>, o: Requ
     ...(segment ? { issuer_segment: segment } : {}), ...(currency ? { currency } : {}),
     ...(segment === 'financials' ? { covered_bond: isCoveredBond(f) } : {}),
     ...(regCap ? { regulatory_capital: regCap } : {}),
+    ...(perpetual ? { perpetual: true } : {}),
     coupon_type: type, ...(basis ? { spread_basis: basis } : {}),
     ...sent,
     ...(Object.keys(overrides).length ? { overrides } : {}),

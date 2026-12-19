@@ -89,6 +89,22 @@ Deno.test('contract 1.2.0: segment, currency and covered flag pass through witho
   assertEquals(bad.status, 400);
 });
 
+Deno.test('contract 1.4.0: bank tiers, AT1 trigger and perpetual pass through without a maturity date', async () => {
+  const sent: Record<string, unknown>[] = [];
+  const { maturity_date: _maturity, ...dated } = REQUEST;
+  const request = { ...dated, issuer_segment: 'financials', currency: 'EUR', perpetual: true,
+    regulatory_capital: { regime: 'EU_CRR', tier: 'at1', first_call_date: '2031-12-15', trigger_cet1_pct: 5.125 } };
+  const { d } = deps({ fetch: (async (_u: string, init: RequestInit) => { sent.push(JSON.parse(String(init.body))); return new Response(JSON.stringify(OK), { status: 200 }); }) as typeof fetch });
+  const r = await (await handle(post({ deal_id: 'deal1', tranche: '', request }), d)).json();
+  assertEquals(r.ok, true); assertEquals(sent[0], request);
+  for (const tier of ['bank_tier2', 'eligible_liabilities']) {
+    const accepted = await handle(post({ deal_id: 'deal1', request: { ...REQUEST, regulatory_capital: { regime: 'UK_CRR', tier } } }), d);
+    assertEquals(accepted.status, 200);
+  }
+  const bad = await handle(post({ deal_id: 'deal1', request: { ...REQUEST, regulatory_capital: { regime: 'EU_CRR', tier: 'restricted_tier1' } } }), d);
+  assertEquals(bad.status, 400);
+});
+
 Deno.test('contract 1.3.0: regulatory_capital passes through and its answer comes back untouched', async () => {
   const sent: Record<string, unknown>[] = [];
   const answer = { ...OK, regulatory_capital: { reference: 'Delegated Regulation (EU) 2015/35 Art. 73', automatic: [{ id: 'first_call', status: 'fail' }], confirm_from_documents: ['Subordination'], note: 'Eligibility flags only' } };

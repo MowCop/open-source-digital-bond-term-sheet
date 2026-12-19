@@ -13,9 +13,11 @@ export const RequestSchema = z.object({
   currency: z.string().regex(/^[A-Z]{3}$/).optional(),
   covered_bond: z.boolean().optional(),
   regulatory_capital: z.object({
-    regime: z.enum(['EU_SOLVENCY_II', 'UK_SOLVENCY']), tier: z.enum(['tier2', 'tier3']),
-    first_call_date: isoDate.optional(), first_incentive_date: isoDate.optional(),
+    regime: z.enum(['EU_SOLVENCY_II', 'UK_SOLVENCY', 'EU_CRR', 'UK_CRR']),
+    tier: z.enum(['tier2', 'tier3', 'at1', 'bank_tier2', 'eligible_liabilities']),
+    first_call_date: isoDate.optional(), first_incentive_date: isoDate.optional(), trigger_cet1_pct: figure.optional(),
   }).strict().optional(),
+  perpetual: z.boolean().optional(),
   coupon_type: z.enum(['fixed', 'floating']),
   spread_basis: z.enum(['government', 'mid_swaps', 'floating']).optional(),
   pricing_date: isoDate.optional(), settlement_date: isoDate.optional(), maturity_date: isoDate.optional(), extended_maturity_date: isoDate.optional(), first_coupon_date: isoDate.optional(),
