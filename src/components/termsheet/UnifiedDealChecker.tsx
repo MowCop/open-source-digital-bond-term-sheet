@@ -21,6 +21,7 @@ import { validLEI } from '@/lib/termsheet/index.js';
 import { OPENFIGI_REGULATIONS_URL, OPENFIGI_SEARCH_URL, figiChecks, lookupFigis, reportingChecks, type FigiRecord } from '@/lib/openfigi';
 import { checkFix, checkKey, checkTarget, type CheckTarget } from '@/lib/checkActions';
 import { toast } from 'sonner';
+import { useCheckDismissals } from '@/hooks/useCheckDismissals';
 import { listDealDocuments, DOCS_CHANGED } from '@/lib/dealDocuments';
 import { loadAudit, runDeepAudit, type AuditRun } from '@/lib/deepAudit';
 import { askCopilot, publishLiveChecks, toLiveChecks } from '@/lib/copilot/liveChecks';
@@ -75,6 +76,7 @@ export default function UnifiedDealChecker({ state, dealId, onNavigate, onFix, o
     setIgnored(next);
     if (dealId) localStorage.setItem(ignoreKey(dealId), JSON.stringify(next));
   };
+  const { dismissed, dismiss } = useCheckDismissals(dealId);
   const [open, setOpen] = useState(false);
   const [filter, setFilter] = useState<CheckLevel | 'all'>('all');
   const [refreshTick, setRefreshTick] = useState(0);
@@ -220,9 +222,11 @@ export default function UnifiedDealChecker({ state, dealId, onNavigate, onFix, o
   }, [state, refreshTick, leiParties, gleif, noLeiKey, matchCounts, figiRec, isin, storedDocs, aiChecks, ws, serviceChecks]);
   const ignoredSet = useMemo(() => new Set(ignored), [ignored]);
   // Share the exact results the user sees with Deal Co-Pilot (read-only).
-  useEffect(() => { if (dealId) publishLiveChecks(dealId, toLiveChecks(checks, c => ignoredSet.has(checkKey(c)))); }, [dealId, checks, ignoredSet]);
-  const active = useMemo(() => checks.filter(c => c.l !== 'warn' || !ignoredSet.has(checkKey(c))), [checks, ignoredSet]);
-  const ignoredCount = checks.length - active.length;
+  // Recorded dismissals (who, when) hide their item until the segment or party type changes; browser ignores can be restored.
+  const hidden = useMemo(() => (c: CheckItem) => c.l === 'warn' && (c.dismissKey ? dismissed.has(c.dismissKey) : ignoredSet.has(checkKey(c))), [dismissed, ignoredSet]);
+  useEffect(() => { if (dealId) publishLiveChecks(dealId, toLiveChecks(checks, hidden)); }, [dealId, checks, hidden]);
+  const active = useMemo(() => checks.filter(c => !hidden(c)), [checks, hidden]);
+  const ignoredCount = checks.filter(c => c.l === 'warn' && !c.dismissKey && ignoredSet.has(checkKey(c))).length;
   const tally = useMemo(() => tallyChecks(active), [active]);
   const visible = filter === 'all' ? active : active.filter(check => check.l === filter);
   const tryFix = async (c: CheckItem) => {
@@ -464,7 +468,10 @@ export default function UnifiedDealChecker({ state, dealId, onNavigate, onFix, o
                       {dealId && <Button type="button" size="sm" variant="outline" className="h-6 shrink-0 gap-1 px-2 text-[11px]" title="Ask Deal Co-Pilot to explain this and propose an evidenced fix for approval" onClick={() => askCopilot(dealId, check)}>
                         <Bot className="h-3 w-3" /> Ask Co-Pilot
                       </Button>}
-                      {check.l === 'warn' && <Button type="button" size="icon" variant="ghost" className="h-6 w-6 shrink-0" aria-label="Ignore this warning" title="Ignore this warning" onClick={() => saveIgnored([...ignored, checkKey(check)])}>
+                      {check.l === 'warn' && check.dismissKey && dealId && <Button type="button" size="icon" variant="ghost" className="h-6 w-6 shrink-0" aria-label="Dismiss this item" title="Dismiss this item" onClick={() => dismiss(check.dismissKey!)}>
+                        <X className="h-3.5 w-3.5" />
+                      </Button>}
+                      {check.l === 'warn' && !check.dismissKey && <Button type="button" size="icon" variant="ghost" className="h-6 w-6 shrink-0" aria-label="Ignore this warning" title="Ignore this warning" onClick={() => saveIgnored([...ignored, checkKey(check)])}>
                         <X className="h-3.5 w-3.5" />
                       </Button>}
                     </>

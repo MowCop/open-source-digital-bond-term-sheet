@@ -197,6 +197,13 @@
       "when": 1797699143016,
       "tag": "0027_regcap_confirmations",
       "breakpoints": true
+    },
+    {
+      "idx": 28,
+      "version": "7",
+      "when": 1797699628204,
+      "tag": "0028_segment_override_dismissals",
+      "breakpoints": true
     }
   ]
 }

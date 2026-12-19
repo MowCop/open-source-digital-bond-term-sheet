@@ -62,7 +62,7 @@ export interface BdtState {
 }
 
 export type CheckLevel = 'pass' | 'warn' | 'fail';
-export interface CheckItem { l: CheckLevel; t: string; d?: string; src?: 'bdt' | 'vdr' | 'gleif' | 'openfigi' | 'ai' | 'analytics'; /** Informational item: shown, counted as passed. */ info?: boolean; /** Field this item points at. */ path?: string; ai?: { fieldPath: string; docValue: string; docQuote: string } }
+export interface CheckItem { l: CheckLevel; t: string; d?: string; src?: 'bdt' | 'vdr' | 'gleif' | 'openfigi' | 'ai' | 'analytics'; /** Informational item: shown, counted as passed. */ info?: boolean; /** Field this item points at. */ path?: string; /** Dismissed on the record (who, when) rather than ignored in the browser. */ dismissKey?: string; ai?: { fieldPath: string; docValue: string; docQuote: string } }
 
 // ─── Canonical field paths (single source: FIELDS entries are selected by path) ──
 

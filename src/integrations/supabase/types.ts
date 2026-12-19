@@ -794,6 +794,39 @@ export type Database = {
         }
         Relationships: []
       }
+      deal_check_dismissals: {
+        Row: {
+          check_key: string
+          deal_id: string
+          dismissed_at: string
+          dismissed_by: string
+          dismissed_by_name: string
+        }
+        ComputedFields: never
+        Insert: {
+          check_key: string
+          deal_id: string
+          dismissed_at?: string
+          dismissed_by: string
+          dismissed_by_name: string
+        }
+        Update: {
+          check_key?: string
+          deal_id?: string
+          dismissed_at?: string
+          dismissed_by?: string
+          dismissed_by_name?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "deal_check_dismissals_deal_id_fkey"
+            columns: ["deal_id"]
+            isOneToOne: false
+            referencedRelation: "deals"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       deal_documents: {
         Row: {
           created_at: string
@@ -1974,6 +2007,7 @@ export type Database = {
       current_user_org: { Args: Record<PropertyKey, never>; Returns: string }
       deal_actor_context: { Args: { _deal: string }; Returns: Json }
       deal_phase: { Args: { _deal: string }; Returns: string }
+      deal_segment_signature: { Args: { _state: Json }; Returns: string }
       deal_team_access: { Args: { _deal: string }; Returns: boolean }
       deal_team_directory: {
         Args: { _deal: string }
@@ -1983,6 +2017,10 @@ export type Database = {
           role: Database["public"]["Enums"]["app_role"]
           user_id: string
         }[]
+      }
+      dismiss_deal_check: {
+        Args: { _deal: string; _key: string }
+        Returns: undefined
       }
       find_edgar_deal_group: {
         Args: {

@@ -20,8 +20,9 @@ export const SEGMENT_FIELD = { sec: 'parties', p: SEGMENT_PATH, l: 'Issuer segme
 export const EXTENDED_MATURITY_FIELD = { sec: 'interest', p: EXTENDED_MATURITY_PATH, l: 'Extended maturity date', t: 'date', ext: 1, from: 1, req: 0 };
 
 /**
- * BDT PartyType of the issuer → segment. ICMA has no agency value, so NATIONAL maps to Agencies.
- * A type that is not listed gives no segment: the banker chooses.
+ * ICMA BDT is the default: the issuer's PartyType → segment. ICMA has no agency value, so NATIONAL maps to Agencies;
+ * PROVINCE, STATE and COUNTY (e.g. German Länder, Canadian provinces, US states) stay in Munis.
+ * A type that is empty or not listed gives no default: the segment is empty until the banker chooses.
  */
 export const PARTY_TYPE_SEGMENT: Record<string, IssuerSegment | null> = {
   FINANCIALINSTITUTION: 'financials',
@@ -58,14 +59,30 @@ export const isCoveredBond = (f: Record<string, unknown>) => /^(STRUCTURED_)?COV
 /** Show the extended maturity date for covered bonds and extendible maturities. */
 export const showsExtendedMaturity = (f: Record<string, unknown>) => isCoveredBond(f) || String(f[MATURITY_TYPE] ?? '') === 'EXTENDIBLE' || !!String(f[EXTENDED_MATURITY_PATH] ?? '').trim();
 
+/** The ICMA default: the issuer's BDT PartyType and the segment it maps to; null when the type is empty or unknown. */
+export function partyTypeDefault(state: State): { partyType: string; segment: IssuerSegment } | null {
+  const issuer = (state.parties ?? []).find(p => (p.Roles ?? []).includes('ISSUER'));
+  const partyType = String(issuer?.PartyType ?? '').trim().toUpperCase();
+  const segment = PARTY_TYPE_SEGMENT[partyType];
+  return segment ? { partyType, segment } : null;
+}
+/** A banker's entered segment that differs from the ICMA default; the key names the exact combination that was dismissed. */
+export function segmentOverride(state: State): { entered: IssuerSegment; partyType: string; standard: IssuerSegment; key: string } | null {
+  const entered = segmentFromCode(state.f[SEGMENT_PATH]), def = partyTypeDefault(state);
+  if (!entered || !def || entered === def.segment) return null;
+  return { entered, partyType: def.partyType, standard: def.segment, key: `issuer-segment|${ISSUER_SEGMENTS.find(s => s.id === entered)!.code}|${def.partyType}` };
+}
+
 /** Segment rules that need no arithmetic. */
-export function segmentChecks(state: State): { l: 'warn'; t: string; d: string; path?: string }[] {
-  const seg = issuerSegment(state);
+export function segmentChecks(state: State): { l: 'warn'; t: string; d: string; path?: string; dismissKey?: string }[] {
+  const seg = issuerSegment(state), override = segmentOverride(state);
+  // Never blocks: one amber item the banker can dismiss on the record.
+  const differs = override ? [{ l: 'warn' as const, t: `Issuer segment ${segmentLabel(override.entered)} differs from ICMA party type default (${override.partyType} → ${segmentLabel(override.standard)})`, d: 'The entered segment is used.', path: SEGMENT_PATH, dismissKey: override.key }] : [];
   if (!seg && isCombinedSegment(state.f[SEGMENT_PATH]))
     return [{ l: 'warn', t: 'Issuer segment: choose Agencies or Supranationals', d: 'Recorded as Agencies and Supranationals, now two segments; the issuer party type does not say which.', path: SEGMENT_PATH }];
   if (isCoveredBond(state.f) && seg && seg.segment !== 'financials')
-    return [{ l: 'warn', t: 'Covered bond with a non-financial issuer segment', d: `Issuer segment is ${segmentLabel(seg.segment)}; covered bonds belong to Financials.` }];
-  return [];
+    return [...differs, { l: 'warn', t: 'Covered bond with a non-financial issuer segment', d: `Issuer segment is ${segmentLabel(seg.segment)}; covered bonds belong to Financials.` }];
+  return differs;
 }
 /** Deals of one segment (list filters). */
 export const inSegment = (state: State, segment: IssuerSegment | 'all') => segment === 'all' || issuerSegment(state)?.segment === segment;

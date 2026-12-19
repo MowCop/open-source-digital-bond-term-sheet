@@ -58,6 +58,21 @@ describe('request mapping', () => {
     expect(sent('SUPRANATIONAL').issuer_segment).toBe('supranational');
     expect(sent('COOPERATIVE')).not.toHaveProperty('issuer_segment');
   });
+  it('uses the ICMA party type as the default and flags a different entered segment once, with a dismissal key for that combination', () => {
+    const deal = (t: string, code = '') => state(code ? { [SEGMENT_PATH]: code } : {}, { parties: [{ PartyName: 'X', Roles: ['ISSUER'], PartyType: t }] as never });
+    expect(issuerSegment(deal('PROVINCE'))).toEqual({ segment: 'muni', source: 'party type' });           // Länder, provinces, states stay in Munis
+    expect(segmentChecks(deal('PROVINCE'))).toEqual([]);                                                 // default in use
+    expect(segmentChecks(deal('PROVINCE', 'MUNIS'))).toEqual([]);                                        // entered equals the default
+    expect(segmentChecks(deal('PROVINCE', 'AGENCIES'))).toEqual([{ l: 'warn', t: 'Issuer segment Agencies differs from ICMA party type default (PROVINCE → Munis)', d: 'The entered segment is used.', path: SEGMENT_PATH, dismissKey: 'issuer-segment|AGENCIES|PROVINCE' }]);
+    expect(issuerSegment(deal('PROVINCE', 'AGENCIES'))).toEqual({ segment: 'agency', source: 'entered' }); // the override still wins
+    expect(segmentChecks(deal('STATE', 'AGENCIES'))[0].dismissKey).toBe('issuer-segment|AGENCIES|STATE'); // a new combination is a new item
+    expect(segmentChecks(deal('PROVINCE', 'SOVEREIGNS'))[0].dismissKey).toBe('issuer-segment|SOVEREIGNS|PROVINCE');
+    for (const t of ['', 'COOPERATIVE']) {                                                               // no default: no amber item, nothing assumed
+      expect(segmentChecks(deal(t, 'AGENCIES'))).toEqual([]);
+      expect(issuerSegment(deal(t))).toBeNull();
+    }
+    expect(unifiedChecks(deal('PROVINCE', 'AGENCIES')).filter(c => c.dismissKey).map(c => c.l)).toEqual(['warn']); // amber, never a fail
+  });
   it('splits a deal stored with the combined Agencies and Supranationals value by party type, and asks otherwise', () => {
     const old = (t: string) => state({ ...PRICED, [SEGMENT_PATH]: 'AGENCIES_AND_SUPRANATIONALS' }, { parties: [{ PartyName: 'X', Roles: ['ISSUER'], PartyType: t }] as never });
     expect(issuerSegment(old('NATIONAL'))).toEqual({ segment: 'agency', source: 'party type' });
@@ -196,7 +211,7 @@ describe('request mapping', () => {
   it('warns on a covered bond outside Financials', () => {
     const cov = { 'IssuanceDataGroup/Product/StatusOfNote/AdditionalStatusOfNote': 'COVERED' };
     expect(segmentChecks(state(cov)).map(c => c.t)).toEqual(['Covered bond with a non-financial issuer segment']);
-    expect(segmentChecks(state({ ...cov, [SEGMENT_PATH]: 'FINANCIALS' }))).toEqual([]);
+    expect(segmentChecks(state({ ...cov, [SEGMENT_PATH]: 'FINANCIALS' })).map(c => c.t)).toEqual(['Issuer segment Financials differs from ICMA party type default (CORPORATION → Corporates)']); // no covered warning; the override is noted
   });
   it('keeps a muni coupon pending until entered and shows no calculated coupon', () => {
     const s = state({ ...PRICED, [SEGMENT_PATH]: 'MUNIS' });

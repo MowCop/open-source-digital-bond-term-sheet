@@ -102,7 +102,7 @@ Crosswalk `edgar-bdt-1.0.3`. Every deal carries one of six issuer segments (src/
 
 Nothing is inferred from the issuer's name. The intake endpoint is unchanged: a stated segment is proposed, otherwise the reviewer is asked. The Langflow extractor may later state a proposed segment from the registrant's SEC SIC code without any further app change.
 
-The deal-level fallback map in `src/lib/issuerSegments.ts` is explicit: issuer PartyType `PARTNERSHIP` → Corporates; `NATIONAL` → Agencies (ICMA has no agency value); `SUPRANATIONAL` → Supranationals. An entered Issuer segment always wins over PartyType. The same six-segment definition drives the deal-list and EDGAR-queue filters; an unmapped record appears only under All segments.
+The deal-level fallback map in `src/lib/issuerSegments.ts` is explicit: issuer PartyType `PARTNERSHIP` → Corporates; `NATIONAL` → Agencies (ICMA has no agency value); `SUPRANATIONAL` → Supranationals. ICMA PartyType is the default and an entered Issuer segment always wins over it; when the two differ the Deal Checker shows one dismissible warning ("Issuer segment … differs from ICMA party type default (…)"), and with no PartyType default there is no warning. The same six-segment definition drives the deal-list and EDGAR-queue filters; an unmapped record appears only under All segments.
 
 ## Parties and roles
 
