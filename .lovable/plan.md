@@ -30,8 +30,8 @@ POST {ANALYTICS_BASE_URL}/v1/calculate
 9. **Scenario panel** on the Deal Term Sheets page per tranche: spread move, yield, price, headed "Scenarios". Read-only, never saved, no helper text.
 10. **Schedule panel**: accrual start/end, payment date; moved dates marked with the service's reason.
 11. **Co-Pilot.** New tool `calculateBond` in `knowledge/tools.ts` calling the shared client; prompt rule that all figures come from it and that it reports "Analytics unavailable" rather than computing. Pricing specialist's own date counting removed.
-12. **Measurement.** Edge function records one row per call (no terms); the browser adds its own round-trip time. Small latency summary (count, p50, p95, failure rate) in Master Admin.
-13. **Tests** (mocked service): fill-empty-only; disagree; pending when down, timed out, 5xx or secrets missing; stale response dropped; stamp stored with calculated value; profile selection; T+5 USD not flagged; Deno tests for the adapter (no body in logs, retry once, fallback shape).
+12. **Measurement.** Edge function records one row per call (no terms); the browser adds its own round-trip time. Latency summary (p50, p95, failure rate) in Master Admin.
+13. **Tests** (mocked service): fill-empty-only; disagree; pending when down, timed out, 5xx or secrets missing; stale response dropped; stamp stored with calculated value; profile selection; T+5 USD not flagged; adapter tests (no body logged, one retry, fallback shape).
 14. **Docs**: update `reference/deal-checker-capabilities.md`, regenerate the Co-Pilot library, add an AGENTS rule ("bond arithmetic only via the analytics adapter").
 
 ## Retire / keep
@@ -65,7 +65,6 @@ POST {ANALYTICS_BASE_URL}/v1/calculate
 - Field status today is only set / expected / open, and the save path classifies status in the database; `calculated` must be added in both. First build step is to read that trigger and confirm.
 - `spreadConvention()` defaults a USD floating tranche to UST (the open Sasol fault). The new basis mapping fixes the basis; the Message wording stays "US$ Libor + spread" per your earlier instruction.
 - "Reference rate" for FRNs is a name (SOFR, EURIBOR…), with no numeric level field.
-- The ask is for checks on every keystroke; live GLEIF/OpenFIGI already work that way, so no conflict, but each call needs network, so offline typing shows Pending.
 
 ## Technical details
 - Migration: table `analytics_calls` (request_id, deal_id, tranche, user_id, outcome, http_status, edge_ms, client_ms, stamp jsonb, created_at); members of the deal can read, only the function inserts, the caller may set `client_ms` on their own row. No terms stored; `stamp.input_hash` is a hash.
