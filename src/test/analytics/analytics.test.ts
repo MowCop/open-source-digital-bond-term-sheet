@@ -2,9 +2,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { P, unifiedChecks, type BdtState } from '@/lib/bdt-bridge';
 import { externalState, confirmExpected, fieldRecord } from '@/lib/fieldStatus';
 import {
-  A, analyticsChecks, analyticsOverlay, analyticsRequest, autoProfile, chooseProfile, dedupeUnavailable, getAnalytics, requestAnalytics,
+  A, analyticsChecks, analyticsOverlay, analyticsRequest, chooseProfile, dedupeUnavailable, getAnalytics, requestAnalytics,
   resetAnalytics, setAnalyticsTransport, withCalculated, type AdapterReply, type AnalyticsRequest, type AnalyticsResponse, type AnalyticsResult,
 } from '@/lib/analytics';
+import { EXTENDED_MATURITY_PATH, ISSUER_SEGMENTS, SEGMENT_PATH, issuerSegment, segmentChecks } from '@/lib/issuerSegments';
 import { ANALYTICS_RETIRED_RULE_IDS, validateDeal } from '@/lib/bondValidator';
 import { ANALYTICS_AUTHORITATIVE, setAnalyticsAuthoritative } from '../../../supabase/functions/_shared/analytics-switch';
 
@@ -20,23 +21,59 @@ const PRICED = { [P.pricingDate]: '2026-12-08', [P.maturityDate]: '2036-12-15', 
 describe('request mapping', () => {
   it('maps a USD SEC-registered fixed tranche and sends only what is recorded', () => {
     const r = analyticsRequest(state(PRICED), { dealId: 'deal', tranche: 'A', uuid: 'u' })!;
-    expect(r).toEqual({ request_id: 'deal-A-u', profile_id: 'USD-SEC-CORP', coupon_type: 'fixed', spread_basis: 'government', pricing_date: '2026-12-08', maturity_date: '2036-12-15', face_amount: 750000000, reference_rate: 4.1, spread_bp: 120, scenarios_bp: [-10, -5, 5, 10] });
+    expect(r).toEqual({ request_id: 'deal-A-u', issuer_segment: 'corporates', currency: 'USD', coupon_type: 'fixed', spread_basis: 'government', pricing_date: '2026-12-08', maturity_date: '2036-12-15', face_amount: 750000000, reference_rate: 4.1, spread_bp: 120, scenarios_bp: [-10, -5, 5, 10] });
     expect(r).not.toHaveProperty('coupon'); expect(r).not.toHaveProperty('reoffer_yield');
   });
-  it('chooses the profile from currency and market, and lets the banker override it', () => {
-    expect(autoProfile(state({ [P.currency]: 'EUR' }))).toBe('EUR-EUROBOND');
-    expect(autoProfile(state({ [P.currency]: 'GBP' }))).toBe('GBP-EUROBOND');
-    expect(autoProfile(state({}, { parties: [{ PartyName: 'IBRD', Roles: ['ISSUER'], PartyType: 'SUPRANATIONAL' }] as never }))).toBe('USD-SSA');
-    const regS = state({ 'IssuanceDataGroup/Issuance/SellingRestrictions/SEC_Registered': '' });
-    expect(autoProfile(regS)).toBeNull();                       // 144A / Reg S corporate: no automatic profile
-    expect(autoProfile(state({ [P.currency]: 'AUD' }))).toBeNull();
-    expect(analyticsRequest({ ...regS, f: { ...regS.f, ...PRICED } }, { dealId: 'd', tranche: 'A' })).toBeNull();
-    expect(chooseProfile(regS, 'USD-SEC-CORP')).toBe('USD-SEC-CORP');
-    expect(chooseProfile(regS, 'made-up')).toBeNull();
+  it('sends segment and currency and leaves the profile to the service; only a banker override is sent', () => {
+    const bank = { parties: [{ PartyName: 'Bank AG', Roles: ['ISSUER'], PartyType: 'FINANCIALINSTITUTION' }] as never };
+    const req = (st: BdtState, profile?: string) => analyticsRequest(st, { dealId: 'd', tranche: 'A', profile })!;
+    expect(req(state(PRICED))).not.toHaveProperty('profile_id');
+    expect(req(state(PRICED))).not.toHaveProperty('covered_bond');                       // financials only
+    expect(req(state({ ...PRICED, [P.currency]: 'EUR' }, bank))).toMatchObject({ issuer_segment: 'financials', currency: 'EUR', covered_bond: false });
+    const covered = req(state({ ...PRICED, [P.currency]: 'EUR', 'IssuanceDataGroup/Product/StatusOfNote/AdditionalStatusOfNote': 'COVERED', [EXTENDED_MATURITY_PATH]: '2037-12-15' }, bank));
+    expect(covered).toMatchObject({ covered_bond: true, extended_maturity_date: '2037-12-15', maturity_date: '2036-12-15' });
+    expect(req(state(PRICED), 'USD-MUNI').profile_id).toBe('USD-MUNI');                   // override wins
+    expect(chooseProfile('made-up')).toBeNull();
+    expect(req(state({ ...PRICED, [P.currency]: 'AUD' }))).toMatchObject({ currency: 'AUD' }); // the service decides; nothing guessed here
+    expect(analyticsRequest(state({ ...PRICED, [P.currency]: '' }), { dealId: 'd', tranche: 'A' })).toBeNull();
   });
-  it('uses mid-swaps fields for an MS basis and the floating margin for an FRN, never a guessed rate', () => {
+  it('takes the segment from the entered field first, then an unambiguous issuer type, and never guesses', () => {
+    const typed = (t: string, f: Record<string, string> = {}) => issuerSegment(state(f, { parties: [{ PartyName: 'X', Roles: ['ISSUER'], PartyType: t }] as never }));
+    expect([['FINANCIALINSTITUTION', 'financials'], ['CORPORATION', 'corporates'], ['SUPRANATIONAL', 'ssa'], ['SOVEREIGN', 'sovereign'], ['MUNICIPAL', 'muni'], ['PROVINCE', 'muni'], ['STATE', 'muni'], ['COUNTY', 'muni']]
+      .every(([t, seg]) => typed(t)?.segment === seg)).toBe(true);
+    expect(typed('NATIONAL')).toBeNull();
+    expect(typed('PARTNERSHIP')).toBeNull();
+    expect(typed('')).toBeNull();
+    expect(typed('CORPORATION', { [SEGMENT_PATH]: 'AGENCIES_AND_SUPRANATIONALS' })).toEqual({ segment: 'ssa', source: 'entered' }); // e.g. KfW
+    expect(ISSUER_SEGMENTS.map(x => x.id)).toEqual(['financials', 'corporates', 'ssa', 'sovereign', 'muni']);
+    expect(analyticsRequest(state({ ...PRICED }, { parties: [{ PartyName: 'X', Roles: ['ISSUER'], PartyType: 'NATIONAL' }] as never }), { dealId: 'd', tranche: 'A' })).not.toHaveProperty('issuer_segment');
+  });
+  it('shows the profile picker instead of guessing when the service has no default profile', async () => {
+    vi.useFakeTimers(); resetAnalytics();
+    setAnalyticsTransport(async () => ({ invalid: true, detail: 'no default profile for segment corporates and currency AUD', edge_ms: 4 }));
+    requestAnalytics('np', '', analyticsRequest(state({ ...PRICED, [P.currency]: 'AUD' }), { dealId: 'np', tranche: 'A' }));
+    await vi.advanceTimersByTimeAsync(400);
+    const r = getAnalytics('np');
+    expect(r.state).toBe('no_profile');
+    expect(analyticsChecks(state(PRICED), r).map(c => [c.l, c.t])).toEqual([['warn', 'Analytics profile not chosen']]);
+    expect(analyticsOverlay(state(PRICED), r)).toEqual({});
+    vi.useRealTimers(); resetAnalytics(); setAnalyticsTransport(null);
+  });
+  it('warns on a covered bond outside Financials', () => {
+    const cov = { 'IssuanceDataGroup/Product/StatusOfNote/AdditionalStatusOfNote': 'COVERED' };
+    expect(segmentChecks(state(cov)).map(c => c.t)).toEqual(['Covered bond with a non-financial issuer segment']);
+    expect(segmentChecks(state({ ...cov, [SEGMENT_PATH]: 'FINANCIALS' }))).toEqual([]);
+  });
+  it('keeps a muni coupon pending until entered and shows no calculated coupon', () => {
+    const s = state({ ...PRICED, [SEGMENT_PATH]: 'MUNIS' });
+    const r = ok(response({ coupon: { value: null, source: 'calculated', status: 'pending' }, issue_price: { value: 112.4, source: 'calculated', status: 'ok' } }));
+    expect(analyticsOverlay(s, r)[P.coupon]).toEqual({ kind: 'pending', note: undefined });
+    expect(withCalculated(s, r).fieldMeta?.[P.coupon]).toBeUndefined();
+    expect(analyticsChecks(s, r)).toEqual([]);                                          // a premium price is not flagged
+  });
+  it('maps mid-swap and floating bases', () => {
     const ms = analyticsRequest(state({ [P.currency]: 'EUR', 'x:spreadConvention': 'MS', [P.midSwapRate]: '2.85', [P.spreadToMS]: '82', [P.maturityDate]: '2033-01-15' }), { dealId: 'd', tranche: 'A', uuid: 'u' })!;
-    expect(ms).toMatchObject({ profile_id: 'EUR-EUROBOND', spread_basis: 'mid_swaps', reference_rate: 2.85, spread_bp: 82 });
+    expect(ms).toMatchObject({ currency: 'EUR', issuer_segment: 'corporates', spread_basis: 'mid_swaps', reference_rate: 2.85, spread_bp: 82 });
     const frn = analyticsRequest(state({ [P.interestType]: 'FLOATING', 'x:referenceRate': 'SOFR', [A.margin]: '95', [P.maturityDate]: '2051-12-15' }), { dealId: 'd', tranche: 'C', uuid: 'u' })!;
     expect(frn).toMatchObject({ coupon_type: 'floating', spread_basis: 'floating', spread_bp: 95 });
     expect(frn).not.toHaveProperty('reference_rate');
@@ -129,8 +166,8 @@ describe('settlement', () => {
   it('never flags T+5 on a new USD issue, whichever way the switch is set', () => {
     for (const on of [false, true]) {
       setAnalyticsAuthoritative(on);
-      expect(validateDeal(usd).results.filter(r => r.severity !== 'info' && /settlement/i.test(`${r.id} ${r.title}`))).toEqual([]);
-      expect(validateDeal({ ...(usd as object), issueDate: '2026-12-08' } as never).results.map(r => r.id)).not.toContain('settlement-convention');
+      expect(validateDeal(usd, undefined, 'Priced').results.filter(r => r.severity !== 'info' && /settlement/i.test(`${r.id} ${r.title}`))).toEqual([]);
+      expect(validateDeal({ ...(usd as object), issueDate: '2026-12-08' } as never, undefined, 'Priced').results.map(r => r.id)).not.toContain('settlement-convention');
       expect(unifiedChecks(fill, undefined, '10Y').filter(c => c.l !== 'pass' && /settlement/i.test(c.t))).toEqual([]);
     }
   });
@@ -159,7 +196,7 @@ describe('analyticsAuthoritative switch', () => {
     const after = unifiedChecks(bad, undefined, '10Y').map(c => c.t);
     expect(old(after.map(t => ({ t })))).toEqual([]);
     expect(before.filter(t => !after.includes(t)).every(t => /business day|inconsistent with tenor|Spread \+ mid-swap|Price, coupon and yield|coupon\/yield|Coupon dates/.test(t))).toBe(true);
-    const ids = (on: boolean) => { setAnalyticsAuthoritative(on); return validateDeal({ currency: 'EUR', issueDate: '2027-01-16', pricingDate: '2027-01-09', settlementDate: '2027-01-16', maturityDate: '2040-01-14', tenor: '10Y', interestType: 'FIXED', interestPaymentFrequency: 'ANNUAL', coupon: '1%', reofferYield: '6%', midSwapRate: '3%', reofferSpread: '100bps' } as never).results.map(r => r.id); };
+    const ids = (on: boolean) => { setAnalyticsAuthoritative(on); return validateDeal({ currency: 'EUR', issueDate: '2027-01-16', pricingDate: '2027-01-09', settlementDate: '2027-01-16', maturityDate: '2040-01-14', tenor: '10Y', interestType: 'FIXED', interestPaymentFrequency: 'ANNUAL', coupon: '1%', reofferYield: '6%', midSwapRate: '3%', reofferSpread: '100bps' } as never, undefined, 'Priced').results.map(r => r.id); };
     expect(ids(false).filter(id => ANALYTICS_RETIRED_RULE_IDS.has(id)).sort()).toEqual([...ANALYTICS_RETIRED_RULE_IDS].sort());
     expect(ids(true).filter(id => ANALYTICS_RETIRED_RULE_IDS.has(id))).toEqual([]);
   });

@@ -8,7 +8,7 @@ import { FIELDS, E } from '../termsheet/fields.js';
 import { ratingsLabel, roleLabel } from './labels';
 import { mergeParties, pendingParties, type PartyRow } from './partyReview';
 
-export const EDGAR_CROSSWALK_VERSION = 'edgar-bdt-1.0.1';
+export const EDGAR_CROSSWALK_VERSION = 'edgar-bdt-1.0.2';
 
 const I = 'IssuanceDataGroup/Issuance/';
 const PR = 'IssuanceDataGroup/Product/';
@@ -57,6 +57,10 @@ const FIELD = new Map<string, any>((FIELDS as any[]).map(f => [f.p, f]));
 // App envelope boxes for floating-rate notes (src/lib/conventionChecks.ts FRN_FIELDS); not BDT elements.
 FIELD.set('x:referenceRate', { p: 'x:referenceRate', l: 'Reference rate', ext: 1 });
 FIELD.set('x:floatingMargin', { p: 'x:floatingMargin', l: 'Margin (bp)', ext: 1 });
+// Issuer segment (src/lib/issuerSegments.ts). US munis are not SEC-registered and are not on EDGAR (MSRB EMMA),
+// so an EDGAR deal is tagged with one of the other four; nothing is inferred from the issuer's name.
+export const EDGAR_SEGMENTS: Record<string, string> = { financials: 'FINANCIALS', corporates: 'CORPORATES', ssa: 'AGENCIES_AND_SUPRANATIONALS', sovereign: 'SOVEREIGNS' };
+FIELD.set('x:issuerSegment', { p: 'x:issuerSegment', l: 'Issuer segment', ext: 1, e: Object.values(EDGAR_SEGMENTS) });
 const enumOf = (p: string): string[] | null => { const f = FIELD.get(p); if (!f?.e) return null; return Array.isArray(f.e) ? f.e : (E as any)[f.e] ?? null; };
 export const fieldLabel = (p: string) => FIELD.get(p)?.l ?? p;
 export const knownPath = (p: string) => FIELD.has(p);
@@ -128,6 +132,9 @@ export function mapEdgarRecord(p: EdgarPayload): EdgarMapping {
     parties.push({ PartyName: name, LEIIdentifier: '', BICIdentifier: '', CountryOfIncorporation: '', PartyType: type, Roles: [role], Ratings: [] });
   };
   party(str(deal.issuer) || str(p.filing.company), 'ISSUER');
+  const segIn = str(deal.issuer_segment), seg = EDGAR_SEGMENTS[segIn.toLowerCase()] ?? Object.values(EDGAR_SEGMENTS).find(c => c === segIn.toUpperCase());
+  if (seg) add(null, 'x:issuerSegment', seg, quote('deal.issuer_segment'), 'derived');
+  else ask(null, 'Issuer segment', segIn || '(not stated)', 'choose Financials, Corporates, Agencies and Supranationals or Sovereigns (US munis file on EMMA, not EDGAR)', quote('deal.issuer_segment'));
   if (str(deal.guarantor)) {
     party(str(deal.guarantor), 'GUARANTOR');
     gap('parent_guarantee', null, `Guarantor ${str(deal.guarantor)}: BDT GuaranteeType has no parent-company guarantee code, so it is left empty; the GUARANTOR party row is kept.`);

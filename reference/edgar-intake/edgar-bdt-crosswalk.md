@@ -87,6 +87,20 @@ The interest path depends on `coupon_type`: `FixedRatePayment/` for fixed, `Floa
 | `optional_redemption` | `Product/Optionality`; `Issuance/Redemption/RedemptionType` | Converted | Any issuer call -> Optionality `CALL`; full wording to `AdditionalIssuanceInformation` (call schedules come in the next template iteration) |
 | `change_of_control` | `Issuance/Redemption/RedemptionType` | Converted | Stated -> an extra redemption entry `CHANGE_OF_CONTROL_PUT_EVENT` |
 
+## Issuer segment
+
+Crosswalk `edgar-bdt-1.0.2`. Every deal carries one of five issuer segments (src/lib/issuerSegments.ts). US munis are not SEC-registered and do not appear on EDGAR (their disclosure is on the MSRB's EMMA system), so an EDGAR deal is tagged with one of the other four.
+
+| Payload `deal.issuer_segment` | Proposal for "Issuer segment" (x:issuerSegment) |
+|---|---|
+| `financials` | FINANCIALS |
+| `corporates` | CORPORATES |
+| `ssa` | AGENCIES_AND_SUPRANATIONALS |
+| `sovereign` | SOVEREIGNS |
+| missing, `muni` or anything else | no proposal; open question "Issuer segment" for the reviewer |
+
+Nothing is inferred from the issuer's name. The intake endpoint is unchanged.
+
 ## Parties and roles
 
 Each entry in the extractor's `managers` list becomes one `@parties` row: PartyName as written, PartyType `FINANCIALINSTITUTION`, Roles from this map. A bank named twice keeps one row with several roles.

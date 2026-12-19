@@ -1,5 +1,6 @@
 import { P, type BdtState } from '../bdt-bridge';
 import { chooseProfile } from './profile';
+import { EXTENDED_MATURITY_PATH, isCoveredBond, issuerSegment } from '../issuerSegments';
 import { SCENARIOS_BP, type AnalyticsRequest, type FieldName, type SpreadBasis } from './types';
 
 /** DTS paths used by the analytics mapping that are not in the bridge's P list. */
@@ -60,17 +61,20 @@ export function fieldPaths(basis: SpreadBasis | undefined): Partial<Record<Field
 
 export interface RequestOptions { dealId: string; tranche: string; profile?: string | null; uuid?: string }
 /**
- * One tranche → one request. Sends only what is recorded; null when there is no profile,
- * an unsupported coupon type or nothing to calculate from.
+ * One tranche → one request. Sends only what is recorded; null when there is no currency or profile override,
+ * an unsupported coupon type or nothing to calculate from. The service chooses the profile from segment + currency.
  */
 export function analyticsRequest(state: Pick<BdtState, 'f' | 'parties'>, o: RequestOptions): AnalyticsRequest | null {
-  const f = state.f, profile = chooseProfile(state, o.profile), type = couponType(f);
-  if (!profile || !type) return null;
+  const f = state.f, profile = chooseProfile(o.profile), type = couponType(f);
+  const currency = /^[A-Z]{3}$/.test(txt(f, P.currency).toUpperCase()) ? txt(f, P.currency).toUpperCase() : undefined;
+  if (!type || (!profile && !currency)) return null;
+  const segment = issuerSegment(state)?.segment;
   const basis = spreadBasis(f), paths = fieldPaths(basis);
   const known = {
     pricing_date: date(f, P.pricingDate),
     settlement_date: date(f, P.settlementDate),
     maturity_date: date(f, P.maturityDate),
+    extended_maturity_date: date(f, EXTENDED_MATURITY_PATH),
     first_coupon_date: date(f, A.firstCoupon),
     face_amount: num(f, P.nominalAmount),
     fees_pct: num(f, A.fee),
@@ -91,7 +95,10 @@ export function analyticsRequest(state: Pick<BdtState, 'f' | 'parties'>, o: Requ
   };
   return {
     request_id: `${o.dealId}-${o.tranche || 'A'}-${o.uuid ?? crypto.randomUUID()}`,
-    profile_id: profile, coupon_type: type, ...(basis ? { spread_basis: basis } : {}),
+    ...(profile ? { profile_id: profile } : {}),
+    ...(segment ? { issuer_segment: segment } : {}), ...(currency ? { currency } : {}),
+    ...(segment === 'financials' ? { covered_bond: isCoveredBond(f) } : {}),
+    coupon_type: type, ...(basis ? { spread_basis: basis } : {}),
     ...sent,
     ...(Object.keys(overrides).length ? { overrides } : {}),
     scenarios_bp: SCENARIOS_BP,

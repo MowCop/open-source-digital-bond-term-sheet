@@ -1,3 +1,4 @@
+import { segmentChecks } from './issuerSegments';
 import { analyticsAuthoritative } from '../../supabase/functions/_shared/analytics-switch';
 import { floatingRateChecks, esgChecks, identifierChecks } from './conventionChecks';
 /**
@@ -467,7 +468,7 @@ export function unifiedChecks(state: BdtState, alertText?: string, tenor?: strin
       src: 'vdr' as const,
     }));
 
-  const conventions: CheckItem[] = [...floatingRateChecks(state), ...esgChecks(state), ...identifierChecks(state as never)].map(c => ({ ...c, src: 'vdr' as const }));
+  const conventions: CheckItem[] = [...floatingRateChecks(state), ...esgChecks(state), ...identifierChecks(state as never), ...segmentChecks(state)].map(c => ({ ...c, src: 'vdr' as const }));
   return [...core, ...appended, ...conventions, ...dateChecks(state, tenor), ...pricingCompleteness(state)];
 }
 

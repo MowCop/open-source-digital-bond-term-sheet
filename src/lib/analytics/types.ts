@@ -1,9 +1,11 @@
-/** IssuePort Analytics Service contract v1. Pure types: no React, no Cloud imports. */
-export type ProfileId = 'USD-SEC-CORP' | 'USD-SSA' | 'EUR-EUROBOND' | 'GBP-EUROBOND';
+/** IssuePort Analytics Service contract 1.2.0 (service v0.3.0). Pure types: no React, no Cloud imports. */
+export type ProfileId = 'USD-SEC-CORP' | 'USD-SSA' | 'USD-MUNI' | 'EUR-EUROBOND' | 'EUR-COVERED' | 'GBP-EUROBOND';
 export const PROFILES: { id: ProfileId; label: string }[] = [
   { id: 'USD-SEC-CORP', label: 'USD SEC-registered corporate' },
   { id: 'USD-SSA', label: 'USD SSA' },
+  { id: 'USD-MUNI', label: 'USD muni' },
   { id: 'EUR-EUROBOND', label: 'EUR Eurobond' },
+  { id: 'EUR-COVERED', label: 'EUR covered bond' },
   { id: 'GBP-EUROBOND', label: 'GBP Eurobond' },
 ];
 export type SpreadBasis = 'government' | 'mid_swaps' | 'floating';
@@ -11,7 +13,14 @@ export const SCENARIOS_BP = [-10, -5, 5, 10];
 
 export interface AnalyticsRequest {
   request_id: string;
-  profile_id: ProfileId;
+  /** Only a banker's override. Omitted, the service picks the default from segment + currency. */
+  profile_id?: ProfileId;
+  issuer_segment?: import('../issuerSegments').IssuerSegment;
+  currency?: string;
+  /** Financials only. */
+  covered_bond?: boolean;
+  /** Soft-bullet covered bonds. */
+  extended_maturity_date?: string;
   coupon_type: 'fixed' | 'floating';
   spread_basis?: SpreadBasis;
   pricing_date?: string; settlement_date?: string; maturity_date?: string; first_coupon_date?: string;
@@ -51,7 +60,9 @@ export type AnalyticsResult =
   | { state: 'loading' }
   | { state: 'ok'; response: AnalyticsResponse; at: string }
   | { state: 'unavailable'; reason: UnavailableReason }
-  | { state: 'invalid'; detail: string };
+  | { state: 'invalid'; detail: string }
+  /** The service has no default profile for this segment and currency: the banker picks one. */
+  | { state: 'no_profile'; detail: string };
 export const IDLE: AnalyticsResult = { state: 'idle' };
 export const LOADING: AnalyticsResult = { state: 'loading' };
 /** What the adapter returns to the browser. */

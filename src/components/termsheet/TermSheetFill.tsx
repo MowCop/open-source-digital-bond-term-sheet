@@ -7,6 +7,7 @@ import PartyProposalReview from '@/components/edgar/PartyProposalReview';
 import { mergeParties, partyKey, type PartyRow } from '@/lib/taxonomy/partyReview';
 import { ratingsLabel } from '@/lib/taxonomy/labels';
 import { FRN_FIELDS } from '@/lib/conventionChecks';
+import { EXTENDED_MATURITY_FIELD, SEGMENT_FIELD, showsExtendedMaturity } from '@/lib/issuerSegments';
 import { peekEdgarProposals, clearEdgarProposals, EDGAR_PROPOSALS_EVENT } from '@/lib/edgarHandoff';
 import { useEdgarRecordsForDeal, storedFillProposals } from '@/lib/edgarStored';
 /**
@@ -670,7 +671,7 @@ export default function TermSheetFill({
               {isOpen && (
                 <div className="px-4 pb-4 space-y-4">
                   <p className="text-[11px] leading-snug text-muted-foreground/70">{sec.n}</p>
-                  {shown.length > 0 && (
+                  {(shown.length > 0 || sec.id === SEGMENT_FIELD.sec) && (
                     <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-x-4 gap-y-3">
                       {shown.map((fd: FieldDef) => (
                         <TermSheetField
@@ -680,6 +681,18 @@ export default function TermSheetFill({
                           required={isRequired(fd)}
                           proposed={proposedPaths.has(fd.p)}
                           invalid={fieldError(state, fd) || inlineIssue(fd.p)}
+                          disabled={!canEdit || !canEditField(fd.p)}
+                          onChange={v => setField(fd.p, v)}
+                        />
+                      ))}
+                      {[...(sec.id === SEGMENT_FIELD.sec ? [SEGMENT_FIELD] : []), ...(sec.id === EXTENDED_MATURITY_FIELD.sec && showsExtendedMaturity(state.f ?? {}) ? [EXTENDED_MATURITY_FIELD] : [])].map(fd => (
+                        <TermSheetField
+                          key={fd.p}
+                          fd={fd as unknown as FieldDef}
+                          value={valueOf(fd.p)}
+                          required={false}
+                          proposed={proposedPaths.has(fd.p)}
+                          invalid={null}
                           disabled={!canEdit || !canEditField(fd.p)}
                           onChange={v => setField(fd.p, v)}
                         />

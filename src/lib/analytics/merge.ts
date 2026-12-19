@@ -13,7 +13,7 @@ const entered = (state: Pick<BdtState, 'f' | 'fieldMeta'>, p: string) => !!Strin
 /** How each mapped field should be shown for the latest result. Display only; never changes values. */
 export function analyticsOverlay(state: Pick<BdtState, 'f' | 'fieldMeta'>, result: AnalyticsResult): Overlay {
   const out: Overlay = {};
-  if (result.state === 'idle' || result.state === 'invalid') return out;
+  if (result.state === 'idle' || result.state === 'invalid' || result.state === 'no_profile') return out;
   const paths = fieldPaths(spreadBasis(state.f));
   for (const [name, p] of Object.entries(paths) as [FieldName, string][]) {
     const has = entered(state, p);

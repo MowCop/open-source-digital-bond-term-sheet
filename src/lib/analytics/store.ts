@@ -1,4 +1,5 @@
 import { requestSignature } from './request';
+import { isNoDefaultProfile } from './profile';
 import { IDLE, LOADING, type AdapterReply, type AnalyticsRequest, type AnalyticsResult } from './types';
 
 /**
@@ -27,7 +28,7 @@ export function resetAnalytics() { slots.forEach(s => { clearTimeout(s.timer); s
 
 function toResult(reply: AdapterReply): AnalyticsResult {
   if ('ok' in reply) return { state: 'ok', response: reply.response, at: new Date().toISOString() };
-  if ('invalid' in reply) return { state: 'invalid', detail: reply.detail };
+  if ('invalid' in reply) return isNoDefaultProfile(reply.detail) ? { state: 'no_profile', detail: reply.detail } : { state: 'invalid', detail: reply.detail };
   return { state: 'unavailable', reason: reply.reason };
 }
 async function run(s: Slot, dealId: string, tranche: string, request: AnalyticsRequest, now: () => number) {

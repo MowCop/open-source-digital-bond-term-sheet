@@ -59,10 +59,28 @@ The only caller is the `analytics` adapter (session check, API key from secrets,
 - **Disagree:** an entered value the service disagrees with is kept; the service value shows beside the field ("QuantLib …") and the checker adds a warning that opens the field. No "Try to fix".
 - **Calculated values:** fill only empty fields, held beside the field (never in the BDT value), marked "Calculated", replaced on every new answer, stored with the service stamp (engine, calendar and profile versions, input hash, request id). They stay out of Messages, alerts and XML until a banker presses Confirm.
 - **Settlement:** new issues are outside the T+1 mandates and settle on the cycle agreed at pricing, so a new-issue settlement later than T+1 is never an error or warning, whichever way the switch is set. T+n is a profile default only; the service returns an info item when the entered settlement differs. Secondary-market standard cycles are effective-dated data used only for secondary trades and prices. Full rules: [Settlement cycles](settlement-cycles.md).
-- **Profiles:** USD + SEC registered → USD-SEC-CORP; USD + supranational/sovereign/national issuer → USD-SSA; EUR → EUR-EUROBOND; GBP → GBP-EUROBOND; banker override per tranche. No profile (USD 144A/Reg S corporates, other currencies, zero coupon) → no calculation and no warning.
+- **Issuer segments and profiles (contract 1.2.0, service v0.3.0):** the request carries `issuer_segment`, `currency` and, for Financials, `covered_bond`; `profile_id` is sent only when the banker has picked an override in the Analytics panel. The service chooses the default profile: USD financials/corporates → USD-SEC-CORP; USD SSA/sovereign → USD-SSA; USD muni → USD-MUNI; EUR financials/corporates/SSA/sovereign/muni → EUR-EUROBOND; EUR covered → EUR-COVERED; GBP any → GBP-EUROBOND (also `segment_map` from `GET /v1/profiles`). The app holds no copy of this map and never picks a profile. On 422 "no default profile" the panel shows "Choose a profile" and the checker adds the warning "Analytics profile not chosen".
+- **Covered bonds:** flagged by the BDT Regulatory capital label (COVERED / STRUCTURED_COVERED). "Extended maturity date" (x:extendedMaturityDate, Interest section, shown for covered or extendible maturities) is sent as `extended_maturity_date`; the service prices to the scheduled maturity and returns an info item, or a red item if the extension is not after maturity.
+- **US munis:** the coupon is set by the structure (often 5% premium bonds). The service never suggests a coupon from the yield: the coupon stays Pending until entered and premium prices are not flagged.
 - **Fallback:** secrets `ANALYTICS_BASE_URL` / `ANALYTICS_API_KEY` missing, timeout, unreachable, 5xx or bad key → empty calculated fields show "Pending", one warning "Analytics unavailable", no value is calculated in the app as a substitute; the old checks above still run while the switch is off.
 - **Panels:** scenarios (±5/±10 bp yield and price) and the coupon schedule with moved dates and the service's reason, per tranche on Deal term sheets; never saved.
 - **Always in the app (not behind the switch):** benchmark & currency pairing (EUR vs Bund/DBR/OBL/Bobl; USD vs US Treasuries; GBP vs Gilts; CHF vs Eidgenossen; JPY vs JGBs), governing law compatibility, date order (pricing ≤ issue, settlement after pricing, maturity after issue/settlement), day count vs interest type, denomination, identifiers.
+
+### 2-seg. Issuer segments
+One definition, `src/lib/issuerSegments.ts`, used for profile selection, Deal Checker rules, filters, EDGAR intake and Co-Pilot:
+
+| Segment | Service code | Covers |
+|---|---|---|
+| Financials | `financials` | Banks, insurers, finance companies, including covered bonds |
+| Corporates | `corporates` | Non-bank |
+| Agencies and Supranationals | `ssa` | For example EIB, World Bank, KfW |
+| Sovereigns | `sovereign` | |
+| Munis | `muni` | Including local and regional government |
+
+- **Field:** "Issuer segment" (x:issuerSegment) at deal level, in the Parties section. BDT 2.0 has no segment element; the BDT issuer Party type is reused as the default.
+- **Party type → segment:** FINANCIALINSTITUTION → Financials; CORPORATION → Corporates; SUPRANATIONAL → Agencies and Supranationals; SOVEREIGN → Sovereigns; MUNICIPAL, PROVINCE, STATE, COUNTY → Munis. NATIONAL and PARTNERSHIP are ambiguous and give no segment (awaiting Karl's decision). Agencies have no BDT party type and are always chosen in the field. The entered field always wins.
+- **Rule:** a covered bond whose segment is not Financials → warning.
+- **EDGAR:** a record that states `deal.issuer_segment` (financials, corporates, ssa, sovereign) proposes the field; otherwise the review shows the open question "Issuer segment". US munis are not SEC-registered and are not on EDGAR (MSRB EMMA), so `muni` is never proposed.
 
 ### 2a. Floating-rate conventions (when Interest type is FLOATING)
 - **Day count vs currency:** ACT/360 for EUR, USD, CHF; ACT/365F for GBP, CAD, AUD; ACT/360 or ACT/365F for JPY (warning otherwise).

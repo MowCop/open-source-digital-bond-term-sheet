@@ -1002,7 +1002,7 @@ export function validateDeal(
           ? { ...r, severity: 'info' as Severity, detail: `${r.detail} (Informational until pricing — deal is at ${stage}.)` }
           : r,
       )
-    : results;
+    : [...results]; // a copy: clearing `results` below must not empty the list from Books Closed onward
   results.length = 0;
   results.push(...softened);
 

@@ -4,6 +4,8 @@ import { spawnSync } from 'node:child_process';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { mapEdgarRecord, edgarStage, fillProposals, type EdgarPayload, type EdgarMapping } from '@/lib/taxonomy/edgarCrosswalk';
+import { EDGAR_SEGMENTS } from '@/lib/taxonomy/edgarCrosswalk';
+import { ISSUER_SEGMENTS } from '@/lib/issuerSegments';
 import { matchPreliminaries, type MatchRecord } from '@/lib/taxonomy/edgarMatch';
 import { matchTrancheTargets, applyTrancheValue, laterTrancheGroups } from '@/lib/edgarTrancheReview';
 import { identifierChecks, validCUSIP } from '@/lib/conventionChecks';
@@ -262,5 +264,17 @@ describe('later EDGAR tranches go through review, matched by CUSIP then maturity
     const groups = laterTrancheGroups(mapEdgarRecord(p), p, 'EDGAR FWP x');
     expect(groups.every(x => x.edgarIndex > 0)).toBe(true);
     expect(groups.length).toBe(Math.max(0, p.tranches.length - 1));
+  });
+  it('tags an EDGAR deal with one of four segments when the record states it, and asks otherwise (munis are not on EDGAR)', () => {
+    const base = { filing: { accession: '0000000000-26-000001', form: 'FWP', filing_date: '2026-12-09', company: 'Acme Inc' }, verdict: { stage: 'final' as const }, tranches: [] };
+    const tagged = mapEdgarRecord({ ...base, deal: { issuer: 'Acme Inc', issuer_segment: 'financials' } });
+    expect(tagged.proposals).toContainEqual(expect.objectContaining({ path: 'x:issuerSegment', value: 'FINANCIALS' }));
+    expect(Object.keys(EDGAR_SEGMENTS)).toEqual(ISSUER_SEGMENTS.filter(s => s.id !== 'muni').map(s => s.id));
+    expect(Object.values(EDGAR_SEGMENTS)).toEqual(ISSUER_SEGMENTS.filter(s => s.id !== 'muni').map(s => s.code));
+    for (const deal of [{ issuer: 'Acme Inc' }, { issuer: 'City of X', issuer_segment: 'muni' }]) {
+      const m = mapEdgarRecord({ ...base, deal });
+      expect(m.proposals.some(x => x.path === 'x:issuerSegment')).toBe(false);
+      expect(m.openQuestions).toContainEqual(expect.objectContaining({ label: 'Issuer segment' }));
+    }
   });
 });

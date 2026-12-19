@@ -74,3 +74,17 @@ Deno.test('rejects callers without a session, without deal access, and unknown f
   assertEquals((await handle(post({ deal_id: 'deal1', request: REQUEST }), deps({ canAccessDeal: async () => false }).d)).status, 403);
   assertEquals((await handle(post({ deal_id: 'deal1', request: { ...REQUEST, sql: 'x' } }), deps().d)).status, 400);
 });
+
+Deno.test('contract 1.2.0: segment, currency and covered flag pass through without a profile, and a no-default-profile 422 comes back as invalid', async () => {
+  const sent: Record<string, unknown>[] = [];
+  const { profile_id: _p, ...noProfile } = REQUEST as Record<string, unknown>;
+  const request = { ...noProfile, issuer_segment: 'financials', currency: 'EUR', covered_bond: true, extended_maturity_date: '2037-12-15' };
+  const { d } = deps({ fetch: (async (_u: string, init: RequestInit) => { sent.push(JSON.parse(String(init.body))); return new Response(JSON.stringify(OK), { status: 200 }); }) as typeof fetch });
+  const r = await (await handle(post({ deal_id: 'deal1', tranche: '', request }), d)).json();
+  assertEquals(r.ok, true); assertEquals(sent[0], request); assert(!('profile_id' in sent[0]));
+  const none = deps({ fetch: (async () => new Response(JSON.stringify({ detail: 'no default profile for segment corporates and currency AUD' }), { status: 422 })) as typeof fetch });
+  const n = await (await handle(post({ deal_id: 'deal1', tranche: '', request: { ...noProfile, issuer_segment: 'corporates', currency: 'AUD' } }), none.d)).json();
+  assertEquals(n.invalid, true); assert(/no default profile/.test(n.detail));
+  const bad = await handle(post({ deal_id: 'deal1', tranche: '', request: { ...noProfile, issuer_segment: 'banks' } }), d);
+  assertEquals(bad.status, 400);
+});

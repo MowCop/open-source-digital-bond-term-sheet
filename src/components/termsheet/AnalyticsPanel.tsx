@@ -1,6 +1,7 @@
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { useAnalyticsResult } from '@/hooks/useTrancheAnalytics';
-import { PROFILES, autoProfile, type AnalyticsField, type FieldName } from '@/lib/analytics';
+import { PROFILES, type AnalyticsField, type FieldName } from '@/lib/analytics';
+import { issuerSegment, segmentLabel } from '@/lib/issuerSegments';
 import type { BdtState } from '@/lib/bdt-bridge';
 
 const AUTO = '__auto__';
@@ -13,7 +14,7 @@ export default function AnalyticsPanel({ dealId, trancheKey, label, state, profi
   dealId: string; trancheKey: string; label: string; state: Pick<BdtState, 'f' | 'parties'>; profile?: string; canEdit: boolean; onProfile: (p: string | undefined) => void;
 }) {
   const result = useAnalyticsResult(dealId, trancheKey);
-  const auto = autoProfile(state);
+  const segment = segmentLabel(issuerSegment(state)?.segment);
   const ok = result.state === 'ok' ? result.response : null;
   const down = result.state === 'unavailable' || result.state === 'loading';
   return (
@@ -23,10 +24,13 @@ export default function AnalyticsPanel({ dealId, trancheKey, label, state, profi
         <Select value={profile || AUTO} disabled={!canEdit} onValueChange={v => onProfile(v === AUTO ? undefined : v)}>
           <SelectTrigger className="h-8 w-64" aria-label={`Tranche ${label} analytics profile`}><SelectValue /></SelectTrigger>
           <SelectContent>
-            <SelectItem value={AUTO}>{auto ? `Auto · ${PROFILES.find(p => p.id === auto)?.label}` : 'No profile'}</SelectItem>
+            <SelectItem value={AUTO}>Auto</SelectItem>
             {PROFILES.map(p => <SelectItem key={p.id} value={p.id}>{p.label}</SelectItem>)}
           </SelectContent>
         </Select>
+        {segment && <span className="text-xs text-muted-foreground">{segment}</span>}
+        {!profile && ok?.stamp?.profile_id && <span className="text-xs text-muted-foreground">{PROFILES.find(p => p.id === ok.stamp.profile_id)?.label ?? ok.stamp.profile_id}</span>}
+        {result.state === 'no_profile' && <span className="text-xs text-warning" role="status">Choose a profile</span>}
         {result.state === 'unavailable' && <span className="text-xs text-warning" role="status">Analytics unavailable</span>}
         {result.state === 'invalid' && <span className="text-xs text-warning" role="status">{result.detail}</span>}
         {ok?.stamp?.engine && <span className="ml-auto text-[10px] text-muted-foreground">{[ok.stamp.engine, ok.stamp.engine_version, ok.stamp.calendar_version && `calendar ${ok.stamp.calendar_version}`].filter(Boolean).join(' · ')}</span>}

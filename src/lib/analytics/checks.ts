@@ -12,6 +12,7 @@ export function analyticsChecks(state: Pick<BdtState, 'f' | 'fieldMeta'>, result
   const pre = tranche ? `Tranche ${tranche}: ` : '';
   if (result.state === 'unavailable') return [{ l: 'warn', src: 'analytics', t: UNAVAILABLE }];
   if (result.state === 'invalid') return [{ l: 'warn', src: 'analytics', t: `${pre}Analytics input rejected`, d: result.detail }];
+  if (result.state === 'no_profile') return [{ l: 'warn', src: 'analytics', t: `${pre}Analytics profile not chosen`, d: result.detail }];
   if (result.state !== 'ok') return [];
   const out: CheckItem[] = result.response.checks.map(c => ({
     l: LEVEL[c.level] ?? 'warn', src: 'analytics' as const, t: `${pre}${c.message}`, d: c.id, ...(c.level === 'info' ? { info: true } : {}),
