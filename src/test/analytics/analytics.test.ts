@@ -1,0 +1,186 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { P, unifiedChecks, type BdtState } from '@/lib/bdt-bridge';
+import { externalState, confirmExpected, fieldRecord } from '@/lib/fieldStatus';
+import {
+  A, analyticsChecks, analyticsOverlay, analyticsRequest, autoProfile, chooseProfile, dedupeUnavailable, getAnalytics, requestAnalytics,
+  resetAnalytics, setAnalyticsTransport, withCalculated, type AdapterReply, type AnalyticsRequest, type AnalyticsResponse, type AnalyticsResult,
+} from '@/lib/analytics';
+import { validateDeal } from '@/lib/bondValidator';
+
+const STAMP = { contract_version: '1', service_version: '1.0.0', engine: 'QuantLib', engine_version: '1.36', profile_id: 'USD-SEC-CORP', profiles_version: '3', calendar_version: '2026.2', input_hash: 'h-1', request_id: 'deal-A-1' };
+const state = (f: Record<string, string>, extra: Partial<BdtState> = {}) => ({
+  stage: 5, f: { [P.currency]: 'USD', [P.interestType]: 'FIXED', 'IssuanceDataGroup/Issuance/SellingRestrictions/SEC_Registered': 'true', 'x:spreadConvention': 'UST', ...f },
+  parties: [{ PartyName: 'Acme Inc', Roles: ['ISSUER'], PartyType: 'CORPORATION' }], ids: [], ratings: [], docs: [], contacts: [], ...extra,
+} as unknown as BdtState);
+const response = (fields: AnalyticsResponse['fields'], over: Partial<AnalyticsResponse> = {}): AnalyticsResponse => ({ fields, schedule: [], checks: [], scenarios: [], conventions: {}, stamp: STAMP, ...over });
+const ok = (r: AnalyticsResponse): AnalyticsResult => ({ state: 'ok', response: r, at: '2026-12-19T10:00:00.000Z' });
+const PRICED = { [P.pricingDate]: '2026-12-08', [P.maturityDate]: '2036-12-15', [A.benchmarkYield]: '4.10', [P.spreadToBenchmark]: '120', [P.nominalAmount]: '750000000' };
+
+describe('request mapping', () => {
+  it('maps a USD SEC-registered fixed tranche and sends only what is recorded', () => {
+    const r = analyticsRequest(state(PRICED), { dealId: 'deal', tranche: 'A', uuid: 'u' })!;
+    expect(r).toEqual({ request_id: 'deal-A-u', profile_id: 'USD-SEC-CORP', coupon_type: 'fixed', spread_basis: 'government', pricing_date: '2026-12-08', maturity_date: '2036-12-15', face_amount: 750000000, reference_rate: 4.1, spread_bp: 120, scenarios_bp: [-10, -5, 5, 10] });
+    expect(r).not.toHaveProperty('coupon'); expect(r).not.toHaveProperty('reoffer_yield');
+  });
+  it('chooses the profile from currency and market, and lets the banker override it', () => {
+    expect(autoProfile(state({ [P.currency]: 'EUR' }))).toBe('EUR-EUROBOND');
+    expect(autoProfile(state({ [P.currency]: 'GBP' }))).toBe('GBP-EUROBOND');
+    expect(autoProfile(state({}, { parties: [{ PartyName: 'IBRD', Roles: ['ISSUER'], PartyType: 'SUPRANATIONAL' }] as never }))).toBe('USD-SSA');
+    const regS = state({ 'IssuanceDataGroup/Issuance/SellingRestrictions/SEC_Registered': '' });
+    expect(autoProfile(regS)).toBeNull();                       // 144A / Reg S corporate: no automatic profile
+    expect(autoProfile(state({ [P.currency]: 'AUD' }))).toBeNull();
+    expect(analyticsRequest({ ...regS, f: { ...regS.f, ...PRICED } }, { dealId: 'd', tranche: 'A' })).toBeNull();
+    expect(chooseProfile(regS, 'USD-SEC-CORP')).toBe('USD-SEC-CORP');
+    expect(chooseProfile(regS, 'made-up')).toBeNull();
+  });
+  it('uses mid-swaps fields for an MS basis and the floating margin for an FRN, never a guessed rate', () => {
+    const ms = analyticsRequest(state({ [P.currency]: 'EUR', 'x:spreadConvention': 'MS', [P.midSwapRate]: '2.85', [P.spreadToMS]: '82', [P.maturityDate]: '2033-01-15' }), { dealId: 'd', tranche: 'A', uuid: 'u' })!;
+    expect(ms).toMatchObject({ profile_id: 'EUR-EUROBOND', spread_basis: 'mid_swaps', reference_rate: 2.85, spread_bp: 82 });
+    const frn = analyticsRequest(state({ [P.interestType]: 'FLOATING', 'x:referenceRate': 'SOFR', [A.margin]: '95', [P.maturityDate]: '2051-12-15' }), { dealId: 'd', tranche: 'C', uuid: 'u' })!;
+    expect(frn).toMatchObject({ coupon_type: 'floating', spread_basis: 'floating', spread_bp: 95 });
+    expect(frn).not.toHaveProperty('reference_rate');
+    expect(analyticsRequest(state({ [P.interestType]: 'FLOATING', [A.refLevel]: '4.32', [A.margin]: '95' }), { dealId: 'd', tranche: 'C' })).toMatchObject({ reference_rate: 4.32 });
+  });
+  it('passes an agreed T+5 settlement as an override and makes no call with nothing to price', () => {
+    expect(analyticsRequest(state({ ...PRICED, 'x:settlementBasis': 'T+5, delivery versus payment' }), { dealId: 'd', tranche: 'A' })!.overrides).toEqual({ settlement_days: 5 });
+    expect(analyticsRequest(state({}), { dealId: 'd', tranche: 'A' })).toBeNull();
+  });
+});
+
+describe('provenance', () => {
+  const answer = response({
+    reoffer_yield: { value: 5.3, source: 'calculated', status: 'ok' },
+    coupon: { value: 5.25, source: 'calculated', status: 'ok' },
+    issue_price: { value: 99.612, source: 'calculated', status: 'ok' },
+    reference_rate: { value: 4.1, source: 'entered', status: 'ok' },
+    modified_duration: { value: 7.71, source: 'calculated', status: 'ok' },
+  });
+  it('fills only empty fields and never overwrites an entered or document value', () => {
+    const s = state({ ...PRICED, [P.coupon]: '5.375' });
+    const out = withCalculated(s, ok(answer));
+    expect(out.f).toEqual(s.f);                                   // values untouched
+    expect(out.f[P.reofferYield]).toBeUndefined();
+    expect(out.fieldMeta![P.reofferYield]).toMatchObject({ status: 'expected', suggestion: '5.3', calc: true });
+    expect(out.fieldMeta![P.issuePrice]).toMatchObject({ suggestion: '99.612', calc: true });
+    expect(out.fieldMeta?.[P.coupon]).toBeUndefined();            // entered coupon keeps its own record
+    expect(out.fieldMeta?.[A.benchmarkYield]).toBeUndefined();
+    const doc = withCalculated({ ...s, f: { ...s.f, [P.reofferYield]: '5.31' }, fieldMeta: { [P.reofferYield]: { status: 'set', source: 'Document: OM.pdf', by: 'u', at: '' } } } as BdtState, ok(answer));
+    expect(doc.f[P.reofferYield]).toBe('5.31');
+    expect(doc.fieldMeta![P.reofferYield].source).toBe('Document: OM.pdf');
+  });
+  it('stores the service stamp with every calculated value', () => {
+    const rec = withCalculated(state(PRICED), ok(answer)).fieldMeta![P.reofferYield];
+    expect(rec.stamp).toEqual(STAMP);
+    expect(rec.source).toBe('IssuePort Analytics · deal-A-1');
+    expect(rec.at).toBe('2026-12-19T10:00:00.000Z');
+  });
+  it('updates a calculated value automatically and drops it when the service stops calculating it', () => {
+    const first = withCalculated(state(PRICED), ok(answer));
+    const next = withCalculated(first, ok(response({ reoffer_yield: { value: 5.35, source: 'calculated', status: 'ok' } }, { stamp: { ...STAMP, input_hash: 'h-2' } })));
+    expect(next.fieldMeta![P.reofferYield]).toMatchObject({ suggestion: '5.35', stamp: { input_hash: 'h-2' } });
+    expect(next.fieldMeta?.[P.coupon]).toBeUndefined();
+    expect(withCalculated(first, ok(answer))).toBe(first);         // same answer: nothing changes
+  });
+  it('keeps calculated values out of Messages, alerts and XML until a banker confirms them', () => {
+    const calc = withCalculated(state(PRICED), ok(answer));
+    expect(externalState(calc).f[P.reofferYield]).toBeUndefined();
+    const confirmed = confirmExpected(calc, P.reofferYield, 'banker-1');
+    expect(confirmed.f[P.reofferYield]).toBe('5.3');
+    expect(fieldRecord(confirmed, P.reofferYield)).toMatchObject({ status: 'set', source: 'IssuePort Analytics · deal-A-1' });
+    expect(externalState(confirmed).f[P.reofferYield]).toBe('5.3');
+  });
+  it('on disagree keeps the entered value, shows the service value beside it and turns the checker amber', () => {
+    const s = state({ ...PRICED, [P.reofferYield]: '5.40' });
+    const r = ok(response({ reoffer_yield: { value: 5.4, source: 'entered', status: 'disagree', calculated_value: 5.3, note: 'reference + spread' } }));
+    expect(withCalculated(s, r).f[P.reofferYield]).toBe('5.40');
+    expect(withCalculated(s, r).fieldMeta?.[P.reofferYield]).toBeUndefined();
+    expect(analyticsOverlay(s, r)[P.reofferYield]).toEqual({ kind: 'disagree', value: '5.3', note: 'reference + spread' });
+    const checks = analyticsChecks(s, r);
+    expect(checks).toEqual([{ l: 'warn', src: 'analytics', path: P.reofferYield, t: 'Reoffer yield differs from the calculated value', d: 'Entered 5.40 · Calculated 5.3 · reference + spread' }]);
+  });
+});
+
+describe('fallback', () => {
+  it.each(['not_configured', 'timeout', 'unreachable', 'upstream_error'] as const)('shows calculated fields as pending when the service is %s', (reason) => {
+    const s = state({ ...PRICED, [P.coupon]: '5.25' }), down: AnalyticsResult = { state: 'unavailable', reason };
+    const o = analyticsOverlay(s, down);
+    expect(o[P.reofferYield]).toEqual({ kind: 'pending' });
+    expect(o[P.issuePrice]).toEqual({ kind: 'pending' });
+    expect(o[P.coupon]).toBeUndefined();                           // entered: not pending
+    expect(withCalculated(s, down)).toBe(s);                       // nothing guessed, nothing written
+    expect(analyticsChecks(s, down)).toEqual([{ l: 'warn', src: 'analytics', t: 'Analytics unavailable' }]);
+  });
+  it('shows one "Analytics unavailable" item however many tranches are waiting', () => {
+    const down: AnalyticsResult = { state: 'unavailable', reason: 'timeout' };
+    expect(dedupeUnavailable([...analyticsChecks(state({}), down), ...analyticsChecks(state({}), down, 'B')])).toHaveLength(1);
+  });
+  it('maps service checks red, amber and info onto the traffic light', () => {
+    const r = ok(response({}, { checks: [{ id: 'coupon.stub', level: 'red', message: 'First coupon is before settlement' }, { id: 'px.round', level: 'amber', message: 'Issue price rounding differs' }, { id: 'settle.tn', level: 'info', message: 'Settlement T+5 differs from profile default T+1' }] }));
+    expect(analyticsChecks(state({}), r, 'B').map(c => [c.l, c.t, c.info ?? false])).toEqual([
+      ['fail', 'Tranche B: First coupon is before settlement', false], ['warn', 'Tranche B: Issue price rounding differs', false], ['pass', 'Tranche B: Settlement T+5 differs from profile default T+1', true]]);
+  });
+});
+
+describe('settlement', () => {
+  it('does not flag T+5 on a new USD issue, in the validator or the unified checks', () => {
+    const { results } = validateDeal({ currency: 'USD', issueDate: '2026-12-08', pricingDate: '2026-12-08', settlementDate: '2026-12-15', maturityDate: '2036-12-15', tenor: '10Y', interestType: 'FIXED' } as never);
+    expect(results.filter(r => /settlement|business|tenor|calendar/i.test(`${r.id} ${r.title}`))).toEqual([]);
+    const items = unifiedChecks(state({ [P.pricingDate]: '2026-12-08', [P.settlementDate]: '2026-12-15', [P.maturityDate]: '2036-12-13' }), undefined, '10Y').filter(c => c.l !== 'pass');
+    expect(items.filter(c => /settlement|business day|tenor/i.test(c.t))).toEqual([]);
+  });
+});
+
+describe('calling the adapter', () => {
+  const req = (spread: number): AnalyticsRequest => ({ request_id: `d-A-${spread}`, profile_id: 'USD-SEC-CORP', coupon_type: 'fixed', spread_bp: spread, scenarios_bp: [] });
+  const reply = (y: number): AdapterReply => ({ ok: true, edge_ms: 5, response: response({ reoffer_yield: { value: y, source: 'calculated', status: 'ok' } }) });
+  beforeEach(() => { vi.useFakeTimers(); resetAnalytics(); });
+  afterEach(() => { setAnalyticsTransport(null); vi.useRealTimers(); });
+
+  it('debounces field changes into one call', async () => {
+    const transport = vi.fn(async (_body: { request: AnalyticsRequest }, _signal: AbortSignal) => reply(5.3)); setAnalyticsTransport(transport);
+    requestAnalytics('d', '', req(118)); requestAnalytics('d', '', req(119)); requestAnalytics('d', '', req(120));
+    expect(transport).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(300);
+    expect(transport).toHaveBeenCalledTimes(1);
+    expect(transport.mock.calls[0][0].request.spread_bp).toBe(120);
+    requestAnalytics('d', '', req(120));                             // unchanged inputs: no second call
+    await vi.advanceTimersByTimeAsync(300);
+    expect(transport).toHaveBeenCalledTimes(1);
+  });
+  it('never lets an older answer overwrite a newer one', async () => {
+    const release: Record<number, (r: AdapterReply) => void> = {}, aborted: number[] = [];
+    setAnalyticsTransport((body, signal) => new Promise(res => { const n = body.request.spread_bp!; signal.addEventListener('abort', () => aborted.push(n)); release[n] = res; }));
+    requestAnalytics('d', '', req(120)); await vi.advanceTimersByTimeAsync(300);
+    requestAnalytics('d', '', req(115)); await vi.advanceTimersByTimeAsync(300);
+    expect(aborted).toEqual([120]);                                  // the stale request is cancelled
+    release[115](reply(5.25)); await vi.advanceTimersByTimeAsync(0);
+    release[120](reply(5.3)); await vi.advanceTimersByTimeAsync(0);  // the old answer arrives last
+    const r = getAnalytics('d');
+    expect(r.state === 'ok' && r.response.fields.reoffer_yield?.value).toBe(5.25);
+  });
+  it('falls back when secrets are missing, the service is down or the call throws, and keeps tranches apart', async () => {
+    const unset = vi.fn(async (): Promise<AdapterReply> => ({ unavailable: true, reason: 'not_configured' }));
+    setAnalyticsTransport(unset);
+    requestAnalytics('d', '', req(120)); await vi.advanceTimersByTimeAsync(300);
+    requestAnalytics('d', 't2', req(95)); await vi.advanceTimersByTimeAsync(300);
+    expect(getAnalytics('d')).toEqual({ state: 'unavailable', reason: 'not_configured' });
+    expect(getAnalytics('d', 't2')).toEqual({ state: 'unavailable', reason: 'not_configured' });
+    expect(unset).toHaveBeenCalledTimes(1);                          // secrets missing: not asked again for every tranche
+    resetAnalytics();
+    setAnalyticsTransport(async (b) => (b.tranche === 't2' ? reply(4.9) : { unavailable: true, reason: 'upstream_error' }));
+    requestAnalytics('d', '', req(120)); requestAnalytics('d', 't2', req(95));
+    await vi.advanceTimersByTimeAsync(300);
+    expect(getAnalytics('d')).toEqual({ state: 'unavailable', reason: 'upstream_error' });
+    expect(getAnalytics('d', 't2').state).toBe('ok');
+    resetAnalytics();
+    setAnalyticsTransport(async () => { throw new Error('network'); });
+    requestAnalytics('d', '', req(121)); await vi.advanceTimersByTimeAsync(300);
+    expect(getAnalytics('d')).toEqual({ state: 'unavailable', reason: 'unreachable' });
+    resetAnalytics();
+    setAnalyticsTransport(async () => ({ unavailable: true, reason: 'timeout' }));
+    requestAnalytics('d', '', req(122)); await vi.advanceTimersByTimeAsync(300);
+    expect(getAnalytics('d')).toEqual({ state: 'unavailable', reason: 'timeout' });
+    requestAnalytics('d', '', null);
+    expect(getAnalytics('d').state).toBe('idle');
+  });
+});

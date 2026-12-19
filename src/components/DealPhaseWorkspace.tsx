@@ -29,7 +29,7 @@ export default function DealPhaseWorkspace({deal,phase,children,intake,ws,dirty,
   const [liveChecks,setLiveChecks]=useState(()=>getLiveChecks(deal.id)??[]);
   useEffect(()=>onLiveChecks(id=>{if(id===deal.id)setLiveChecks(getLiveChecks(id)??[]);}),[deal.id]);
   useEffect(()=>{if(!full)return;const close=(e:KeyboardEvent)=>{if(e.key==='Escape'&&!document.querySelector('[role="dialog"]'))setFull(false);};window.addEventListener('keydown',close);return()=>window.removeEventListener('keydown',close);},[full]);
-  const checks=useMemo(()=>[...unifiedChecks(st),...(ws?.tranches.slice(1).flatMap((_,i)=>unifiedChecks(trancheBdtState(st,ws,i+1)))??[]),...liveChecks.filter(c=>c.src==='gleif'||c.src==='openfigi')],[deal.bdtState,ws,liveChecks]);
+  const checks=useMemo(()=>[...unifiedChecks(st),...(ws?.tranches.slice(1).flatMap((_,i)=>unifiedChecks(trancheBdtState(st,ws,i+1)))??[]),...liveChecks.filter(c=>c.src==='gleif'||c.src==='openfigi'||c.src==='analytics')],[deal.bdtState,ws,liveChecks]);
   useEffect(()=>{if(!assign)return;void supabase.from('profiles').select('user_id,name').eq('status','approved').then(({data})=>setPeople((data??[]).map(p=>({user_id:p.user_id,name:p.name??'Deal member'}))));},[assign]);
   const openEditor=(tab?:string)=>{setFull(true);onEditorOpen(tab);};
   return <section className="space-y-3 min-w-0" aria-label="Deal phase workspace">

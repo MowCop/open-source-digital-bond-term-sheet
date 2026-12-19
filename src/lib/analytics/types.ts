@@ -1,0 +1,61 @@
+/** IssuePort Analytics Service contract v1. Pure types: no React, no Cloud imports. */
+export type ProfileId = 'USD-SEC-CORP' | 'USD-SSA' | 'EUR-EUROBOND' | 'GBP-EUROBOND';
+export const PROFILES: { id: ProfileId; label: string }[] = [
+  { id: 'USD-SEC-CORP', label: 'USD SEC-registered corporate' },
+  { id: 'USD-SSA', label: 'USD SSA' },
+  { id: 'EUR-EUROBOND', label: 'EUR Eurobond' },
+  { id: 'GBP-EUROBOND', label: 'GBP Eurobond' },
+];
+export type SpreadBasis = 'government' | 'mid_swaps' | 'floating';
+export const SCENARIOS_BP = [-10, -5, 5, 10];
+
+export interface AnalyticsRequest {
+  request_id: string;
+  profile_id: ProfileId;
+  coupon_type: 'fixed' | 'floating';
+  spread_basis?: SpreadBasis;
+  pricing_date?: string; settlement_date?: string; maturity_date?: string; first_coupon_date?: string;
+  face_amount?: number; fees_pct?: number;
+  reference_rate?: number; spread_bp?: number; reoffer_yield?: number; coupon?: number; issue_price?: number;
+  overrides?: { day_count?: string; frequency?: number; settlement_days?: number; calendars?: string[] };
+  scenarios_bp: number[];
+}
+export type FieldName = 'settlement_date' | 'first_coupon_date' | 'tenor_years' | 'reference_rate' | 'spread_bp' | 'reoffer_yield'
+  | 'coupon' | 'issue_price' | 'issue_price_rounded' | 'modified_duration' | 'dv01' | 'gross_proceeds' | 'net_proceeds';
+export interface AnalyticsField {
+  value: number | string | null;
+  source: 'entered' | 'calculated';
+  status: 'ok' | 'disagree' | 'pending' | 'not_applicable';
+  calculated_value?: number | string | null;
+  note?: string;
+}
+export interface ScheduleRow { accrual_start: string; accrual_end: string; unadjusted_payment: string; payment_date: string; adjusted: boolean; reason?: string | null }
+export interface ServiceCheck { id: string; level: 'red' | 'amber' | 'info'; message: string }
+export interface Scenario { spread_move_bp: number; reoffer_yield: number | null; price: number | null }
+export interface AnalyticsStamp {
+  contract_version?: string; service_version?: string; engine?: string; engine_version?: string; image_digest?: string;
+  profile_id?: string; profiles_version?: string; calendar_version?: string; input_hash?: string; request_id?: string;
+}
+export interface AnalyticsResponse {
+  fields: Partial<Record<FieldName, AnalyticsField>>;
+  schedule: ScheduleRow[];
+  checks: ServiceCheck[];
+  scenarios: Scenario[];
+  conventions: Record<string, unknown>;
+  stamp: AnalyticsStamp;
+}
+export type UnavailableReason = 'not_configured' | 'timeout' | 'unreachable' | 'upstream_error' | 'unauthorized';
+/** What the DTS knows about one tranche. `idle` = nothing to calculate (no profile or no inputs). */
+export type AnalyticsResult =
+  | { state: 'idle' }
+  | { state: 'loading' }
+  | { state: 'ok'; response: AnalyticsResponse; at: string }
+  | { state: 'unavailable'; reason: UnavailableReason }
+  | { state: 'invalid'; detail: string };
+export const IDLE: AnalyticsResult = { state: 'idle' };
+export const LOADING: AnalyticsResult = { state: 'loading' };
+/** What the adapter returns to the browser. */
+export type AdapterReply =
+  | { ok: true; response: AnalyticsResponse; edge_ms: number; recorded?: boolean }
+  | { unavailable: true; reason: UnavailableReason; edge_ms?: number; recorded?: boolean }
+  | { invalid: true; detail: string; edge_ms?: number; recorded?: boolean };

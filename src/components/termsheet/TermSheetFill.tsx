@@ -1,4 +1,6 @@
 import { FieldStatusProvider, FieldStatusSummary } from './FieldStatusContext';
+import { useAnalyticsResult } from '@/hooks/useTrancheAnalytics';
+import { analyticsOverlay, withCalculated } from '@/lib/analytics';
 import { fieldRecord, transitionField, confirmExpected, withExpected, type FieldStatus } from '@/lib/fieldStatus';
 import { useAuth } from '@/context/AuthContext';
 import PartyProposalReview from '@/components/edgar/PartyProposalReview';
@@ -121,7 +123,10 @@ export default function TermSheetFill({
     : snaps.find(s => s.stage === viewStage && (!requestedAt || new Date(s.released_at).getTime() <= new Date(requestedAt).getTime()))
       ?? snaps.find(s => s.stage === viewStage) ?? null;
   const canEdit = canEditProp && viewStage == null;
-  const wx = (s: BdtState) => withExpected(s, deal.tenor);
+  // Analytics Service values sit beside empty fields (never in `f`); stage snapshots are shown as recorded.
+  const analytics = useAnalyticsResult(deal.id);
+  const wx = (s: BdtState) => withCalculated(withExpected(s, deal.tenor), analytics);
+  const displayed = (s: BdtState) => (viewSnap ? withExpected(s, deal.tenor) : wx(s));
   const [liveState, setState] = useState<BdtState>(() => wx(dealToBdtState(deal)));
   const [dirty, setDirty] = useState(false);
   const [query, setQuery] = useState('');
@@ -461,7 +466,7 @@ export default function TermSheetFill({
   // ── render ──────────────────────────────────────────────────────────────────
 
   return (
-    <FieldStatusProvider state={wx(state)} confirm={p => { if (!canEdit || !canEditField(p)) return; setState(s=>confirmExpected(wx(s),p,actor)); setDirty(true); }}>
+    <FieldStatusProvider state={displayed(state)} analytics={viewSnap ? undefined : analyticsOverlay(state, analytics)} confirm={p => { if (!canEdit || !canEditField(p)) return; setState(s=>confirmExpected(wx(s),p,actor)); setDirty(true); }}>
     <div className="space-y-5">
       {requestedStage && snapsLoaded && viewStage !== null && !viewSnap && (
         <p role="status" className="text-xs text-primary">No saved record for {stageLabel(requestedStage)}. Showing current terms; no historical values have been created.</p>
@@ -527,7 +532,7 @@ export default function TermSheetFill({
       </div>
 
 
-      <FieldStatusSummary state={wx(state)} paths={FIELDS.filter((fd:FieldDef)=>fd.t!=='group').map((fd:FieldDef)=>fd.p)} filter={statusFilter} onFilter={setStatusFilter} />
+      <FieldStatusSummary state={displayed(state)} paths={FIELDS.filter((fd:FieldDef)=>fd.t!=='group').map((fd:FieldDef)=>fd.p)} filter={statusFilter} onFilter={setStatusFilter} />
       {/* Search + optional toggle */}
       <div className="flex flex-wrap items-center gap-2">
         <div className="relative flex-1 min-w-[200px]">

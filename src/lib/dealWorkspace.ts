@@ -21,6 +21,8 @@ export interface Tranche {
   seniority?: import("./trancheFields").Seniority;
   /** CUSIP recorded when an EDGAR value is accepted for this tranche; used to match later filings. */
   cusip?: string;
+  /** Banker's Analytics Service profile override; absent = chosen from currency and market. */
+  analyticsProfile?: string;
   values: Record<string, unknown>;
 }
 

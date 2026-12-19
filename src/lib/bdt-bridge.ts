@@ -60,7 +60,7 @@ export interface BdtState {
 }
 
 export type CheckLevel = 'pass' | 'warn' | 'fail';
-export interface CheckItem { l: CheckLevel; t: string; d?: string; src?: 'bdt' | 'vdr' | 'gleif' | 'openfigi' | 'ai'; ai?: { fieldPath: string; docValue: string; docQuote: string } }
+export interface CheckItem { l: CheckLevel; t: string; d?: string; src?: 'bdt' | 'vdr' | 'gleif' | 'openfigi' | 'ai' | 'analytics'; /** Informational item: shown, counted as passed. */ info?: boolean; /** Field this item points at. */ path?: string; ai?: { fieldPath: string; docValue: string; docQuote: string } }
 
 // ─── Canonical field paths (single source: FIELDS entries are selected by path) ──
 
@@ -413,27 +413,25 @@ export function tenorFrom(startISO: string, maturityISO: string): string {
 export const EVOLVING_UNTIL_PRICING = /Maturity|InterestRate|InterestPayment|AggregateAmount|AggregateNominalAmount|IssuePrice|Reoffer|Yield|Spread|PricingDate|SettlementDate|IssueDate|ISIN|^x:(spreadSet|priceTalk|yieldTalk|usdEquivalent|sizeIndication)/;
 
 const VDR_RULE_IDS = new Set([
-  'coupon-dates-non-business',
-  'settlement-convention',
   'benchmark-currency-mismatch',
   'governing-law-currency',
   'isin-country-mismatch',
   'common-code-format',
   'denomination-below-minimum',
   'reoffer-price-extreme',
-  'spread-yield-inconsistent',
-  'yield-coupon-gap',
 ]);
 
 const LEVEL_FROM_SEVERITY: Record<string, CheckLevel> = { error: 'fail', warning: 'warn', info: 'pass' };
 
 /**
  * THE validation surface. `checks(state)` from the vendored core runs first;
- * the VDR holiday-calendar, settlement and currency-benchmark rules are
- * appended as further entries in the same list.
+ * the VDR currency-benchmark, identifier and convention rules are appended as
+ * further entries in the same list. Calendar, settlement and pricing arithmetic
+ * comes from the Analytics Service (src/lib/analytics), added by the Deal Checker.
  */
 export function unifiedChecks(state: BdtState, alertText?: string, tenor?: string): CheckItem[] {
-  const core: CheckItem[] = (checks(state) as CheckItem[]).map(c => ({ ...c, src: 'bdt' as const }));
+  // The vendored price/coupon/yield direction check is arithmetic: the Analytics Service's "disagree" replaces it.
+  const core: CheckItem[] = (checks(state) as CheckItem[]).filter(c => !/^Price, coupon and yield /.test(c.t)).map(c => ({ ...c, src: 'bdt' as const }));
   // Evolving execution fields are never issues before pricing; at Priced the completeness check covers them.
   const idx = core.findIndex(c => / required fields are empty$|^All fields required at this stage/.test(c.t));
   if (idx >= 0) {

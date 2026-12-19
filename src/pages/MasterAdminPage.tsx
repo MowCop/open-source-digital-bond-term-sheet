@@ -13,6 +13,7 @@ import { useToast } from '@/hooks/use-toast';
 import { Loader2, Shield, Info } from 'lucide-react';
 import BankIntakeAdmin from '@/components/BankIntakeAdmin';
 import EdgarIntakeAdmin from '@/components/admin/EdgarIntakeAdmin';
+import AnalyticsLatencyAdmin from '@/components/admin/AnalyticsLatencyAdmin';
 
 type Row = {
   user_id: string;
@@ -237,6 +238,7 @@ export default function MasterAdminPage() {
       <p className="text-xs text-muted-foreground">Deactivated users lose access on next page load.</p>
       <BankIntakeAdmin />
       <EdgarIntakeAdmin />
+      <AnalyticsLatencyAdmin />
     </div>
   );
 }

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { isBusinessDay, suggestMaturity, dateChecks, tenorMonths } from './dates';
+import { dateChecks } from './dates';
 import { unifiedChecks, type BdtState } from '../bdt-bridge';
 import { withExpected, pricingCompleteness } from '../fieldStatus';
 import { buildMsgText } from '../msgFormat';
@@ -9,25 +9,16 @@ const st = (f: Record<string, string>, stage = 2, fieldMeta?: BdtState['fieldMet
 const issues = (c: { l: string; t: string }[]) => c.filter(x => x.l !== 'pass').map(x => x.t);
 
 describe('tenor and maturity', () => {
-  it('parses tenors', () => { expect(tenorMonths('10Y')).toBe(120); expect(tenorMonths('long 10Y')).toBe(120); expect(tenorMonths('5.5Y')).toBe(66); expect(tenorMonths('PNC5')).toBeNull(); });
   it('no Deal Checker issue for a 10Y tranche without maturity at IPTs', () => {
     const c = unifiedChecks(st({}, 2), undefined, '10Y').filter(x => x.l !== 'pass');
     expect(c.map(x => `${x.t} ${x.d ?? ''}`).join('\n')).not.toMatch(/maturity/i);
   });
-  it('weekend maturity is flagged', () => expect(issues(dateChecks(st({ [MAT]: '2037-01-17' }), '10Y')).join()).toMatch(/Maturity date 2037-01-17 is not a TARGET2 business day/));
-  it('holiday calendars beyond hard-coded years', () => { expect(isBusinessDay('2037-12-25', 'TARGET2')).toBe(false); expect(isBusinessDay('2036-07-04', 'US')).toBe(false); expect(isBusinessDay('2037-01-15', 'TARGET2')).toBe(true); });
-  it('suggests maturity from settlement + tenor with business-day roll', () => {
-    expect(suggestMaturity('2027-01-15', '10Y', 'EUR')!.date).toBe('2037-01-15');
-    expect(suggestMaturity('2027-01-16', '10Y', 'EUR')!.date).toBe('2037-01-16');
-    expect(suggestMaturity('2026-12-25', '10Y', 'EUR')!.date).toBe('2036-12-29'); // Thu 25th & Fri 26th TARGET2 holidays, weekend → Mon 29th
+  it('does no calendar or tenor arithmetic in the app: those checks come from the Analytics Service', () => {
+    expect(issues(dateChecks(st({ [MAT]: '2037-01-17' }), '10Y'))).toEqual([]); // a Saturday
+    expect(issues(dateChecks(st({ [SD]: '2027-01-15', [MAT]: '2034-01-16' }), '10Y'))).toEqual([]);
     const s = withExpected(st({ [SD]: '2026-12-25' }), '10Y');
-    expect(s.fieldMeta![MAT]).toMatchObject({ status: 'expected', suggestion: '2036-12-29' });
+    expect(s.fieldMeta?.[MAT]).toBeUndefined();
     expect(s.f[MAT]).toBeUndefined();
-  });
-  it('tenor/maturity mismatch flagged only when both dates exist', () => {
-    expect(issues(dateChecks(st({ [MAT]: '2034-01-16' }), '10Y'))).toEqual([]);
-    expect(issues(dateChecks(st({ [SD]: '2027-01-15', [MAT]: '2034-01-16' }), '10Y')).join()).toMatch(/inconsistent with tenor 10Y/);
-    expect(issues(dateChecks(st({ [SD]: '2027-01-15', [MAT]: '2037-01-15' }), '10Y'))).toEqual([]);
   });
   it('settlement must follow pricing', () => expect(issues(dateChecks(st({ [PD]: '2027-01-15', [SD]: '2027-01-15' }))).join()).toMatch(/not after the pricing date/));
   it('missing maturity flagged at Priced', () => expect(pricingCompleteness(st({}, 5, {})).map(c => c.d)).toContain(MAT));

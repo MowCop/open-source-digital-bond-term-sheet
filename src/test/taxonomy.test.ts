@@ -19,9 +19,11 @@ describe('taxonomy', () => {
     expect(r.stageName).toBe('Priced');
     expect(r.errors.some((e) => e.path === 'IssuanceDataGroup/Issuance/PricingDate')).toBe(true);
   });
-  it('flags non-standard settlement cycle', () => {
-    const r = validateBdt({ ...base, f: { ...base.f, 'IssuanceDataGroup/Issuance/PricingDate': '2026-03-02', 'IssuanceDataGroup/Issuance/SettlementDate': '2026-03-03' } });
-    expect(r.warnings.some((w) => w.code === 'SETTLEMENT_CYCLE')).toBe(true);
+  it('leaves the settlement cycle to the Analytics Service and checks only the date order', () => {
+    const at = (pd: string, sd: string) => validateBdt({ ...base, f: { ...base.f, 'IssuanceDataGroup/Issuance/PricingDate': pd, 'IssuanceDataGroup/Issuance/SettlementDate': sd } });
+    expect(at('2026-03-02', '2026-03-03').warnings.some((w) => /SETTLEMENT/.test(w.code))).toBe(false);
+    expect(at('2026-03-02', '2026-03-09').warnings.some((w) => /SETTLEMENT/.test(w.code))).toBe(false);
+    expect(at('2026-03-02', '2026-02-27').errors.some((e) => e.code === 'SETTLEMENT_BEFORE_PRICING')).toBe(true);
   });
   it('json export nests paths', () => {
     const j = JSON.parse(exportBdtToJson(base));

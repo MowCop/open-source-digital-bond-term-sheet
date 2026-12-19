@@ -53,6 +53,7 @@ import { Send } from 'lucide-react';
 import { downloadBdtFile, validateBdt, type BdtDocument, type ValidationReport } from '@/lib/taxonomy';
 import BankIntakeDialog from '@/components/termsheet/BankIntakeDialog';
 import DealTermSheets from '@/components/termsheet/DealTermSheets';
+import { useDealAnalytics } from '@/hooks/useTrancheAnalytics';
 import TrancheSwitcher from '@/components/termsheet/TrancheSwitcher';
 import { trancheBdtState } from '@/lib/trancheState';
 import type { DealWorkspace } from '@/lib/dealWorkspace';
@@ -129,6 +130,7 @@ function DealDetail({ deal, canManage, fromBoard, openReview, requestedStage, re
   const [trancheIdx, setTrancheIdx] = useState(0);
   useEffect(() => { setTrancheIdx(0); }, [deal.id]);
   const idx = Math.min(trancheIdx, Math.max(0, (ws?.tranches.length ?? 1) - 1));
+  useDealAnalytics(deal.id, checkerState, ws);
   const trancheState = useMemo(() => trancheBdtState(checkerState, ws, idx), [checkerState, ws, idx]);
   const savedTrancheState = useMemo(() => trancheBdtState(dealToBdtState(deal), ws, idx), [deal, ws, idx]);
   const view = useMemo(() => termSheetView(trancheState, ws?.tranches[idx]), [trancheState, ws, idx]);

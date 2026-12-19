@@ -1,12 +1,4 @@
 import { z } from "zod";
-import {
-  addDays,
-  differenceInCalendarDays,
-  format,
-  isValid,
-  isWeekend,
-  parseISO,
-} from "date-fns";
 import { extractionSchema } from "./documents";
 import type { Deal } from "./deal";
 
@@ -91,73 +83,4 @@ export function buildCommunicationXml(deal: Deal) {
       .join("\n") +
     "\n</DealAnnouncement>"
   );
-}
-
-function validDate(value: string) {
-  const date = parseISO(value);
-  if (
-    !/^\d{4}-\d{2}-\d{2}$/.test(value) ||
-    !isValid(date) ||
-    format(date, "yyyy-MM-dd") !== value
-  )
-    throw new Error("Use valid YYYY-MM-DD dates.");
-  return date;
-}
-export function calculateAccrual(input: {
-  start: string;
-  end: string;
-  convention: string;
-  principal: number;
-  annualRatePercent: number;
-}) {
-  const days = differenceInCalendarDays(
-    validDate(input.end),
-    validDate(input.start),
-  );
-  if (
-    days < 0 ||
-    !Number.isFinite(input.principal) ||
-    input.principal < 0 ||
-    !Number.isFinite(input.annualRatePercent)
-  )
-    throw new Error("Invalid accrual inputs.");
-  const denominator =
-    input.convention === "ACT/360"
-      ? 360
-      : input.convention === "ACT/365F"
-        ? 365
-        : 0;
-  if (!denominator) throw new Error("Only ACT/360 and ACT/365F are supported.");
-  return {
-    days,
-    yearFraction: days / denominator,
-    interest:
-      (((input.principal * input.annualRatePercent) / 100) * days) /
-      denominator,
-    convention: input.convention,
-  };
-}
-export function calculateSettlement(input: {
-  tradeDate: string;
-  lag: number;
-  holidays: string[];
-}) {
-  if (input.lag !== 1 && input.lag !== 2)
-    throw new Error("Settlement lag must be T+1 or T+2.");
-  const holidays = new Set(
-    input.holidays.map((value) => format(validDate(value), "yyyy-MM-dd")),
-  );
-  let date = validDate(input.tradeDate);
-  let days = 0;
-  for (let examined = 0; days < input.lag; examined++) {
-    if (examined > 370)
-      throw new Error("Holiday calendar contains no usable settlement days.");
-    date = addDays(date, 1);
-    if (!isWeekend(date) && !holidays.has(format(date, "yyyy-MM-dd"))) days++;
-  }
-  return {
-    settlementDate: format(date, "yyyy-MM-dd"),
-    scope:
-      "Saturday/Sunday weekends and supplied holidays only; confirm the applicable market calendar.",
-  };
 }

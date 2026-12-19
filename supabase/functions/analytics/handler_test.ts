@@ -1,0 +1,76 @@
+import { assertEquals, assert } from 'jsr:@std/assert@1';
+import { handle, type CallRecord, type HandlerDeps } from './handler.ts';
+
+const REQUEST = { request_id: 'deal1-A-0b0e7c1e-aaaa-bbbb-cccc-1234567890ab', profile_id: 'USD-SEC-CORP', coupon_type: 'fixed', spread_basis: 'government', pricing_date: '2026-12-08', maturity_date: '2036-12-15', reference_rate: 4.1, spread_bp: 120, scenarios_bp: [-10, -5, 5, 10] };
+const OK = { fields: { reoffer_yield: { value: 5.3, source: 'calculated', status: 'ok' } }, schedule: [], checks: [], scenarios: [], conventions: {}, stamp: { engine: 'QuantLib', input_hash: 'abc', request_id: REQUEST.request_id } };
+const post = (body: unknown) => new Request('http://x/analytics', { method: 'POST', headers: { Authorization: 'Bearer t', 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+
+function deps(over: Partial<HandlerDeps> & { secrets?: Record<string, string> } = {}) {
+  const logs: string[] = [], rows: CallRecord[] = [];
+  const secrets = over.secrets ?? { ANALYTICS_BASE_URL: 'https://analytics.test/', ANALYTICS_API_KEY: 'k' };
+  const d: HandlerDeps = {
+    env: (n) => secrets[n], user: async () => ({ id: '11111111-1111-1111-1111-111111111111' }), canAccessDeal: async () => true,
+    record: async (r) => { rows.push(r); return true; }, log: (l) => logs.push(l), timeoutMs: 30,
+    fetch: (async () => new Response(JSON.stringify(OK), { status: 200 })) as typeof fetch, ...over,
+  };
+  return { d, logs, rows };
+}
+
+Deno.test('returns the service answer untouched and records timing without terms', async () => {
+  const seen: { url: string; key: string | null }[] = [];
+  const { d, logs, rows } = deps({ fetch: (async (u: string, init: RequestInit) => { seen.push({ url: u, key: new Headers(init.headers).get('X-API-Key') }); return new Response(JSON.stringify(OK), { status: 200 }); }) as typeof fetch });
+  const r = await (await handle(post({ deal_id: 'deal1', tranche: '', request: REQUEST }), d)).json();
+  assertEquals(r.ok, true); assertEquals(r.response, OK); assertEquals(r.recorded, true);
+  assertEquals(seen, [{ url: 'https://analytics.test/v1/calculate', key: 'k' }]);
+  assertEquals(rows.length, 1); assertEquals(rows[0].outcome, 'ok'); assertEquals(rows[0].stamp, OK.stamp);
+  const written = JSON.stringify(rows) + logs.join('\n');
+  for (const term of ['4.1', '120', '2036-12-15', 'spread_bp', 'reference_rate']) assert(!written.replace(REQUEST.request_id, '').includes(term), `terms leaked: ${term}`);
+  assert(logs[0].includes(REQUEST.request_id) && logs[0].includes('outcome=ok'));
+});
+
+Deno.test('missing secrets behave as service unavailable, with no call and no record', async () => {
+  let called = 0;
+  const { d, rows } = deps({ secrets: {}, fetch: (async () => { called++; return new Response('{}'); }) as typeof fetch });
+  const r = await (await handle(post({ deal_id: 'deal1', request: REQUEST }), d)).json();
+  assertEquals(r, { unavailable: true, reason: 'not_configured', edge_ms: 0, recorded: false });
+  assertEquals(called, 0); assertEquals(rows.length, 0);
+});
+
+Deno.test('5xx is retried once, then reported unavailable', async () => {
+  let called = 0;
+  const { d, rows } = deps({ fetch: (async () => { called++; return new Response('boom', { status: 503 }); }) as typeof fetch });
+  const r = await (await handle(post({ deal_id: 'deal1', request: REQUEST }), d)).json();
+  assertEquals(called, 2); assertEquals(r.unavailable, true); assertEquals(r.reason, 'upstream_error'); assertEquals(rows[0].attempts, 2);
+});
+
+Deno.test('a retry that succeeds returns the answer', async () => {
+  let called = 0;
+  const { d } = deps({ fetch: (async () => (++called === 1 ? new Response('x', { status: 502 }) : new Response(JSON.stringify(OK), { status: 200 }))) as typeof fetch });
+  const r = await (await handle(post({ deal_id: 'deal1', request: REQUEST }), d)).json();
+  assertEquals(r.ok, true); assertEquals(called, 2);
+});
+
+Deno.test('a slow service times out', async () => {
+  const slow = ((_u: string, init: RequestInit) => new Promise<Response>((_res, rej) => init.signal!.addEventListener('abort', () => rej(new DOMException('aborted', 'AbortError'))))) as typeof fetch;
+  const { d } = deps({ fetch: slow });
+  const r = await (await handle(post({ deal_id: 'deal1', request: REQUEST }), d)).json();
+  assertEquals(r.reason, 'timeout');
+});
+
+Deno.test('422 passes back the service detail and is not retried', async () => {
+  let called = 0;
+  const { d } = deps({ fetch: (async () => { called++; return new Response(JSON.stringify({ detail: 'maturity_date must be after settlement_date' }), { status: 422 }); }) as typeof fetch });
+  const r = await (await handle(post({ deal_id: 'deal1', request: REQUEST }), d)).json();
+  assertEquals(called, 1); assertEquals(r.invalid, true); assertEquals(r.detail, 'maturity_date must be after settlement_date');
+});
+
+Deno.test('a bad service key is a fallback, not an error shown as data', async () => {
+  const { d } = deps({ fetch: (async () => new Response('no', { status: 401 })) as typeof fetch });
+  assertEquals((await (await handle(post({ deal_id: 'deal1', request: REQUEST }), d)).json()).reason, 'unauthorized');
+});
+
+Deno.test('rejects callers without a session, without deal access, and unknown fields', async () => {
+  assertEquals((await handle(post({ deal_id: 'deal1', request: REQUEST }), deps({ user: async () => null }).d)).status, 401);
+  assertEquals((await handle(post({ deal_id: 'deal1', request: REQUEST }), deps({ canAccessDeal: async () => false }).d)).status, 403);
+  assertEquals((await handle(post({ deal_id: 'deal1', request: { ...REQUEST, sql: 'x' } }), deps().d)).status, 400);
+});

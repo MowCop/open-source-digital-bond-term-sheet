@@ -1,2 +1,4 @@
 # src/lib
 - Live Message previews unsaved IPT/guidance/spread per tranche via src/lib/msgDraft.ts (editors publish diffs, LiveMsgPanel overlays); display only — sends, hashes and releases read saved terms, and saves emit the stored row, not the draft.
+- Bond arithmetic (calendars, date rolls, settlement cycles, schedules, yield/price/spread, duration, proceeds) comes only from the Analytics Service: src/lib/analytics (pure mapping, provenance, checks, store; no React or Cloud imports) → src/lib/analytics/transport.ts → the analytics edge function → _shared/analytics-client.ts. Never add a calculator or holiday table here — two engines can disagree.
+- Calculated values live in fieldMeta as status 'expected' with calc:true and the service stamp, never in f, so they stay out of external output until a banker confirms; entered and document values are never overwritten.

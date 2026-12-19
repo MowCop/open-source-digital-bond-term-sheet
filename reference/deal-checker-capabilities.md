@@ -2,14 +2,14 @@
 
 Keep this document in step with the Deal Checker. Any change to its checks, fixes or knowledge sources must update this file in the same change.
 
-Code map: `src/lib/bdt-bridge.ts` (unifiedChecks), `src/lib/termsheet/validate.js` (vendored, read-only), `src/lib/bondValidator.ts`, `src/lib/gleif.ts`, `src/lib/openfigi.ts`, `src/lib/conventionChecks.ts`, `src/lib/checkActions.ts`, `src/lib/deepAudit.ts`, `supabase/functions/audit-deal-fields-ai`, `src/components/termsheet/UnifiedDealChecker.tsx`.
+Code map: `src/lib/analytics/` + `supabase/functions/analytics` (Analytics Service: all bond arithmetic), `src/lib/bdt-bridge.ts` (unifiedChecks), `src/lib/termsheet/validate.js` (vendored, read-only), `src/lib/bondValidator.ts`, `src/lib/gleif.ts`, `src/lib/openfigi.ts`, `src/lib/conventionChecks.ts`, `src/lib/checkActions.ts`, `src/lib/deepAudit.ts`, `supabase/functions/audit-deal-fields-ai`, `src/components/termsheet/UnifiedDealChecker.tsx`.
 
 ## Overview
 
 The Deal Checker acts as an automated bond compliance and syndicate validation desk. It is a **single unified validation surface** (`unifiedChecks`) that evaluates term sheet state in real time across four levels:
 
-1. **Deterministic bond math and ICMA taxonomy rules** (instant offline validation)
-2. **Market conventions, settlement rules, and multi-currency holiday calendars**
+1. **ICMA taxonomy rules and identifiers** (instant offline validation, no arithmetic)
+2. **Bond arithmetic from the IssuePort Analytics Service (QuantLib)**: calendars, settlement, schedules, price/yield/spread consistency
 3. **Live institutional registry verification** (GLEIF for LEIs, OpenFIGI for securities)
 4. **AI document extraction and automated repair** ("Try to Fix" and auto-suggest driven by dropped prospectuses and term sheets)
 
@@ -25,12 +25,19 @@ The field-certainty workspace retains the same live checks and field navigation.
 - **Identifier check digits:** ISIN (Luhn), Common Codes, offline LEI (ISO 7064 MOD 97-10).
 - **Date chronology:** Pricing Date ≤ Issue Date ≤ Settlement Date < Maturity Date; flags divergence between final redemption and maturity.
 - **Selling restrictions & target markets:** global note format vs US TEFRA (TEFRA D with temporary global notes; TEFRA C with permanent global notes); wholesale/ECP target markets vs retail prohibition legends (PRIIPs `NO_EEA` / `NO_UK`); UK Consumer Composite Investments (CCI) determinations.
-- **Pricing & math consistency:** directional discrepancies among coupon, price and yield (discount pricing must yield above coupon); total aggregate equals product aggregate; minimum denomination multiples.
+- **Amounts and denominations:** total aggregate equals product aggregate; minimum denomination multiples. Price/coupon/yield consistency is not checked in the app (see section 2).
 
-### 2. Market conventions, calendars & benchmarks
-- **Holiday calendars:** pricing, issue, settlement, maturity and coupon dates against TARGET2 (EUR), London (GBP) and US Federal/SIFMA (USD) through 2027.
-- **Settlement cycles:** non-standard horizons, US SEC T+1 and Eurobond T+2.
-- **Benchmark & currency pairing:** EUR vs Bund/DBR/OBL/Bobl; USD vs US Treasuries; GBP vs Gilts; CHF vs Eidgenossen; JPY vs JGBs; governing law compatibility.
+### 2. Bond arithmetic: IssuePort Analytics Service (QuantLib)
+One external engine does all bond maths; the browser and backend functions never calculate. The only caller is the `analytics` adapter (session check, API key from secrets, 2 s timeout, one retry, logs request id/status/time only).
+- **Checks:** the service's `checks` are appended to the Deal Checker with source `analytics`: red → fail, amber → warning, info → shown with an info icon and counted as passed. Calendars, business-day adjustment, coupon schedule, settlement cycle and price/yield/spread/coupon consistency all come from here.
+- **Disagree:** an entered value the service disagrees with is kept; the service value shows beside the field ("QuantLib …") and the checker adds a warning that opens the field. No "Try to fix".
+- **Calculated values:** fill only empty fields, held beside the field (never in the BDT value), marked "Calculated", replaced on every new answer, stored with the service stamp (engine, calendar and profile versions, input hash, request id). They stay out of Messages, alerts and XML until a banker presses Confirm.
+- **Settlement:** T+n is a profile default only. A later agreed settlement (e.g. T+5 on a new USD issue) is never an error; the service returns an info item.
+- **Profiles:** USD + SEC registered → USD-SEC-CORP; USD + supranational/sovereign/national issuer → USD-SSA; EUR → EUR-EUROBOND; GBP → GBP-EUROBOND; banker override per tranche. No profile (USD 144A/Reg S corporates, other currencies, zero coupon) → no calculation and no warning.
+- **Fallback:** secrets `ANALYTICS_BASE_URL` / `ANALYTICS_API_KEY` missing, timeout, unreachable, 5xx or bad key → empty calculated fields show "Pending", one warning "Analytics unavailable", nothing is calculated in the app.
+- **Panels:** scenarios (±5/±10 bp yield and price) and the coupon schedule with moved dates and the service's reason, per tranche on Deal term sheets; never saved.
+- **Retired from the app:** hard-coded and rule-based TARGET2/London/US holiday tables, calendar coverage note, non-business-day checks (settlement, maturity, issue, pricing, coupon dates), coupon date generator, tenor/maturity mismatch, T+1/T+2 settlement rule, T+2–T+10 settlement-cycle warning, coupon/yield gap, mid-swap + spread implied yield, price/coupon/yield direction, the tenor-based maturity suggestion, and Co-Pilot's own accrual, settlement and calendar tools.
+- **Still in the app (no arithmetic):** benchmark & currency pairing (EUR vs Bund/DBR/OBL/Bobl; USD vs US Treasuries; GBP vs Gilts; CHF vs Eidgenossen; JPY vs JGBs), governing law compatibility, date order (pricing ≤ issue, settlement after pricing, maturity after issue/settlement), day count vs interest type, denomination, identifiers.
 
 ### 2a. Floating-rate conventions (when Interest type is FLOATING)
 - **Day count vs currency:** ACT/360 for EUR, USD, CHF; ACT/365F for GBP, CAD, AUD; ACT/360 or ACT/365F for JPY (warning otherwise).
@@ -39,7 +46,7 @@ The field-certainty workspace retains the same live checks and field navigation.
 - **ISDA definitions:** missing → warning; 2006 → warning (2021 carries the risk-free-rate fallbacks); 2021 → pass.
 - **Floor/cap:** floor above cap → fail; no floor → warning (zero floor is standard).
 - **Fixed coupon on an FRN:** warning.
-- **Reference rate vs currency:** VDR boxes "Reference rate" (x:referenceRate) and "Margin (bp)" (x:floatingMargin) appear in the Interest section for floating deals (not part of BDT 2.0, not in the XML). SOFR→USD, €STR/EURIBOR→EUR, SONIA→GBP, SARON→CHF, TONA/TIBOR→JPY, CORRA→CAD, BBSW/AONIA→AUD; mismatch → fail, missing rate or margin → warning, non-numeric margin → fail.
+- **Reference rate vs currency:** VDR boxes "Reference rate" (x:referenceRate), "Reference rate level (%)" (x:referenceRateLevel, the numeric level sent to the Analytics Service; it never implies which rate) and "Margin (bp)" (x:floatingMargin) appear in the Interest section for floating deals (not part of BDT 2.0, not in the XML). SOFR→USD, €STR/EURIBOR→EUR, SONIA→GBP, SARON→CHF, TONA/TIBOR→JPY, CORRA→CAD, BBSW/AONIA→AUD; mismatch → fail, missing rate or margin → warning, non-numeric margin → fail.
 
 ### 2b. ESG disclosure (ICMA Green/Social/Sustainability Bond and SLB Principles)
 - **Framework cited:** labelled bonds without a document named "framework" in the Documentation list → warning.
@@ -74,7 +81,7 @@ The field-certainty workspace retains the same live checks and field navigation.
 - Conversations, dated reports and corrections persist per VDR deal. Deal members use the agent; only server-authorized term editors decide changes, with stale-original checks. Agents never approve.
 - Event-driven durable jobs, expiring leases, single-flight, superseded-result protection, explicit failed/paused resumption and global provider-credit/access blocks. No scheduled watcher. Historical source workspace records require export/import.
 - Programme-ceiling quotations are withheld from tranche-size corrections; a programme maximum is not this bond's issuance amount.
-- **Shared Deal Checker resources:** the coordinator and specialists can read the live checker results the user sees (incl. ignored flags, GLEIF/OpenFIGI, ESG, Deep Audit items), query GLEIF and OpenFIGI live, check dates against the same TARGET2/London/US tables (2024–2027) and search the bundled library (complete May 2026 ICMA Handbook preferred over historical Appendix A8, Appendix C1, DLT FAQ, HKMA digital green bond precedent, BDT v2.0 XSD/enums/types/example, this reference). Compliance: checker results, GLEIF, OpenFIGI, library; Pricing: checker results, calendars, library; ESG and Communications: checker results, library. No sanctions feed. Registry suggestions are never auto-applied. 
+- **Shared Deal Checker resources:** the coordinator and specialists can read the live checker results the user sees (incl. ignored flags, GLEIF/OpenFIGI, ESG, Deep Audit items), query GLEIF and OpenFIGI live, get all bond arithmetic from the Analytics Service (calculateBond; "Analytics unavailable" instead of a figure when it is down) and search the bundled library (complete May 2026 ICMA Handbook preferred over historical Appendix A8, Appendix C1, DLT FAQ, HKMA digital green bond precedent, BDT v2.0 XSD/enums/types/example, this reference). Compliance: checker results, GLEIF, OpenFIGI, library; Pricing: checker results, Analytics Service, library; ESG and Communications: checker results, library. No sanctions feed. Registry suggestions are never auto-applied. 
 - **Merged panel:** the Deal Checker renders inside the Deal Co-Pilot panel at the top of each deal (always visible; chat, corrections and reviews expand below). Every warning/fail has **Ask Co-Pilot**, which sends that check to the chat for an explanation and, when evidenced, a correction for term-editor approval. Save/upload-triggered reviews receive the checker results and store a snapshot (tally + open warnings/fails) in the report.
 - Explicit coupon percentages (including “per annum”) are normalized to numeric Fill values while preserving the verbatim evidence quote.
 
@@ -95,7 +102,7 @@ The field-certainty workspace retains the same live checks and field navigation.
 | ISDA Definitions & money-market conventions | 2006/2021 ISDA Definitions; currency day-count conventions | Floating-rate determination, fallbacks and accrual conventions. |
 | GLEIF Global Registry | `api.gleif.org` via the gleif-lookup function | Live source of truth for LEIs, legal names, registration status. |
 | OpenFIGI & global reporting | `api.openfigi.com` + ESMA RTS 23 / MiFIR / EMIR / SFTR, FINRA TRACE | Security identifiers and cross-border reporting requirements. |
-| Central bank & ICSD calendars | TARGET2 (ECB), London (BoE), US Federal Reserve schedules through 2027 | Business-day settlement and coupon date integrity. |
+| IssuePort Analytics Service | Stateless Python + QuantLib container (own AWS account, London), contract v1 `/v1/calculate` | Only source of bond arithmetic: calendars, settlement, schedules, yields, prices, duration, proceeds, scenarios; every answer carries a version stamp. |
 | Deal-specific vault documents | Offering circulars, term sheets, prospectuses, supplements in the deal repository | Parsed by Claude models to suggest terms, propose citations and feed "Try to Fix". |
 
 ## Co-Pilot checker remediation (after every save)

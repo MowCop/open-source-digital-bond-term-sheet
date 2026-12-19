@@ -2,7 +2,10 @@ import { useAuth } from '@/context/AuthContext';
 import { FieldStatusProvider, FieldStatusSummary, FieldStatusMark } from './FieldStatusContext';
 import { confirmExpected, fieldRecord, transitionField, withExpected, metadataKey, TEMPLATE_LABELS, type FieldMetadata } from '@/lib/fieldStatus';
 import type { BdtState } from '@/lib/bdt-bridge';
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
+import { useAnalyticsResult, requestTrancheAnalytics, trancheKey } from '@/hooks/useTrancheAnalytics';
+import { analyticsOverlay, withCalculated } from '@/lib/analytics';
+import type { DealWorkspace } from '@/lib/dealWorkspace';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
@@ -22,10 +25,12 @@ const AMOUNT_PATH = 'IssuanceDataGroup/Product/AggregateNominalAmount/Value';
 
 export interface TrancheSave { main: Record<string, string>; own: Record<string, unknown>; seniority: Seniority; fieldMeta: FieldMetadata; details: Pick<Tranche, 'currency' | 'amount' | 'tenor' | 'rateType'> }
 
-export default function TranchePanel({ tranche, isFirst, issuer, main, fieldMeta = {}, canEdit, canEditField = () => true, onSave, onPopOut, hideIssuer }: {
+export default function TranchePanel({ tranche, isFirst, issuer, main, fieldMeta = {}, canEdit, canEditField = () => true, onSave, onPopOut, hideIssuer, analytics }: {
   tranche: Tranche; isFirst: boolean; issuer: string; main: Record<string, string>; fieldMeta?: FieldMetadata; canEdit: boolean;
   onSave: (s: TrancheSave) => Promise<void> | void; onPopOut?: () => void; hideIssuer?: boolean;
   canEditField?: (path: string) => boolean;
+  /** Live recalculation for this tranche: its saved projected state, the workspace and its position. */
+  analytics?: { dealId: string; base: BdtState; ws: DealWorkspace; index: number };
 }) {
   const {authUser}=useAuth();
   const [metadata,setMetadata]=useState<FieldMetadata>({});
@@ -38,7 +43,17 @@ export default function TranchePanel({ tranche, isFirst, issuer, main, fieldMeta
   const value = (p: string) => (p in edits ? edits[p] : trancheValue(p, isFirst, main, tranche.values));
   const localMeta={...fieldMeta};
   for(const r of fields) {const own=fieldMeta[metadataKey(r.p,tranche.id)];if(!isFirst&&r.scope!=='deal'&&own)localMeta[r.p]=own;}
-  const contextState=withExpected({f:Object.fromEntries(fields.map(r=>[r.p,value(r.p)])),fieldMeta:{...localMeta,...metadata},stage:1} as BdtState,details.tenor);
+  const result=useAnalyticsResult(analytics?.dealId??'',analytics?trancheKey(analytics.ws,analytics.index):'');
+  const liveF:Record<string,string>={...Object.fromEntries(fields.map(r=>[r.p,value(r.p)])),'IssuanceDataGroup/Product/InterestPayment/InterestType':details.rateType==='floating'?'FLOATING':details.rateType==='zero'?'ZERO_COUPON':'FIXED'};
+  const liveSig=JSON.stringify(liveF);
+  // Each field change asks the Analytics Service again; closing the panel restores the saved tranche.
+  useEffect(()=>{if(!analytics)return;requestTrancheAnalytics(analytics.dealId,{...analytics.base,f:{...analytics.base.f,...liveF}},analytics.ws,analytics.index);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  },[liveSig,analytics?.dealId,analytics?.index]);
+  useEffect(()=>()=>{if(analytics)requestTrancheAnalytics(analytics.dealId,analytics.base,analytics.ws,analytics.index);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  },[]);
+  const contextState=withCalculated(withExpected({f:{...(analytics?.base.f??{}),...liveF},fieldMeta:{...localMeta,...metadata},stage:1} as BdtState,details.tenor),result);
   const update=(p:string,v:string)=>{setEdits(e=>({...e,[p]:v}));const next=transitionField(contextState,p,v,authUser?.id??'');setMetadata(m=>({...m,[p]:next.fieldMeta?.[p] as NonNullable<typeof next.fieldMeta>[string]}));};
   const dirty = detailsDirty || Object.keys(edits).length > 0 || Object.keys(metadata).length > 0 || seniority !== (tranche.seniority ?? 'senior_unsecured');
   const changeDetails = (patch: Partial<typeof details>) => { setDetails(d => ({ ...d, ...patch })); setDetailsDirty(true); };
@@ -58,7 +73,7 @@ export default function TranchePanel({ tranche, isFirst, issuer, main, fieldMeta
   };
 
   return (
-    <FieldStatusProvider state={contextState} confirm={p=>{if(!canEdit||!canEditField(p))return;const next=confirmExpected(contextState,p,authUser?.id??'');update(p,next.f[p]);}}>
+    <FieldStatusProvider state={contextState} analytics={analytics?analyticsOverlay(contextState,result):undefined} confirm={p=>{if(!canEdit||!canEditField(p))return;const next=confirmExpected(contextState,p,authUser?.id??'');update(p,next.f[p]);}}>
     <div className="space-y-4 p-3 text-sm">
       <FieldStatusSummary state={contextState} paths={fields.map(r=>r.p)}/>
       {issuer && !hideIssuer && <div className="text-2xl font-bold uppercase tracking-wide text-foreground">{issuer}</div>}

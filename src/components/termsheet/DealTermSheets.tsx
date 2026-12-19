@@ -20,6 +20,8 @@ import TrancheStructureEditor, { parseStructureAmount } from './TrancheStructure
 import RateTypeInput from './RateTypeInput';
 import { updateTranche, removeTranche, addTranche, needsRemoveConfirm, liveCurrencyTotals, allocatedUsd, syncTrancheDetails } from '@/lib/trancheRows';
 import TranchePanel, { type TrancheSave } from './TranchePanel';
+import AnalyticsPanel from './AnalyticsPanel';
+import { requestDealAnalytics, trancheKey } from '@/hooks/useTrancheAnalytics';
 import { dealBorrowerName } from '@/lib/borrowerName';
 import { emitDtsSaved } from '@/lib/dtsSaveEvent';
 import { setMsgDraft, talkDraft } from '@/lib/msgDraft';
@@ -107,6 +109,8 @@ export default function DealTermSheets({ deal, canEdit, canEditField, onOpenAllF
   // Typed IPT / guidance shows in the live Message straight away, each on its own tranche.
   useEffect(() => { setMsgDraft(deal.id, 'structure', dirty ? talkDraft(savedState, ws, draftState, d) : null); }, [deal.id, dirty, savedState, ws, draftState, d]);
   useEffect(() => () => setMsgDraft(deal.id, 'structure', null), [deal.id]);
+  // Edits in the tranche table (amount, type, profile) are recalculated as they are typed.
+  useEffect(() => { requestDealAnalytics(deal.id, draftState, d); }, [deal.id, draftState, d]);
   const usd = useMemo(() => usdEquivalent(d), [d]);
   const ccyTotals = useMemo(() => liveCurrencyTotals(d), [d]);
   const allocated = useMemo(() => allocatedUsd(d), [d]);
@@ -263,6 +267,7 @@ export default function DealTermSheets({ deal, canEdit, canEditField, onOpenAllF
               {expanded === t.id && (
                 <tr className="border-b border-border"><td colSpan={7} className="bg-muted/20">
                   <TranchePanel key={t.id + (deal.updatedAt?.toString() ?? '')} tranche={t} isFirst={i === 0} issuer={dealBorrowerName(deal)} main={main} fieldMeta={bdt?.fieldMeta} canEdit={canEdit && !!bdt} canEditField={canEditField}
+                    analytics={{ dealId: deal.id, base: trancheBdtState(savedState, ws, ws.tranches.findIndex(x => x.id === t.id)), ws, index: ws.tranches.findIndex(x => x.id === t.id) }}
                     onSave={s => saveTranche(t, i === 0, s)} onPopOut={() => setPopped(t.id)} />
                 </td></tr>
               )}
@@ -283,6 +288,8 @@ export default function DealTermSheets({ deal, canEdit, canEditField, onOpenAllF
         </div>
       )}
 
+      {sel && <AnalyticsPanel dealId={deal.id} trancheKey={trancheKey(d, d.tranches.indexOf(sel))} label={sel.label} state={trancheBdtState(draftState, d, d.tranches.indexOf(sel))} profile={sel.analyticsProfile} canEdit={canEdit} onProfile={p => upd(d.tranches.indexOf(sel), { analyticsProfile: p })} />}
+
       <InfoTip text="Double-click a tranche, or use the arrow at the end of its row, to open its term sheet. Esc closes it." />
 
       {popped && (() => { const i = ws.tranches.findIndex(x => x.id === popped); const t = ws.tranches[i]; if (!t) return null; return (
@@ -292,7 +299,7 @@ export default function DealTermSheets({ deal, canEdit, canEditField, onOpenAllF
               <DialogTitle>Tranche {t.label} term sheet</DialogTitle>
               <div className="pointer-events-none absolute left-1/2 -translate-x-1/2 text-2xl font-bold uppercase tracking-wide text-foreground">{dealBorrowerName(deal)}</div>
             </DialogHeader>
-            <TranchePanel hideIssuer tranche={t} isFirst={i === 0} issuer={dealBorrowerName(deal)} main={main} fieldMeta={bdt?.fieldMeta} canEdit={canEdit && !!bdt} canEditField={canEditField} onSave={s => saveTranche(t, i === 0, s)} />
+            <TranchePanel hideIssuer tranche={t} isFirst={i === 0} issuer={dealBorrowerName(deal)} main={main} fieldMeta={bdt?.fieldMeta} canEdit={canEdit && !!bdt} canEditField={canEditField} analytics={{ dealId: deal.id, base: trancheBdtState(savedState, ws, i), ws, index: i }} onSave={s => saveTranche(t, i === 0, s)} />
           </DialogContent>
         </Dialog>
       ); })()}

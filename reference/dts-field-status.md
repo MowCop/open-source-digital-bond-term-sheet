@@ -47,3 +47,6 @@ See the tests in `src/test/fieldStatus.test.ts` and `src/test/dealActors.databas
 - MSG shows TENOR until maturity is Set, then `MATURITY : 15-JAN-2037 (10Y)`.
 - Deal Checker: empty evolving fields (maturity, coupon, sizes, price/yield, spreads, dates, ISIN) are never issues before Priced; the required-fields line shows "N Open — expected at pricing" as a pass. At Priced the completeness check flags them.
 - When dates exist: maturity, settlement, issue, pricing and first coupon dates must be business days (rule-based calendars, any year); settlement after pricing; maturity after settlement; maturity within 5 days of settlement + tenor.
+
+## Calculated values (Analytics Service)
+A value calculated by the IssuePort Analytics Service is stored as an Expected record with `calc: true`, the value as `suggestion` and the service `stamp`; the field shows "Calculated" with a Confirm button. Confirming records it as Set with source `IssuePort Analytics · <request id>`, traceable to the stamp in `analytics_calls`. Until confirmed it is excluded from Messages, alerts and XML like any other Expected value. The tenor-based maturity suggestion has been removed.

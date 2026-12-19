@@ -197,6 +197,55 @@ export type Database = {
           },
         ]
       }
+      analytics_calls: {
+        Row: {
+          attempts: number
+          caller: string
+          client_ms: number | null
+          created_at: string
+          deal_id: string
+          edge_ms: number
+          http_status: number | null
+          id: string
+          outcome: string
+          request_id: string
+          stamp: Json | null
+          tranche: string
+          user_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          attempts?: number
+          caller?: string
+          client_ms?: number | null
+          created_at?: string
+          deal_id: string
+          edge_ms: number
+          http_status?: number | null
+          id?: string
+          outcome: string
+          request_id: string
+          stamp?: Json | null
+          tranche?: string
+          user_id: string
+        }
+        Update: {
+          attempts?: number
+          caller?: string
+          client_ms?: number | null
+          created_at?: string
+          deal_id?: string
+          edge_ms?: number
+          http_status?: number | null
+          id?: string
+          outcome?: string
+          request_id?: string
+          stamp?: Json | null
+          tranche?: string
+          user_id?: string
+        }
+        Relationships: []
+      }
       audit_log: {
         Row: {
           action: string
@@ -1813,6 +1862,18 @@ export type Database = {
           _role: Database["public"]["Enums"]["app_role"]
         }
         Returns: undefined
+      }
+      analytics_latency_summary: {
+        Args: { _hours?: number }
+        Returns: {
+          calls: number
+          client_p50: number
+          client_p95: number
+          edge_p50: number
+          edge_p95: number
+          failures: number
+          last_call: string
+        }[]
       }
       assign_deal_actor: {
         Args: {

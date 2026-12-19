@@ -1,6 +1,9 @@
 import { pricingDealCompleteness } from '@/lib/execution';
+import { analyticsChecks, dedupeUnavailable, getAnalytics, refreshAnalytics, subscribeAnalytics } from '@/lib/analytics';
+import { trancheKey } from '@/hooks/useTrancheAnalytics';
+import { trancheBdtState } from '@/lib/trancheState';
 import type { DealWorkspace } from '@/lib/dealWorkspace';
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useState, useSyncExternalStore } from 'react';
 import {
   AlertTriangle, Bot, CheckCircle2, ChevronDown, ChevronUp, ExternalLink, Info, Loader2, RefreshCw, Shield, Sparkles, Wand2, X, XCircle,
 } from 'lucide-react';
@@ -181,7 +184,17 @@ export default function UnifiedDealChecker({ state, dealId, onNavigate, onFix, o
     const fd = (FIELDS as any[]).find(f => f.p === path);
     return fd ? { kind: 'field', path, sec: fd.sec } : null;
   };
-  const targetOf = (c: CheckItem) => (c.src === 'ai' ? aiTarget(c) : checkTarget(c));
+  // Analytics Service checks (and its fallback) for every tranche, as the store last heard them.
+  const analyticsTick = useSyncExternalStore(subscribeAnalytics, () => !dealId ? '' : Array.from({ length: Math.max(1, ws?.tranches.length ?? 1) }, (_, i) => { const r = getAnalytics(dealId, trancheKey(ws ?? null, i)); return r.state === 'ok' ? r.at : r.state; }).join('|'));
+  const serviceChecks = useMemo<CheckItem[]>(() => !dealId ? [] : dedupeUnavailable(Array.from({ length: Math.max(1, ws?.tranches.length ?? 1) }, (_, i) =>
+    analyticsChecks(trancheBdtState(state, ws ?? null, i), getAnalytics(dealId, trancheKey(ws ?? null, i)), i === 0 ? '' : ws?.tranches[i]?.label ?? '')).flat()),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [dealId, state, ws, analyticsTick]);
+  const analyticsTarget = (c: CheckItem): CheckTarget | null => {
+    const fd = c.path ? (FIELDS as { p: string; sec: string }[]).find(f => f.p === c.path) : null;
+    return fd ? { kind: 'field', path: fd.p, sec: fd.sec } : null;
+  };
+  const targetOf = (c: CheckItem) => (c.src === 'ai' ? aiTarget(c) : c.src === 'analytics' ? analyticsTarget(c) : checkTarget(c));
 
   const checks = useMemo<CheckItem[]>(() => {
     let base: CheckItem[] = [];
@@ -203,8 +216,8 @@ export default function UnifiedDealChecker({ state, dealId, onNavigate, onFix, o
       .filter((c): c is CheckItem => !!c)
       .map(c => ({ ...c, src: 'gleif' as const }));
     const figi = [...figiChecks(state, figiRec[isin]), ...reportingChecks(state)].map(c => ({ ...c, src: 'openfigi' as const }));
-    return [...base, ...live, ...missing, ...figi, ...aiChecks] as CheckItem[];
-  }, [state, refreshTick, leiParties, gleif, noLeiKey, matchCounts, figiRec, isin, storedDocs, aiChecks, ws]);
+    return [...base, ...serviceChecks, ...live, ...missing, ...figi, ...aiChecks] as CheckItem[];
+  }, [state, refreshTick, leiParties, gleif, noLeiKey, matchCounts, figiRec, isin, storedDocs, aiChecks, ws, serviceChecks]);
   const ignoredSet = useMemo(() => new Set(ignored), [ignored]);
   // Share the exact results the user sees with Deal Co-Pilot (read-only).
   useEffect(() => { if (dealId) publishLiveChecks(dealId, toLiveChecks(checks, c => ignoredSet.has(checkKey(c)))); }, [dealId, checks, ignoredSet]);
@@ -213,6 +226,7 @@ export default function UnifiedDealChecker({ state, dealId, onNavigate, onFix, o
   const tally = useMemo(() => tallyChecks(active), [active]);
   const visible = filter === 'all' ? active : active.filter(check => check.l === filter);
   const tryFix = async (c: CheckItem) => {
+    if (c.src === 'analytics') { const t = analyticsTarget(c); if (t) onNavigate?.(t); return; }
     if (c.src === 'ai') {
       const t = aiTarget(c);
       if (c.ai?.docValue && c.ai.fieldPath && onFix?.(s => ({ ...s, f: { ...s.f, [c.ai!.fieldPath]: c.ai!.docValue } }))) {
@@ -289,6 +303,7 @@ export default function UnifiedDealChecker({ state, dealId, onNavigate, onFix, o
             title="Refresh Deal Checker"
             onClick={() => {
               setRefreshTick(value => value + 1);
+              if (dealId) refreshAnalytics(dealId);
               setSpinning(true);
               setTimeout(() => setSpinning(false), 800);
               toast.info('Deal Checker re-run');
@@ -390,11 +405,11 @@ export default function UnifiedDealChecker({ state, dealId, onNavigate, onFix, o
           <div className="max-h-[340px] space-y-1.5 overflow-y-auto pr-1">
             {visible.map((check, index) => {
               const meta = LEVEL_META[check.l];
-              const Icon = meta.icon;
+              const Icon = check.info ? Info : meta.icon;
               const target = onNavigate ? targetOf(check) : null;
               return (
                 <div key={`${check.l}-${check.t}-${index}`} className="flex items-start gap-2 rounded-md border border-border/60 px-3 py-2 text-xs">
-                  <Icon className={`mt-0.5 h-3.5 w-3.5 shrink-0 ${meta.iconClass}`} />
+                  <Icon className={`mt-0.5 h-3.5 w-3.5 shrink-0 ${check.info ? 'text-muted-foreground' : meta.iconClass}`} />
                   <div className="min-w-0 flex-1">
                     {target ? (
                       <button
@@ -443,9 +458,9 @@ export default function UnifiedDealChecker({ state, dealId, onNavigate, onFix, o
                   )}
                   {check.l !== 'pass' && (
                     <>
-                      <Button type="button" size="sm" variant="outline" className="h-6 shrink-0 gap-1 px-2 text-[11px]" onClick={() => tryFix(check)} title={check.src === 'ai' ? (check.ai?.docValue ? `Set to "${check.ai.docValue}"` : 'Open the field to review') : checkFix(check, state)?.label ?? 'Open the field to fix it'}>
+                      {check.src !== 'analytics' && <Button type="button" size="sm" variant="outline" className="h-6 shrink-0 gap-1 px-2 text-[11px]" onClick={() => tryFix(check)} title={check.src === 'ai' ? (check.ai?.docValue ? `Set to "${check.ai.docValue}"` : 'Open the field to review') : checkFix(check, state)?.label ?? 'Open the field to fix it'}>
                         <Wand2 className="h-3 w-3" /> Try to fix
-                      </Button>
+                      </Button>}
                       {dealId && <Button type="button" size="sm" variant="outline" className="h-6 shrink-0 gap-1 px-2 text-[11px]" title="Ask Deal Co-Pilot to explain this and propose an evidenced fix for approval" onClick={() => askCopilot(dealId, check)}>
                         <Bot className="h-3 w-3" /> Ask Co-Pilot
                       </Button>}

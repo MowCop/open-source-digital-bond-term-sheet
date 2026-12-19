@@ -9,12 +9,15 @@ const get = (s: State, p: string) => String(s.f?.[P + p] ?? '').trim();
 // VDR envelope boxes (not in BDT 2.0) shown in the Interest section when the deal is FLOATING.
 export const REF_RATE_PATH = 'x:referenceRate';
 export const MARGIN_PATH = 'x:floatingMargin';
+/** Numeric level of the reference rate sent to the Analytics Service; which rate it is stays the banker's choice. */
+export const REF_LEVEL_PATH = 'x:referenceRateLevel';
 export const RATE_CURRENCY: Record<string, string[]> = {
   SOFR: ['USD'], ESTR: ['EUR'], EURIBOR: ['EUR'], SONIA: ['GBP'], SARON: ['CHF'],
   TONA: ['JPY'], TIBOR: ['JPY'], CORRA: ['CAD'], BBSW: ['AUD'], AONIA: ['AUD'],
 };
 export const FRN_FIELDS = [
   { sec: 'interest', p: REF_RATE_PATH, l: 'Reference rate', t: 'sel', e: [...Object.keys(RATE_CURRENCY), 'OTHER'], ext: 1, from: 1, req: 0, hint: 'Floating rate notes only. VDR field, not part of BDT 2.0.' },
+  { sec: 'interest', p: REF_LEVEL_PATH, l: 'Reference rate level (%)', t: 'num', ext: 1, from: 1, req: 0 },
   { sec: 'interest', p: MARGIN_PATH, l: 'Margin (bp)', t: 'num', ext: 1, from: 1, req: 0, ph: '85', hint: 'Spread over the reference rate, in basis points.' },
 ];
 

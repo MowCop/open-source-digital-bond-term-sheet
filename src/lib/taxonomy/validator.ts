@@ -55,15 +55,6 @@ const DAY_COUNTS = ['ACT/ACT', 'ACT/ACT (ICMA)', 'ACT/ACT (ISDA)', 'ACT/360', 'A
 const FREQS = ['ANNUAL', 'SEMI_ANNUAL', 'QUARTERLY', 'MONTHLY', 'YEAR', 'QUARTER', 'MONTH', '1', '2', '4', '12'];
 const CCY_BENCHMARK: Record<string, string[]> = { EUR: ['EURIBOR', 'EURI', 'ESTR', '€STR'], USD: ['SOFR'], GBP: ['SONIA', 'SONA'] };
 
-/** Business days between two ISO dates (weekends excluded, holidays not modelled). */
-export function businessDaysBetween(a: string, b: string): number | null {
-  const da = new Date(`${a}T00:00:00Z`), db = new Date(`${b}T00:00:00Z`);
-  if (isNaN(+da) || isNaN(+db) || db < da) return null;
-  let n = 0; const d = new Date(da);
-  while (d < db) { d.setUTCDate(d.getUTCDate() + 1); const w = d.getUTCDay(); if (w !== 0 && w !== 6) n++; }
-  return n;
-}
-
 export function validateBdt(doc: BdtDocument): ValidationReport {
   const stage = Math.min(7, Math.max(1, Math.round(doc.stage || 1)));
   const f = doc.f ?? {};
@@ -96,11 +87,8 @@ export function validateBdt(doc: BdtDocument): ValidationReport {
   if (dc && ccy === 'EUR' && /FIXED/i.test(v(P.interestType)) && !/ACT\/ACT/.test(dc)) warnings.push({ code: 'DAYCOUNT_CONVENTION', path: P.dayCount, message: 'EUR fixed-rate notes usually use ACT/ACT (ICMA).' });
 
   const pd = v(P.pricingDate), sd = v(P.settlementDate);
-  if (pd && sd) {
-    const t = businessDaysBetween(pd, sd);
-    if (t === null) errors.push({ code: 'SETTLEMENT_BEFORE_PRICING', path: P.settlementDate, message: 'Settlement date must be on or after pricing date.' });
-    else if (t < 2 || t > 10) warnings.push({ code: 'SETTLEMENT_CYCLE', path: P.settlementDate, message: `Settlement is T+${t}; standard cycles are T+2 to T+5.` });
-  }
+  // Settlement cycle (T+n) and calendars are the Analytics Service's concern: only the date order is checked here.
+  if (pd && sd && sd < pd) errors.push({ code: 'SETTLEMENT_BEFORE_PRICING', path: P.settlementDate, message: 'Settlement date must be on or after pricing date.' });
   const mat = v(P.maturity);
   if (mat && sd && mat <= sd) errors.push({ code: 'MATURITY_BEFORE_SETTLEMENT', path: P.maturity, message: 'Maturity must be after settlement.' });
 
