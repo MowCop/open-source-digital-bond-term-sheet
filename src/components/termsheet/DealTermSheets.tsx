@@ -288,7 +288,7 @@ export default function DealTermSheets({ deal, canEdit, canEditField, onOpenAllF
         </div>
       )}
 
-      {sel && <AnalyticsPanel dealId={deal.id} trancheKey={trancheKey(d, d.tranches.indexOf(sel))} label={sel.label} state={trancheBdtState(draftState, d, d.tranches.indexOf(sel))} profile={sel.analyticsProfile} canEdit={canEdit} onProfile={p => upd(d.tranches.indexOf(sel), { analyticsProfile: p })} />}
+      {sel && <AnalyticsPanel dealId={deal.id} trancheKey={trancheKey(d, d.tranches.indexOf(sel))} label={sel.label} state={trancheBdtState(draftState, d, d.tranches.indexOf(sel))} profile={sel.analyticsProfile} canEdit={canEdit} onProfile={p => upd(d.tranches.indexOf(sel), { analyticsProfile: p })} confirmed={sel.regCapConfirmed} onConfirmed={c => upd(d.tranches.indexOf(sel), { regCapConfirmed: c })} />}
 
       <InfoTip text="Double-click a tranche, or use the arrow at the end of its row, to open its term sheet. Esc closes it." />
 

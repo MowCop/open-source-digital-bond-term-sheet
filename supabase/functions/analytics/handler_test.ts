@@ -88,3 +88,14 @@ Deno.test('contract 1.2.0: segment, currency and covered flag pass through witho
   const bad = await handle(post({ deal_id: 'deal1', tranche: '', request: { ...noProfile, issuer_segment: 'banks' } }), d);
   assertEquals(bad.status, 400);
 });
+
+Deno.test('contract 1.3.0: regulatory_capital passes through and its answer comes back untouched', async () => {
+  const sent: Record<string, unknown>[] = [];
+  const answer = { ...OK, regulatory_capital: { reference: 'Delegated Regulation (EU) 2015/35 Art. 73', automatic: [{ id: 'first_call', status: 'fail' }], confirm_from_documents: ['Subordination'], note: 'Eligibility flags only' } };
+  const request = { ...REQUEST, issuer_segment: 'financials', currency: 'EUR', regulatory_capital: { regime: 'EU_SOLVENCY_II', tier: 'tier2', first_call_date: '2031-12-15' } };
+  const { d } = deps({ fetch: (async (_u: string, init: RequestInit) => { sent.push(JSON.parse(String(init.body))); return new Response(JSON.stringify(answer), { status: 200 }); }) as typeof fetch });
+  const r = await (await handle(post({ deal_id: 'deal1', tranche: '', request }), d)).json();
+  assertEquals(sent[0].regulatory_capital, request.regulatory_capital); assertEquals(r.response.regulatory_capital, answer.regulatory_capital);
+  const bad = await handle(post({ deal_id: 'deal1', tranche: '', request: { ...request, regulatory_capital: { regime: 'EU_SOLVENCY_II', tier: 'rt1' } } }), d);
+  assertEquals(bad.status, 400);
+});

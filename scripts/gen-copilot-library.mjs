@@ -6,6 +6,7 @@ const src=[
  ['icma-dlt-faq','ICMA FAQ — DLT and blockchain in bond markets (Sept 2022)','reference/ICMA-DLT-and-blockchain-in-bond-markets-FAQ-220922.txt'],
  ['hkma-digital-green-2026','HKMA press release — HKSAR Government fourth Digital Green Bonds (Sept 2026; real DLT bond, BDT v2.0, HSBC Orion, CMU, T+1)','reference/HKMA-HKSAR-Fourth-Digital-Green-Bonds-20260929.md'],
  ['settlement-cycles','IssuePort settlement cycles — new issues (outside the T+1 mandates, cycle agreed at pricing) versus effective-dated secondary-market standard cycles (decided 19 Dec 2026; follow for every settlement answer)','reference/settlement-cycles.md'],
+ ['regulatory-capital-insurers','IssuePort regulatory capital checks for insurer issues — Solvency II Tier 2 (Art. 73) and Tier 3 (Art. 77) eligibility flags, EU and UK rule changes, scope (decided 19 Dec 2026)','reference/regulatory-capital-insurers.md'],
  ['checker-capabilities','VDR Deal Checker capabilities (living reference: rules, conventions, ESG, registries)','reference/deal-checker-capabilities.md'],
  ['bdt-xsd','ICMA Bond Data Taxonomy v2.0 XSD (data dictionary)','schema/icma-bond-data-taxonomy.xsd'],
  ['bdt-enums','ICMA Bond Data Taxonomy v2.0 enumerations','schema/icma-bond-data-taxonomy-enums.xsd'],

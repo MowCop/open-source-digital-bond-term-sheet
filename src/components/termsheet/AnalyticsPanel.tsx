@@ -1,6 +1,8 @@
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { useAnalyticsResult } from '@/hooks/useTrancheAnalytics';
-import { PROFILES, type AnalyticsField, type FieldName } from '@/lib/analytics';
+import { PROFILES, regCapView, toggleConfirmation, type AnalyticsField, type FieldName, type RegCapConfirmations } from '@/lib/analytics';
+import { Checkbox } from '@/components/ui/checkbox';
+import { useAuth } from '@/context/AuthContext';
 import { issuerSegment, segmentLabel } from '@/lib/issuerSegments';
 import type { BdtState } from '@/lib/bdt-bridge';
 
@@ -10,12 +12,15 @@ const cell = (v: unknown) => (v == null || v === '' ? '—' : String(v));
 const figure = (f?: AnalyticsField) => (!f || f.status === 'not_applicable' ? null : f.status === 'pending' || f.value == null ? 'Pending' : String(f.value));
 
 /** Analytics Service output for one tranche: profile, scenarios and coupon schedule. Read-only; nothing here is saved to the term sheet. */
-export default function AnalyticsPanel({ dealId, trancheKey, label, state, profile, canEdit, onProfile }: {
-  dealId: string; trancheKey: string; label: string; state: Pick<BdtState, 'f' | 'parties'>; profile?: string; canEdit: boolean; onProfile: (p: string | undefined) => void;
+export default function AnalyticsPanel({ dealId, trancheKey, label, state, profile, canEdit, onProfile, confirmed, onConfirmed }: {
+  dealId: string; trancheKey: string; label: string; state: Pick<BdtState, 'f' | 'parties'>; profile?: string; canEdit: boolean; onProfile: (p: string | undefined) => void; confirmed?: RegCapConfirmations; onConfirmed?: (c: RegCapConfirmations) => void;
 }) {
   const result = useAnalyticsResult(dealId, trancheKey);
   const segment = segmentLabel(issuerSegment(state)?.segment);
   const ok = result.state === 'ok' ? result.response : null;
+  const { authUser } = useAuth();
+  const who = (authUser as { name?: string; email?: string; id?: string } | null)?.name || (authUser as { email?: string } | null)?.email || authUser?.id || '';
+  const regCap = regCapView(ok?.regulatory_capital);
   const down = result.state === 'unavailable' || result.state === 'loading';
   return (
     <section aria-label={`Tranche ${label} analytics`} className="space-y-3 border-t border-border pt-3 text-sm">
@@ -48,6 +53,28 @@ export default function AnalyticsPanel({ dealId, trancheKey, label, state, profi
             <thead className="text-muted-foreground"><tr><th className="pr-6 text-left font-normal">Spread move (bp)</th><th className="pr-6 text-left font-normal">Yield</th><th className="text-left font-normal">Price</th></tr></thead>
             <tbody>{ok.scenarios.map(s => <tr key={s.spread_move_bp}><td className="pr-6">{s.spread_move_bp > 0 ? `+${s.spread_move_bp}` : s.spread_move_bp}</td><td className="pr-6">{cell(s.reoffer_yield)}</td><td>{cell(s.price)}</td></tr>)}</tbody>
           </table>
+        </div>
+      )}
+      {regCap && (
+        <div aria-label={`Tranche ${label} regulatory capital`} role="group" className="space-y-1.5">
+          <div className="text-xs font-semibold">Regulatory capital</div>
+          {regCap.reference && <div className="text-xs text-muted-foreground">{regCap.reference}</div>}
+          {regCap.automatic.length > 0 && (
+            <ul className="space-y-0.5 text-xs">
+              {regCap.automatic.map(a => <li key={a.key} className="flex gap-2"><span className={`w-10 shrink-0 font-medium uppercase ${a.status === 'fail' ? 'text-warning' : a.status === 'pass' ? 'text-emerald-500' : 'text-muted-foreground'}`}>{a.status || '—'}</span><span>{a.label}</span></li>)}
+            </ul>
+          )}
+          {regCap.confirm.length > 0 && (
+            <ul className="space-y-1 text-xs">
+              {regCap.confirm.map(c => { const tick = confirmed?.[c.key]; const id = `regcap-${trancheKey || 'A'}-${c.key}`; return (
+                <li key={c.key} className="flex items-center gap-2">
+                  <Checkbox id={id} checked={!!tick} disabled={!canEdit || !onConfirmed} onCheckedChange={() => onConfirmed?.(toggleConfirmation(confirmed, c.key, who))} />
+                  <label htmlFor={id}>{c.label}</label>
+                  {tick && <span className="text-[10px] text-muted-foreground">{tick.by} · {new Date(tick.at).toLocaleString()}</span>}
+                </li>); })}
+            </ul>
+          )}
+          {regCap.note && <div className="text-xs text-muted-foreground">{regCap.note}</div>}
         </div>
       )}
       {ok && ok.schedule.length > 0 && (

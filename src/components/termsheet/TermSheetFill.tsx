@@ -8,6 +8,7 @@ import { mergeParties, partyKey, type PartyRow } from '@/lib/taxonomy/partyRevie
 import { ratingsLabel } from '@/lib/taxonomy/labels';
 import { FRN_FIELDS } from '@/lib/conventionChecks';
 import { EXTENDED_MATURITY_FIELD, SEGMENT_FIELD, showsExtendedMaturity } from '@/lib/issuerSegments';
+import { REG_CAP_FIELDS, showsRegCapFields } from '@/lib/analytics/regulatoryCapital';
 import { peekEdgarProposals, clearEdgarProposals, EDGAR_PROPOSALS_EVENT } from '@/lib/edgarHandoff';
 import { useEdgarRecordsForDeal, storedFillProposals } from '@/lib/edgarStored';
 /**
@@ -685,7 +686,7 @@ export default function TermSheetFill({
                           onChange={v => setField(fd.p, v)}
                         />
                       ))}
-                      {[...(sec.id === SEGMENT_FIELD.sec ? [SEGMENT_FIELD] : []), ...(sec.id === EXTENDED_MATURITY_FIELD.sec && showsExtendedMaturity(state.f ?? {}) ? [EXTENDED_MATURITY_FIELD] : [])].map(fd => (
+                      {[...(sec.id === SEGMENT_FIELD.sec ? [SEGMENT_FIELD] : []), ...(sec.id === EXTENDED_MATURITY_FIELD.sec && showsExtendedMaturity(state.f ?? {}) ? [EXTENDED_MATURITY_FIELD] : []), ...(showsRegCapFields(state) ? REG_CAP_FIELDS.filter(fd => fd.sec === sec.id) : [])].map(fd => (
                         <TermSheetField
                           key={fd.p}
                           fd={fd as unknown as FieldDef}

@@ -1,4 +1,4 @@
-/** IssuePort Analytics Service contract 1.2.1 (service v0.3.1). Day counts are sent as the ICMA BDT DayCount codes, unchanged; the canonical name used comes back in conventions.day_count. Pure types: no React, no Cloud imports. */
+/** IssuePort Analytics Service contract 1.3.0 (service v0.4.0). Day counts are sent as the ICMA BDT DayCount codes, unchanged; the canonical name used comes back in conventions.day_count. Pure types: no React, no Cloud imports. */
 export type ProfileId = 'USD-SEC-CORP' | 'USD-SSA' | 'USD-MUNI' | 'EUR-EUROBOND' | 'EUR-COVERED' | 'GBP-EUROBOND';
 export const PROFILES: { id: ProfileId; label: string }[] = [
   { id: 'USD-SEC-CORP', label: 'USD SEC-registered corporate' },
@@ -21,6 +21,8 @@ export interface AnalyticsRequest {
   covered_bond?: boolean;
   /** Soft-bullet covered bonds. */
   extended_maturity_date?: string;
+  /** Insurer capital bonds (financials): only when regime and tier are set. */
+  regulatory_capital?: import('./regulatoryCapital').RegulatoryCapitalInput;
   coupon_type: 'fixed' | 'floating';
   spread_basis?: SpreadBasis;
   pricing_date?: string; settlement_date?: string; maturity_date?: string; first_coupon_date?: string;
@@ -51,6 +53,7 @@ export interface AnalyticsResponse {
   checks: ServiceCheck[];
   scenarios: Scenario[];
   conventions: Record<string, unknown>;
+  regulatory_capital?: import('./regulatoryCapital').RegulatoryCapitalResult | null;
   stamp: AnalyticsStamp;
 }
 export type UnavailableReason = 'not_configured' | 'timeout' | 'unreachable' | 'upstream_error' | 'unauthorized';

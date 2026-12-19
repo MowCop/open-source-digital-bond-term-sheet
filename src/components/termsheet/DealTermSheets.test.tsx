@@ -7,6 +7,7 @@ import type { DealWorkspace } from '@/lib/dealWorkspace';
 import { DTS_SAVED_EVENT, type DtsSavedDetail } from '@/lib/dtsSaveEvent';
 import { buildMsgText } from '@/lib/msgFormat';
 import type { Deal } from '@/types/bond';
+vi.mock('@/context/AuthContext', () => ({ useAuth: () => ({ authUser: { id: 'u1', email: 'a@b.c' } }) }));
 
 const database = vi.hoisted(() => ({ workspace: null as unknown, update: null as unknown }));
 vi.mock('@/integrations/supabase/client', () => ({

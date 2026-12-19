@@ -1,5 +1,6 @@
 import { P, type BdtState } from '../bdt-bridge';
 import { chooseProfile } from './profile';
+import { regulatoryCapitalInput } from './regulatoryCapital';
 import { EXTENDED_MATURITY_PATH, isCoveredBond, issuerSegment } from '../issuerSegments';
 import { SCENARIOS_BP, type AnalyticsRequest, type FieldName, type SpreadBasis } from './types';
 
@@ -68,7 +69,7 @@ export function analyticsRequest(state: Pick<BdtState, 'f' | 'parties'>, o: Requ
   const f = state.f, profile = chooseProfile(o.profile), type = couponType(f);
   const currency = /^[A-Z]{3}$/.test(txt(f, P.currency).toUpperCase()) ? txt(f, P.currency).toUpperCase() : undefined;
   if (!type || (!profile && !currency)) return null;
-  const segment = issuerSegment(state)?.segment;
+  const segment = issuerSegment(state)?.segment, regCap = regulatoryCapitalInput(state);
   const basis = spreadBasis(f), paths = fieldPaths(basis);
   const known = {
     pricing_date: date(f, P.pricingDate),
@@ -99,6 +100,7 @@ export function analyticsRequest(state: Pick<BdtState, 'f' | 'parties'>, o: Requ
     ...(profile ? { profile_id: profile } : {}),
     ...(segment ? { issuer_segment: segment } : {}), ...(currency ? { currency } : {}),
     ...(segment === 'financials' ? { covered_bond: isCoveredBond(f) } : {}),
+    ...(regCap ? { regulatory_capital: regCap } : {}),
     coupon_type: type, ...(basis ? { spread_basis: basis } : {}),
     ...sent,
     ...(Object.keys(overrides).length ? { overrides } : {}),

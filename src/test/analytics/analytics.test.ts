@@ -5,6 +5,7 @@ import {
   A, analyticsChecks, analyticsOverlay, analyticsRequest, chooseProfile, dedupeUnavailable, getAnalytics, requestAnalytics,
   resetAnalytics, setAnalyticsTransport, withCalculated, type AdapterReply, type AnalyticsRequest, type AnalyticsResponse, type AnalyticsResult,
 } from '@/lib/analytics';
+import { FIRST_CALL_PATH, FIRST_INCENTIVE_PATH, REGIME_PATH, TIER_PATH, regCapView, toggleConfirmation } from '@/lib/analytics';
 import { EXTENDED_MATURITY_PATH, ISSUER_SEGMENTS, SEGMENT_PATH, issuerSegment, segmentChecks } from '@/lib/issuerSegments';
 import { ANALYTICS_RETIRED_RULE_IDS, validateDeal } from '@/lib/bondValidator';
 import { ANALYTICS_AUTHORITATIVE, setAnalyticsAuthoritative } from '../../../supabase/functions/_shared/analytics-switch';
@@ -76,6 +77,31 @@ describe('request mapping', () => {
     expect(ra.state === 'ok' && ra.response.conventions.day_count).toBe('30/360 (Bond Basis)');   // tranche A still calculated
     expect(analyticsOverlay(a, ra)[P.reofferYield]).toMatchObject({ kind: 'calculated', value: '5.3' });
     vi.useRealTimers(); resetAnalytics(); setAnalyticsTransport(null);
+  });
+  it('sends regulatory capital only for a financials tranche with regime and tier set', () => {
+    const insurer = { parties: [{ PartyName: 'Insurer SE', Roles: ['ISSUER'], PartyType: 'FINANCIALINSTITUTION' }] as never };
+    const req = (f: Record<string, string>, extra = insurer) => analyticsRequest(state({ ...PRICED, [P.currency]: 'EUR', ...f }, extra), { dealId: 'd', tranche: 'A' })!;
+    const full = { [REGIME_PATH]: 'EU_SOLVENCY_II', [TIER_PATH]: 'TIER2CAPITAL', [FIRST_CALL_PATH]: '2031-12-15', [FIRST_INCENTIVE_PATH]: '2036-12-15' };
+    expect(req(full).regulatory_capital).toEqual({ regime: 'EU_SOLVENCY_II', tier: 'tier2', first_call_date: '2031-12-15', first_incentive_date: '2036-12-15' });
+    expect(req({ [REGIME_PATH]: 'UK_SOLVENCY', [TIER_PATH]: 'TIER3CAPITAL' }).regulatory_capital).toEqual({ regime: 'UK_SOLVENCY', tier: 'tier3' });
+    expect(req({ [TIER_PATH]: 'TIER2CAPITAL' })).not.toHaveProperty('regulatory_capital');                    // no regime
+    expect(req({ [REGIME_PATH]: 'EU_SOLVENCY_II' })).not.toHaveProperty('regulatory_capital');                 // no tier
+    expect(req({ [REGIME_PATH]: 'EU_SOLVENCY_II', [TIER_PATH]: 'TIER1CAPITAL' })).not.toHaveProperty('regulatory_capital'); // RT1: out of scope
+    expect(req(full, {} as never)).not.toHaveProperty('regulatory_capital');                                  // corporates
+  });
+  it('shows the service regulatory capital block as returned and records who ticked a confirmation and when', () => {
+    const v = regCapView({ reference: 'Delegated Regulation (EU) 2015/35 Art. 73', note: 'Eligibility flags only',
+      automatic: [{ id: 'original_maturity', label: 'Original maturity at least 10 years', status: 'pass' }, { id: 'first_call', label: 'First call not before 5 years from issue', status: 'fail' }],
+      confirm_from_documents: ['Subordination', { id: 'scr_deferral', label: 'Deferral on SCR breach' }] })!;
+    expect(v.reference).toBe('Delegated Regulation (EU) 2015/35 Art. 73');
+    expect(v.automatic).toEqual([{ key: 'original_maturity', label: 'Original maturity at least 10 years', status: 'pass' }, { key: 'first_call', label: 'First call not before 5 years from issue', status: 'fail' }]);
+    expect(v.confirm).toEqual([{ key: 'Subordination', label: 'Subordination' }, { key: 'scr_deferral', label: 'Deferral on SCR breach' }]);
+    expect(regCapView(undefined)).toBeNull();
+    const ticked = toggleConfirmation(undefined, 'scr_deferral', 'Karl M', '2026-12-19T16:40:00.000Z');
+    expect(ticked).toEqual({ scr_deferral: { by: 'Karl M', at: '2026-12-19T16:40:00.000Z' } });
+    expect(toggleConfirmation(ticked, 'scr_deferral', 'Karl M')).toEqual({});
+    const r = ok(response({}, { checks: [{ id: 'regcap_first_call', level: 'amber', message: 'First call is before 5 years from issue' }, { id: 'regcap_original_maturity', level: 'info', message: 'Original maturity at least 10 years' }] }));
+    expect(analyticsChecks(state({}), r).map(c => [c.l, c.d, c.info ?? false])).toEqual([['warn', 'regcap_first_call', false], ['pass', 'regcap_original_maturity', true]]);
   });
   it('warns on a covered bond outside Financials', () => {
     const cov = { 'IssuanceDataGroup/Product/StatusOfNote/AdditionalStatusOfNote': 'COVERED' };
