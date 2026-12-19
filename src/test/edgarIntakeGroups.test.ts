@@ -49,8 +49,8 @@ describe('EDGAR deal groups in the intake queue', () => {
     });
     const latest = buildDealGroups([tagged('old', 'g1', 'corporates'), tagged('new', 'g1', 'financials', '2026-12-10')]);
     expect(edgarGroupSegment(latest[0])).toBe('financials');
-    const earlierOnly = buildDealGroups([tagged('old', 'g2', 'ssa'), tagged('new', 'g2', undefined, '2026-12-10')]);
-    expect(edgarGroupSegment(earlierOnly[0])).toBe('ssa');
+    const earlierOnly = buildDealGroups([tagged('old', 'g2', 'agency'), tagged('new', 'g2', undefined, '2026-12-10')]);
+    expect(edgarGroupSegment(earlierOnly[0])).toBe('agency');
     expect(edgarGroupSegment(buildDealGroups([tagged('none', 'g3')])[0])).toBeNull();
   });
 

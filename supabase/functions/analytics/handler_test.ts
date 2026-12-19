@@ -115,3 +115,16 @@ Deno.test('contract 1.3.0: regulatory_capital passes through and its answer come
   const bad = await handle(post({ deal_id: 'deal1', tranche: '', request: { ...request, regulatory_capital: { regime: 'EU_SOLVENCY_II', tier: 'rt1' } } }), d);
   assertEquals(bad.status, 400);
 });
+
+Deno.test('contract 1.5.0: agency and supranational pass through; the former "ssa" is never forwarded', async () => {
+  const sent: Record<string, unknown>[] = [];
+  const { profile_id: _p, ...noProfile } = REQUEST as Record<string, unknown>;
+  const { d } = deps({ fetch: (async (_u: string, init: RequestInit) => { sent.push(JSON.parse(String(init.body))); return new Response(JSON.stringify(OK), { status: 200 }); }) as typeof fetch });
+  for (const issuer_segment of ['agency', 'supranational']) {
+    const r = await (await handle(post({ deal_id: 'deal1', tranche: '', request: { ...noProfile, issuer_segment, currency: 'USD' } }), d)).json();
+    assertEquals(r.ok, true);
+  }
+  assertEquals(sent.map(s => s.issuer_segment), ['agency', 'supranational']);
+  const old = await handle(post({ deal_id: 'deal1', tranche: '', request: { ...noProfile, issuer_segment: 'ssa', currency: 'USD' } }), d);
+  assertEquals(old.status, 400); assertEquals(sent.length, 2);
+});

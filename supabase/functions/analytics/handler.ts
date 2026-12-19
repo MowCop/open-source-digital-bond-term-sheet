@@ -9,7 +9,7 @@ export const RequestSchema = z.object({
   request_id: z.string().min(8).max(200).regex(/^[A-Za-z0-9._:-]+$/),
   // Contract 1.2.0: profile_id is only a banker's override; otherwise the service chooses from segment + currency.
   profile_id: z.enum(['USD-SEC-CORP', 'USD-SSA', 'USD-MUNI', 'EUR-EUROBOND', 'EUR-COVERED', 'GBP-EUROBOND']).optional(),
-  issuer_segment: z.enum(['financials', 'corporates', 'ssa', 'sovereign', 'muni']).optional(),
+  issuer_segment: z.enum(['financials', 'corporates', 'agency', 'supranational', 'sovereign', 'muni']).optional(),
   currency: z.string().regex(/^[A-Z]{3}$/).optional(),
   covered_bond: z.boolean().optional(),
   regulatory_capital: z.object({

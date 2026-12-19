@@ -1,13 +1,14 @@
 /**
- * The five issuer segments the DTS splices the market into. One definition for profile selection,
+ * The six issuer segments the DTS splices the market into. One definition for profile selection,
  * Deal Checker rules, filters, EDGAR intake and Co-Pilot. Pure: no React or Cloud imports.
  */
-export type IssuerSegment = 'financials' | 'corporates' | 'ssa' | 'sovereign' | 'muni';
+export type IssuerSegment = 'financials' | 'corporates' | 'agency' | 'supranational' | 'sovereign' | 'muni';
 /** `id` is the Analytics Service code; `code` is the value stored in the term sheet. */
 export const ISSUER_SEGMENTS: { id: IssuerSegment; code: string; label: string; note: string }[] = [
   { id: 'financials', code: 'FINANCIALS', label: 'Financials', note: 'Banks, insurers and finance companies, including covered bonds' },
   { id: 'corporates', code: 'CORPORATES', label: 'Corporates', note: 'Non-bank' },
-  { id: 'ssa', code: 'AGENCIES_AND_SUPRANATIONALS', label: 'Agencies and Supranationals', note: 'For example EIB, World Bank, KfW' },
+  { id: 'agency', code: 'AGENCIES', label: 'Agencies', note: 'State-owned or state-backed issuers within one sovereign state, for example KfW' },
+  { id: 'supranational', code: 'SUPRANATIONALS', label: 'Supranationals', note: 'Owned by several states, for example EIB, World Bank' },
   { id: 'sovereign', code: 'SOVEREIGNS', label: 'Sovereigns', note: '' },
   { id: 'muni', code: 'MUNIS', label: 'Munis', note: 'Including local and regional government' },
 ];
@@ -19,16 +20,16 @@ export const SEGMENT_FIELD = { sec: 'parties', p: SEGMENT_PATH, l: 'Issuer segme
 export const EXTENDED_MATURITY_FIELD = { sec: 'interest', p: EXTENDED_MATURITY_PATH, l: 'Extended maturity date', t: 'date', ext: 1, from: 1, req: 0 };
 
 /**
- * BDT PartyType of the issuer → segment. `null` = ambiguous: no segment is assumed, the banker chooses.
- * Agencies have no BDT party type, so they are always chosen in the segment field.
+ * BDT PartyType of the issuer → segment. ICMA has no agency value, so NATIONAL maps to Agencies.
+ * A type that is not listed gives no segment: the banker chooses.
  */
 export const PARTY_TYPE_SEGMENT: Record<string, IssuerSegment | null> = {
   FINANCIALINSTITUTION: 'financials',
   CORPORATION: 'corporates',
-  SUPRANATIONAL: 'ssa',
+  SUPRANATIONAL: 'supranational',
   SOVEREIGN: 'sovereign',
   MUNICIPAL: 'muni', PROVINCE: 'muni', STATE: 'muni', COUNTY: 'muni',
-  NATIONAL: null,     // national government (Sovereigns) or national agency (Agencies and Supranationals): Karl will confirm later
+  NATIONAL: 'agency',
   PARTNERSHIP: 'corporates',
 };
 
@@ -40,12 +41,16 @@ export const segmentFromCode = (v: unknown): IssuerSegment | null => {
   const t = String(v ?? '').trim().toUpperCase();
   return ISSUER_SEGMENTS.find(s => s.code === t || s.id.toUpperCase() === t)?.id ?? null;
 };
+/** The former combined "Agencies and Supranationals" value (field code or service code "ssa"); never offered or sent any more. */
+export const isCombinedSegment = (v: unknown) => ['AGENCIES_AND_SUPRANATIONALS', 'SSA'].includes(String(v ?? '').trim().toUpperCase());
 /** The deal's segment: the entered field, else the issuer's party type where that is unambiguous, else none. */
 export function issuerSegment(state: State): { segment: IssuerSegment; source: 'entered' | 'party type' } | null {
   const entered = segmentFromCode(state.f[SEGMENT_PATH]);
   if (entered) return { segment: entered, source: 'entered' };
   const issuer = (state.parties ?? []).find(p => (p.Roles ?? []).includes('ISSUER'));
   const fromType = PARTY_TYPE_SEGMENT[String(issuer?.PartyType ?? '').toUpperCase()];
+  // A deal recorded with the former combined value is split by the issuer's party type, or left for review.
+  if (isCombinedSegment(state.f[SEGMENT_PATH])) return fromType === 'agency' || fromType === 'supranational' ? { segment: fromType, source: 'party type' } : null;
   return fromType ? { segment: fromType, source: 'party type' } : null;
 }
 /** Covered bond, from the existing BDT "Regulatory capital label" (COVERED / STRUCTURED_COVERED). */
@@ -54,8 +59,10 @@ export const isCoveredBond = (f: Record<string, unknown>) => /^(STRUCTURED_)?COV
 export const showsExtendedMaturity = (f: Record<string, unknown>) => isCoveredBond(f) || String(f[MATURITY_TYPE] ?? '') === 'EXTENDIBLE' || !!String(f[EXTENDED_MATURITY_PATH] ?? '').trim();
 
 /** Segment rules that need no arithmetic. */
-export function segmentChecks(state: State): { l: 'warn'; t: string; d: string }[] {
+export function segmentChecks(state: State): { l: 'warn'; t: string; d: string; path?: string }[] {
   const seg = issuerSegment(state);
+  if (!seg && isCombinedSegment(state.f[SEGMENT_PATH]))
+    return [{ l: 'warn', t: 'Issuer segment: choose Agencies or Supranationals', d: 'Recorded as Agencies and Supranationals, now two segments; the issuer party type does not say which.', path: SEGMENT_PATH }];
   if (isCoveredBond(state.f) && seg && seg.segment !== 'financials')
     return [{ l: 'warn', t: 'Covered bond with a non-financial issuer segment', d: `Issuer segment is ${segmentLabel(seg.segment)}; covered bonds belong to Financials.` }];
   return [];

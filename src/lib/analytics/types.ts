@@ -1,4 +1,4 @@
-/** IssuePort Analytics Service contract 1.4.0 (service v0.5.0). Day counts are sent as the ICMA BDT DayCount codes, unchanged; the canonical name used comes back in conventions.day_count. Pure types: no React, no Cloud imports. */
+/** IssuePort Analytics Service contract 1.5.0 (service v0.5.1). Day counts are sent as the ICMA BDT DayCount codes, unchanged; the canonical name used comes back in conventions.day_count. Pure types: no React, no Cloud imports. */
 export type ProfileId = 'USD-SEC-CORP' | 'USD-SSA' | 'USD-MUNI' | 'EUR-EUROBOND' | 'EUR-COVERED' | 'GBP-EUROBOND';
 export const PROFILES: { id: ProfileId; label: string }[] = [
   { id: 'USD-SEC-CORP', label: 'USD SEC-registered corporate' },

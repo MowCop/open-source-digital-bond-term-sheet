@@ -89,19 +89,20 @@ The interest path depends on `coupon_type`: `FixedRatePayment/` for fixed, `Floa
 
 ## Issuer segment
 
-Crosswalk `edgar-bdt-1.0.2`. Every deal carries one of five issuer segments (src/lib/issuerSegments.ts). US munis are not SEC-registered and do not appear on EDGAR (their disclosure is on the MSRB's EMMA system), so an EDGAR deal is tagged with one of the other four.
+Crosswalk `edgar-bdt-1.0.3`. Every deal carries one of six issuer segments (src/lib/issuerSegments.ts). US munis are not SEC-registered and do not appear on EDGAR (their disclosure is on the MSRB's EMMA system), so an EDGAR deal is tagged with one of the other five.
 
 | Payload `deal.issuer_segment` | Proposal for "Issuer segment" (x:issuerSegment) |
 |---|---|
 | `financials` | FINANCIALS |
 | `corporates` | CORPORATES |
-| `ssa` | AGENCIES_AND_SUPRANATIONALS |
+| `agency` | AGENCIES |
+| `supranational` | SUPRANATIONALS |
 | `sovereign` | SOVEREIGNS |
-| missing, `muni` or anything else | no proposal; open question "Issuer segment" for the reviewer |
+| missing, `muni`, the former `ssa` or anything else | no proposal; open question "Issuer segment" for the reviewer |
 
 Nothing is inferred from the issuer's name. The intake endpoint is unchanged: a stated segment is proposed, otherwise the reviewer is asked. The Langflow extractor may later state a proposed segment from the registrant's SEC SIC code without any further app change.
 
-The deal-level fallback map in `src/lib/issuerSegments.ts` is explicit: issuer PartyType `PARTNERSHIP` → Corporates; `NATIONAL` remains unmapped pending Karl's later decision. An entered Issuer segment always wins over PartyType. The same five-segment definition drives the deal-list and EDGAR-queue filters; an unmapped record appears only under All segments.
+The deal-level fallback map in `src/lib/issuerSegments.ts` is explicit: issuer PartyType `PARTNERSHIP` → Corporates; `NATIONAL` → Agencies (ICMA has no agency value); `SUPRANATIONAL` → Supranationals. An entered Issuer segment always wins over PartyType. The same six-segment definition drives the deal-list and EDGAR-queue filters; an unmapped record appears only under All segments.
 
 ## Parties and roles
 

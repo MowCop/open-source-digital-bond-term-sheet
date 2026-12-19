@@ -41,19 +41,34 @@ describe('request mapping', () => {
   });
   it('takes the segment from the entered field first, then an unambiguous issuer type, and never guesses', () => {
     const typed = (t: string, f: Record<string, string> = {}) => issuerSegment(state(f, { parties: [{ PartyName: 'X', Roles: ['ISSUER'], PartyType: t }] as never }));
-    expect([['FINANCIALINSTITUTION', 'financials'], ['CORPORATION', 'corporates'], ['SUPRANATIONAL', 'ssa'], ['SOVEREIGN', 'sovereign'], ['MUNICIPAL', 'muni'], ['PROVINCE', 'muni'], ['STATE', 'muni'], ['COUNTY', 'muni']]
+    expect([['FINANCIALINSTITUTION', 'financials'], ['CORPORATION', 'corporates'], ['SUPRANATIONAL', 'supranational'], ['NATIONAL', 'agency'], ['SOVEREIGN', 'sovereign'], ['MUNICIPAL', 'muni'], ['PROVINCE', 'muni'], ['STATE', 'muni'], ['COUNTY', 'muni']]
       .every(([t, seg]) => typed(t)?.segment === seg)).toBe(true);
-    expect(typed('NATIONAL')).toBeNull();
     expect(typed('PARTNERSHIP')).toEqual({ segment: 'corporates', source: 'party type' });
     expect(typed('')).toBeNull();
-    expect(typed('CORPORATION', { [SEGMENT_PATH]: 'AGENCIES_AND_SUPRANATIONALS' })).toEqual({ segment: 'ssa', source: 'entered' }); // e.g. KfW
-    expect(ISSUER_SEGMENTS.map(x => x.id)).toEqual(['financials', 'corporates', 'ssa', 'sovereign', 'muni']);
+    expect(typed('CORPORATION', { [SEGMENT_PATH]: 'AGENCIES' })).toEqual({ segment: 'agency', source: 'entered' }); // e.g. KfW, entered segment wins
+    expect(typed('NATIONAL', { [SEGMENT_PATH]: 'SUPRANATIONALS' })).toEqual({ segment: 'supranational', source: 'entered' });
+    expect(ISSUER_SEGMENTS.map(x => x.id)).toEqual(['financials', 'corporates', 'agency', 'supranational', 'sovereign', 'muni']);
     const partnership = state({}, { parties: [{ PartyName: 'X', Roles: ['ISSUER'], PartyType: 'PARTNERSHIP' }] as never });
     expect(inSegment(partnership, 'corporates')).toBe(true);
     expect(inSegment(partnership, 'financials')).toBe(false);
     expect(inSegment(partnership, 'all')).toBe(true);
     expect(inSegment(state({ [SEGMENT_PATH]: 'FINANCIALS' }, { parties: partnership.parties }), 'financials')).toBe(true); // entered segment wins
-    expect(analyticsRequest(state({ ...PRICED }, { parties: [{ PartyName: 'X', Roles: ['ISSUER'], PartyType: 'NATIONAL' }] as never }), { dealId: 'd', tranche: 'A' })).not.toHaveProperty('issuer_segment');
+    const sent = (t: string, f: Record<string, string> = {}) => analyticsRequest(state({ ...PRICED, ...f }, { parties: [{ PartyName: 'X', Roles: ['ISSUER'], PartyType: t }] as never }), { dealId: 'd', tranche: 'A' })!;
+    expect(sent('NATIONAL').issuer_segment).toBe('agency');                 // contract 1.5.0
+    expect(sent('SUPRANATIONAL').issuer_segment).toBe('supranational');
+    expect(sent('COOPERATIVE')).not.toHaveProperty('issuer_segment');
+  });
+  it('splits a deal stored with the combined Agencies and Supranationals value by party type, and asks otherwise', () => {
+    const old = (t: string) => state({ ...PRICED, [SEGMENT_PATH]: 'AGENCIES_AND_SUPRANATIONALS' }, { parties: [{ PartyName: 'X', Roles: ['ISSUER'], PartyType: t }] as never });
+    expect(issuerSegment(old('NATIONAL'))).toEqual({ segment: 'agency', source: 'party type' });
+    expect(issuerSegment(old('SUPRANATIONAL'))).toEqual({ segment: 'supranational', source: 'party type' });
+    expect(segmentChecks(old('NATIONAL'))).toEqual([]);
+    for (const t of ['CORPORATION', 'SOVEREIGN', '']) {
+      expect(issuerSegment(old(t))).toBeNull();                              // never guessed, not even from another party type
+      expect(segmentChecks(old(t))).toEqual([{ l: 'warn', t: 'Issuer segment: choose Agencies or Supranationals', d: 'Recorded as Agencies and Supranationals, now two segments; the issuer party type does not say which.', path: SEGMENT_PATH }]);
+      expect(analyticsRequest(old(t), { dealId: 'd', tranche: 'A' })).not.toHaveProperty('issuer_segment');   // "ssa" is never sent
+      expect(inSegment(old(t), 'agency') || inSegment(old(t), 'supranational')).toBe(false);
+    }
   });
   it('shows the profile picker instead of guessing when the service has no default profile', async () => {
     vi.useFakeTimers(); resetAnalytics();
