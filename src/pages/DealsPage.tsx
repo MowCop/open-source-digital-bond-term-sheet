@@ -17,7 +17,7 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from 
 import { Label } from '@/components/ui/label';
 import { Deal, DealStage, BookrunnerRole, UserRole, Message } from '@/types/bond';
 import { format } from 'date-fns';
-import { Plus, ChevronRight, ChevronDown, X, Trash2, Megaphone, FileText, Loader2, Undo2, Maximize2, Minimize2, Save } from 'lucide-react';
+import { Plus, ChevronRight, ChevronDown, ChevronUp, X, Trash2, Megaphone, FileText, Loader2, Undo2, Maximize2, Minimize2, Save } from 'lucide-react';
 import {
   AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent,
   AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle, AlertDialogTrigger,
@@ -139,6 +139,7 @@ function DealDetail({ deal, canManage, fromBoard, openReview, requestedStage, re
   const navigate = useNavigate();
   const fillRef = useRef<TermSheetFillHandle>(null);
   const [tab, setTab] = useState(openReview ? 'fill' : 'sheets');
+  const [formViewsExpanded, setFormViewsExpanded] = useState(true);
   useEffect(() => { if (openReview) setTab('fill'); }, [openReview, deal.id]);
   const [messageOpen, setMessageOpen] = useState(false);
   const [sendMessageOpen, setSendMessageOpen] = useState(false);
@@ -207,13 +208,16 @@ function DealDetail({ deal, canManage, fromBoard, openReview, requestedStage, re
       />
 
 
-          <TabsList className="w-full min-w-0 h-auto flex-wrap justify-start">
-            <TabsTrigger value="sheets">Deal term sheets</TabsTrigger>
-            <TabsTrigger value="view">Standard text</TabsTrigger>
-            <TabsTrigger value="xml">XML</TabsTrigger>
-            <TabsTrigger value="dlt">DLT</TabsTrigger>
-            <TabsTrigger value="fill">All fields</TabsTrigger>
-          </TabsList>
+          <div className="flex w-full min-w-0 items-center gap-1 rounded-[10px] border border-[#26344F] bg-[#1A2233] p-1.5">
+            {formViewsExpanded ? <TabsList className="h-auto min-w-0 flex-1 flex-wrap justify-start gap-1 bg-transparent p-0 text-[#8A97AD]">
+              <TabsTrigger value="sheets" className="h-10 rounded-lg px-4 py-0 text-sm font-medium text-[#8A97AD] hover:text-[#C9D3E3] data-[state=active]:bg-[#0B1120] data-[state=active]:text-[#E8EDF5] data-[state=active]:shadow-none">Deal term sheets</TabsTrigger>
+              <TabsTrigger value="view" className="h-10 rounded-lg px-4 py-0 text-sm font-medium text-[#8A97AD] hover:text-[#C9D3E3] data-[state=active]:bg-[#0B1120] data-[state=active]:text-[#E8EDF5] data-[state=active]:shadow-none">Standard text</TabsTrigger>
+              <TabsTrigger value="xml" className="h-10 rounded-lg px-4 py-0 text-sm font-medium text-[#8A97AD] hover:text-[#C9D3E3] data-[state=active]:bg-[#0B1120] data-[state=active]:text-[#E8EDF5] data-[state=active]:shadow-none">XML</TabsTrigger>
+              <TabsTrigger value="dlt" className="h-10 rounded-lg px-4 py-0 text-sm font-medium text-[#8A97AD] hover:text-[#C9D3E3] data-[state=active]:bg-[#0B1120] data-[state=active]:text-[#E8EDF5] data-[state=active]:shadow-none">DLT</TabsTrigger>
+              <TabsTrigger value="fill" className="h-10 rounded-lg px-4 py-0 text-sm font-medium text-[#8A97AD] hover:text-[#C9D3E3] data-[state=active]:bg-[#0B1120] data-[state=active]:text-[#E8EDF5] data-[state=active]:shadow-none">All fields</TabsTrigger>
+            </TabsList> : <span className="flex min-h-10 min-w-0 flex-1 items-center px-4 text-sm text-[#C9D3E3]">{tab==='sheets'?'Deal term sheets':tab==='view'?'Standard text':tab==='xml'?'XML':tab==='dlt'?'DLT':'All fields'}</span>}
+            <Button type="button" size="icon" variant="ghost" aria-expanded={formViewsExpanded} aria-label={formViewsExpanded?'Hide deal form views':'Show deal form views'} onClick={()=>setFormViewsExpanded(v=>!v)} className="h-10 w-10 shrink-0 text-[#C9D3E3] hover:bg-transparent hover:text-[#C9D3E3]"><ChevronUp className={`h-4 w-4 transition-transform ${formViewsExpanded?'':'rotate-180'}`}/></Button>
+          </div>
         </div>
         <TabsContent value="fill" forceMount className="mt-4 data-[state=inactive]:hidden">
           <TermSheetFill ingestRef={fillRef} deal={deal} canEdit={canEdit} canEditField={fieldPermission} onSave={onSaveFields} onStateChange={setCheckerState} onDirtyChange={setHasUnsavedTerms} onDisplayedStage={setShownStage} requestedStage={requestedStage} requestedAt={requestedAt} />
