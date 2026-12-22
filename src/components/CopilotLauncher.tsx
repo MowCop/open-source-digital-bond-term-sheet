@@ -35,11 +35,11 @@ export default function CopilotLauncher({ focus, children, align = "left" }: { f
         aria-expanded={open}
         aria-label={`Deal Co-Pilot${focus ? `, focus ${focus}` : ""}`}
         title={`Co-Pilot${focus ? ` — Focus: ${focus}` : ""}`}
-        className="flex h-auto w-full min-w-0 items-center gap-2 px-2 py-1 text-sm"
+        className="flex h-11 w-full min-w-0 items-center gap-2 px-3 text-sm"
       >
-        <Radar className={`h-5 w-5 shrink-0 text-primary ${open ? "" : "animate-pulse"}`} />
+        <Radar className={`h-5 w-5 shrink-0 text-[#F2C14E] ${open ? "" : "animate-pulse"}`} />
         <span className="hidden sm:inline font-semibold">Co-Pilot</span>
-        {focus && <span className="truncate text-xs text-muted-foreground">Focus: {focus}</span>}
+        {focus && <span className="truncate text-xs text-[#8A97AD]">Focus: {focus}</span>}
       </Button>
       <div
         hidden={!open}

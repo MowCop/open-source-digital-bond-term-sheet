@@ -228,12 +228,12 @@ export default function GlobalSearch() {
       <button
         type="button"
         onClick={() => setOpen(o => !o)}
-        className="p-2 -m-0.5 rounded-md hover:bg-accent/50 transition-colors"
+        className="inline-flex h-11 w-11 items-center justify-center rounded-md hover:bg-accent/50 transition-colors"
         aria-label="Search deals, alerts, chats, people"
         aria-expanded={open}
         title="Search (⌘K)"
       >
-        <Search className="h-5 w-5 text-muted-foreground" />
+        <Search className="h-5 w-5 text-[#8A97AD]" />
       </button>
       {open && (
         <div className="absolute left-0 top-full mt-2 z-50 w-[min(92vw,30rem)] rounded-md border bg-popover text-popover-foreground shadow-lg overflow-hidden">
