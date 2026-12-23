@@ -15,6 +15,8 @@ The Deal Checker acts as an automated bond compliance and syndicate validation d
 
 Checks update live as terms are typed, stages advance, or documents are uploaded, and can be clicked to jump directly to any flagged field.
 
+Deal-list row dots use the full published checker tally for colour, accessible name and tooltip together (not the capped Co-Pilot details). Before that tally exists, or after it is cleared, they retain the basic-summary colour and explicitly say “Deal Checker (basic checks)” with counts or “no issues found”, never “all checks passed”. No extra checker panels or background checks are mounted for rows; other uses of the dot are unchanged.
+
 The field-certainty workspace retains the same live checks and field navigation. Actor sign-off/readiness gates have been retired; syndicate administrators control lifecycle stages. At Priced (BDT stage 5) metadata-enabled tranche templates flag each field that remains Open or Expected. Expected suggestions stay outside authoritative BDT values and generated external term rows until human confirmation. DCM/legal/counsel permissions remain unchanged. See [DTS field certainty](dts-field-status.md).
 
 ## What checks it can do

@@ -133,3 +133,5 @@
 - [x] Phase 2, item 5: "Add field" columns in the Deal term sheets table — searchable picker of existing per-tranche fields, scrolling last column with arrows, pin to move the freeze point, layout saved per deal with the table.
 
 - [x] Pricing and benchmark fields per tranche (23 Dec 2026): Reoffer price, Spread to benchmark / mid-swaps and their types, Benchmark security / source / maturity / coupon / price / yield, Mid-swap rate / term / term period / description are tranche-scoped (own, never copied from Tranche A; existing single values stay on Tranche A), eligible in Add field, checked per tranche, with shared deterministic entry rules and confirm-to-correct suggestions.
+
+- [x] Deal-list checker accessibility: basic-checks wording until full tally is published; shared colour/name/tooltip from full tally; regression tests, full suite, build and browser verification.

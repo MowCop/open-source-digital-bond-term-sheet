@@ -682,7 +682,7 @@ export default function DealsPage() {
                   <span className="text-muted-foreground shrink-0">
                     {expanded ? <ChevronDown className="h-4 w-4" /> : <ChevronRight className="h-4 w-4" />}
                   </span>
-                  <DealCheckFlag deal={deal} />
+                  <DealCheckFlag deal={deal} listRow />
                   <span className="font-semibold text-sm truncate">{dealBorrowerName(deal)}</span>
                   <span className="text-xs text-muted-foreground truncate">
                     {deal.currency} {deal.size} · {deal.tenor}
