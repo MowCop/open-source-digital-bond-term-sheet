@@ -34,6 +34,8 @@ export function selectTemplate(text: string, fields:Record<string,string>={}): R
 }
 /** Display-only wording for a tranche's rate type. The stored BDT value stays FIXED / FLOATING / ZERO_COUPON. */
 export const TEMPLATE_LABELS:Record<RateType,string>={fixed:'FXD',floating:'FRN',zero:'Zero coupon'};
+/** Deal template picker (New Deal): the bond type name in full, never a vendor's template name. */
+export const TEMPLATE_NAMES:Record<RateType,string>={fixed:'Fixed rate',floating:'Floating rate',zero:'Zero coupon'};
 export const templatePaths=(rate:RateType)=>trancheFields(rate).filter(r=>!r.ref).map(r=>r.p);
 export function withExpected(state:BdtState,tenor?:string):BdtState {
   const m={...state.fieldMeta}, f=state.f;

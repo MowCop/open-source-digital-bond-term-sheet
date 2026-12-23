@@ -135,4 +135,5 @@
 - [x] Pricing and benchmark fields per tranche (23 Dec 2026): Reoffer price, Spread to benchmark / mid-swaps and their types, Benchmark security / source / maturity / coupon / price / yield, Mid-swap rate / term / term period / description are tranche-scoped (own, never copied from Tranche A; existing single values stay on Tranche A), eligible in Add field, checked per tranche, with shared deterministic entry rules and confirm-to-correct suggestions.
 
 - [x] Deal-list checker accessibility: basic-checks wording until full tally is published; shared colour/name/tooltip from full tally; regression tests, full suite, build and browser verification.
-- [ ] New Deal → Deal structure: more deal template options, copied from the Origin templates but named by bond type (Fixed rate, Floating rate, …), not by Origin's names (requested 23 Dec)
+- [x] New Deal → Deal structure: templates named by bond type (Fixed rate, Floating rate, Zero coupon) (23 Dec)
+- [ ] More deal templates beyond the three Origin files held in reference/origin-templates — waiting on Karl for which bond types (or further Origin files)

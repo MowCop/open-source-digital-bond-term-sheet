@@ -1,5 +1,5 @@
 import NewDealSourceReview, { type IntakeValue } from '@/components/NewDealSourceReview';
-import { TEMPLATE_LABELS, withExpected, transitionField, externalState, selectTemplate, type FieldMetadata } from '@/lib/fieldStatus';
+import { TEMPLATE_NAMES, withExpected, transitionField, externalState, selectTemplate, type FieldMetadata } from '@/lib/fieldStatus';
 import type { RateType } from '@/lib/dealWorkspace';
 import { searchLeiByName, type LeiCandidate } from '@/lib/gleif';
 import { useState, useEffect, useMemo, useRef } from 'react';
@@ -621,7 +621,7 @@ export default function DealsPage() {
                   </div>
                 )}
               </div>}
-              {createStep===3&&<div className="space-y-4"><div className="flex flex-wrap items-end justify-between gap-3"><div className="text-lg font-semibold">Deal structure</div><div className="space-y-1"><Label htmlFor="new-deal-aggregate">Aggregate Total (USD Equiv.)</Label><Input id="new-deal-aggregate" className="h-8 sm:w-56" placeholder="Optional" onChange={e=>setStructure(w=>w&&{...w,aggregateUsd:parseStructureAmount(e.target.value)})}/></div></div>{structure&&<TrancheStructureEditor value={structure} onChange={w=>{setStructure(w);setTemplate(w.tranches[0].rateType);}}/>}<Label>Deal template (Tranche A)</Label><Select value={template} onValueChange={v=>{setTemplate(v as RateType);setStructure(w=>w&&{...w,tranches:w.tranches.map((t,i)=>i===0?{...t,rateType:v as RateType}:t)});}}><SelectTrigger aria-label="Deal template"><SelectValue/></SelectTrigger><SelectContent>{Object.entries(TEMPLATE_LABELS).map(([k,l])=><SelectItem key={k} value={k}>{l}</SelectItem>)}</SelectContent></Select><Button onClick={handleCreateDeal} className="w-full" disabled={extractingIssuer || reviewValues.length>0 || !canCreateNewDeal(newDeal.issuerName,newBookrunners)}>Create Deal</Button></div>}
+              {createStep===3&&<div className="space-y-4"><div className="flex flex-wrap items-end justify-between gap-3"><div className="text-lg font-semibold">Deal structure</div><div className="space-y-1"><Label htmlFor="new-deal-aggregate">Aggregate Total (USD Equiv.)</Label><Input id="new-deal-aggregate" className="h-8 sm:w-56" placeholder="Optional" onChange={e=>setStructure(w=>w&&{...w,aggregateUsd:parseStructureAmount(e.target.value)})}/></div></div>{structure&&<TrancheStructureEditor value={structure} onChange={w=>{setStructure(w);setTemplate(w.tranches[0].rateType);}}/>}<Label>Deal template (Tranche A)</Label><Select value={template} onValueChange={v=>{setTemplate(v as RateType);setStructure(w=>w&&{...w,tranches:w.tranches.map((t,i)=>i===0?{...t,rateType:v as RateType}:t)});}}><SelectTrigger aria-label="Deal template"><SelectValue/></SelectTrigger><SelectContent>{Object.entries(TEMPLATE_NAMES).map(([k,l])=><SelectItem key={k} value={k}>{l}</SelectItem>)}</SelectContent></Select><Button onClick={handleCreateDeal} className="w-full" disabled={extractingIssuer || reviewValues.length>0 || !canCreateNewDeal(newDeal.issuerName,newBookrunners)}>Create Deal</Button></div>}
             </DialogContent>
           </Dialog>
         )}
