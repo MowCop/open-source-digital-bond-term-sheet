@@ -127,3 +127,5 @@
 - [x] EDGAR intake & review queue built (endpoint, table, crosswalk, matching, admin review). Waiting on: EDGAR_INTAKE_KEY secret (user), real payloads to replace fixtures, decisions on the nine crosswalk gaps.
 
 - [x] Phase 2, item 1: Deal Checker traffic light in the top bar — reads the DEAL TERMS checker's own counts, opens that checker on click (switches to Bookbuilding when no checker panel is on screen).
+
+- [x] Phase 2, item 5: "Add field" columns in the Deal term sheets table — searchable picker of existing per-tranche fields, scrolling last column with arrows, pin to move the freeze point, layout saved per deal with the table.

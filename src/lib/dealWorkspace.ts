@@ -43,6 +43,8 @@ export interface DealWorkspace {
   /** Banker-entered indicative aggregate, independent of tranche allocation. */
   aggregateUsd?: number | null;
   fx: Record<string, FxRate>;
+  /** Added columns of the Deal term sheets table (BDT field paths, in order) and how many are pinned; absent = none. See trancheColumns.ts. */
+  table?: { columns: string[]; frozen?: number };
 }
 
 let seq = 0;

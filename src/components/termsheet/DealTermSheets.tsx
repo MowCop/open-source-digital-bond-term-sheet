@@ -14,7 +14,10 @@ import { Badge } from '@/components/ui/badge';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from '@/components/ui/dialog';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { toast } from 'sonner';
-import { Copy, Trash2, ArrowUp, ArrowDown, Plus, Settings2, ChevronDown, ChevronRight, Check, X } from 'lucide-react';
+import { Copy, Trash2, ArrowUp, ArrowDown, Plus, Settings2, ChevronDown, ChevronLeft, ChevronRight, Check, X, Pin, PinOff } from 'lucide-react';
+import AddFieldPicker from './AddFieldPicker';
+import TrancheColumnCell from './TrancheColumnCell';
+import { addColumn, columnApplies, columnFor, editCell, moveColumn, pinnedColumns, removeColumn, slotColumns, stepSlot, tableSettings, togglePin } from '@/lib/trancheColumns';
 import { peekEdgarTrancheProposals, clearEdgarTrancheProposals, EDGAR_TRANCHE_EVENT } from '@/lib/edgarHandoff';
 import { useEdgarRecordsForDeal, storedTrancheGroups } from '@/lib/edgarStored';
 import { matchTrancheTargets, applyTrancheValue, currentTrancheValue, type EdgarTrancheGroup, type TrancheTarget } from '@/lib/edgarTrancheReview';
@@ -153,6 +156,20 @@ export default function DealTermSheets({ deal, canEdit, canEditField, onOpenAllF
   };
   const stop = (e: React.MouseEvent) => e.stopPropagation();
 
+  // Added columns ("Add field"): layout lives in the draft workspace and saves with the table.
+  const table = useMemo(() => tableSettings(d), [d]);
+  const pinned = pinnedColumns(table).map(columnFor).filter(Boolean);
+  const slot = slotColumns(table);
+  // Which field the scrolling column shows is a viewing position: this browser session only, never saved.
+  const slotKey = `dts.tableSlot.${deal.id}`;
+  const [slotPath, setSlotPathState] = useState<string | null>(() => { try { return sessionStorage.getItem(slotKey); } catch { return null; } });
+  const setSlotPath = (p: string) => { setSlotPathState(p); try { sessionStorage.setItem(slotKey, p); } catch { /* viewing position only */ } };
+  const slotIndex = Math.max(0, slot.indexOf(slotPath ?? ''));
+  const slotColumn = slot.length ? columnFor(slot[slotIndex]) : undefined;
+  const shownColumns = [...pinned, ...(slotColumn ? [slotColumn] : [])];
+  const selectedTint = { backgroundImage: 'linear-gradient(hsl(var(--accent) / 0.4), hsl(var(--accent) / 0.4))' };
+  const editColumn = (i: number, path: string, value: string) => { const ed = editCell(draftState, d, i, path, value); setD(ed.ws); setDraftState(ed.state); };
+
   // EDGAR later-tranche proposals: Accept writes to the unsaved table only; Save persists.
   const [edgar, setEdgar] = useState<(EdgarTrancheGroup & TrancheTarget)[]>([]);
   useEffect(() => {
@@ -186,7 +203,8 @@ export default function DealTermSheets({ deal, canEdit, canEditField, onOpenAllF
     let syncedWs = next;
     let syncedState = state;
     // An aggregate-only edit must not normalize unrelated tranche terms.
-    const aggregateOnly = JSON.stringify({ ...next, aggregateUsd: null }) === JSON.stringify({ ...ws, aggregateUsd: null })
+    // The same holds for a change to the added columns' layout only.
+    const aggregateOnly = JSON.stringify({ ...next, aggregateUsd: null, table: undefined }) === JSON.stringify({ ...ws, aggregateUsd: null, table: undefined })
       && JSON.stringify(state) === JSON.stringify(savedState);
     for (const [i, t] of next.tranches.entries()) {
       if (aggregateOnly) continue;
@@ -271,7 +289,32 @@ export default function DealTermSheets({ deal, canEdit, canEditField, onOpenAllF
       <div className="overflow-x-auto">
         <table className="w-full text-sm">
           <thead className="text-xs text-muted-foreground border-b border-border">
-            <tr><th className="text-left py-1.5">Tranche</th><th className="text-left">Ccy / Amount</th><th className="text-left">Type</th><th className="text-left">IPT/Spread Guidance</th><th className="text-left">Tenor</th><th /></tr>
+            <tr><th className="text-left py-1.5">Tranche</th><th className="text-left">Ccy / Amount</th><th className="text-left">Type</th><th className="text-left">IPT/Spread Guidance</th><th className="text-left">Tenor</th>
+              {pinned.map(c => (
+                <th key={c.p} scope="col" className="text-left pr-2 whitespace-nowrap">
+                  <div className="flex items-center gap-1">
+                    <span>{c.label}</span>
+                    {canEdit && <Button type="button" size="icon" variant="ghost" className="h-10 w-10" aria-pressed aria-label={`Unpin ${c.label}`} onClick={() => setD(cur => togglePin(cur, c.p))}><PinOff className="h-4 w-4" /></Button>}
+                  </div>
+                </th>
+              ))}
+              {slotColumn && (
+                <th scope="col" data-testid="scroll-column" className="text-left whitespace-nowrap border-l-2 border-primary/60 bg-background pl-1 sm:sticky sm:right-24 sm:z-10">
+                  <div className="flex items-center">
+                    <Button type="button" size="icon" variant="ghost" className="h-10 w-10" aria-label="Previous field" disabled={slotIndex === 0} onClick={() => setSlotPath(slot[stepSlot(slotIndex, -1, slot.length)])}><ChevronLeft className="h-4 w-4" /></Button>
+                    <span className="min-w-[7rem] px-1 text-center" aria-live="polite">{slotColumn.label}{slot.length > 1 && <span className="ml-1.5 tabular-nums opacity-70">{slotIndex + 1} / {slot.length}</span>}</span>
+                    <Button type="button" size="icon" variant="ghost" className="h-10 w-10" aria-label="Next field" disabled={slotIndex >= slot.length - 1} onClick={() => setSlotPath(slot[stepSlot(slotIndex, 1, slot.length)])}><ChevronRight className="h-4 w-4" /></Button>
+                    {canEdit && <Button type="button" size="icon" variant="ghost" className="h-10 w-10" aria-pressed={false} aria-label={`Pin ${slotColumn.label}`} onClick={() => setD(cur => togglePin(cur, slotColumn.p))}><Pin className="h-4 w-4" /></Button>}
+                  </div>
+                </th>
+              )}
+              <th className={`text-right ${canEdit || shownColumns.length ? 'w-24' : ''} ${shownColumns.length ? 'sticky right-0 z-10 bg-background' : ''}`}>
+                {canEdit && <AddFieldPicker settings={table}
+                  onAdd={p => { setD(cur => addColumn(cur, p)); setSlotPath(p); }}
+                  onRemove={p => setD(cur => removeColumn(cur, p))}
+                  onMove={(p, dir) => setD(cur => moveColumn(cur, p, dir))}
+                  onPin={p => setD(cur => togglePin(cur, p))} />}
+              </th></tr>
           </thead>
           <tbody>
             {d.tranches.map((t, i) => {
@@ -294,7 +337,17 @@ export default function DealTermSheets({ deal, canEdit, canEditField, onOpenAllF
                 <td className="text-muted-foreground">{guidanceText(st.f) || '—'}</td>
                 <td>{t.tenor || '—'}</td>
                 </>}
-                <td className="text-right whitespace-nowrap">
+                {shownColumns.map(c => {
+                  const scrolling = c === slotColumn;
+                  return (
+                    <td key={c.p} onClick={stop} onDoubleClick={stop} style={scrolling && sel?.id === t.id ? selectedTint : undefined}
+                      className={scrolling ? 'border-l-2 border-primary/60 bg-background py-1 pl-2 pr-2 sm:sticky sm:right-24 sm:z-10' : 'py-1 pr-2'}>
+                      <TrancheColumnCell column={c} label={`Tranche ${t.label} ${c.label}`} value={st.f[c.p] ?? ''} applies={columnApplies(c.p, t.rateType)}
+                        editable={canEdit && (!canEditField || canEditField(c.p))} onChange={v => editColumn(i, c.p, v)} />
+                    </td>
+                  );
+                })}
+                <td style={shownColumns.length && sel?.id === t.id ? selectedTint : undefined} className={`text-right whitespace-nowrap ${shownColumns.length ? 'sticky right-0 z-10 bg-background' : ''}`}>
                   {canEdit && <Button size="icon" variant="ghost" className="h-7 w-7" aria-label={`Delete tranche ${t.label}`} disabled={d.tranches.length <= 1} onClick={e => { e.stopPropagation(); removeRow(i); }}><Trash2 className="h-3.5 w-3.5" /></Button>}
                   <Button size="icon" variant="ghost" className="h-7 w-7" aria-label={expanded === t.id ? `Collapse tranche ${t.label}` : `Expand tranche ${t.label}`} onClick={e => { e.stopPropagation(); setExpanded(expanded === t.id ? null : t.id); }}>
                     {expanded === t.id ? <ChevronDown className="h-4 w-4" /> : <ChevronRight className="h-4 w-4" />}
@@ -302,7 +355,7 @@ export default function DealTermSheets({ deal, canEdit, canEditField, onOpenAllF
                 </td>
               </tr>
               {expanded === t.id && (
-                <tr className="border-b border-border"><td colSpan={6} className="bg-muted/20">
+                <tr className="border-b border-border"><td colSpan={6 + shownColumns.length} className="bg-muted/20">
                   <TranchePanel key={t.id + (deal.updatedAt?.toString() ?? '')} tranche={t} isFirst={i === 0} issuer={dealBorrowerName(deal)} main={main} fieldMeta={bdt?.fieldMeta} canEdit={canEdit && !!bdt} canEditField={canEditField}
                     analytics={{ dealId: deal.id, base: trancheBdtState(savedState, ws, ws.tranches.findIndex(x => x.id === t.id)), ws, index: ws.tranches.findIndex(x => x.id === t.id) }}
                     onSave={s => saveTranche(t, i === 0, s)} onPopOut={() => setPopped(t.id)} />
