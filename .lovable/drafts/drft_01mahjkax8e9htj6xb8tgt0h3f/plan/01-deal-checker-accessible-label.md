@@ -10,11 +10,11 @@ Important distinction: the row's small coloured dot and its own accessible label
 
 ## Proposed change
 
-1. Make the deal-list row indicator subscribe to the complete checker status for its own deal ID. Use that one tally for its colour, accessible name and existing tooltip; do not recalculate, cap or count another list of checks.
-2. Use a single presentation mapping for known states: any fail is red and announces the fail count; otherwise warnings are amber and announce the warning count; a known tally with no fails or warnings is green and announces passed. When both fails and warnings exist, include both counts in the accessible name.
-3. Treat an absent checker status as unknown, never as a zero tally. Announce “Deal Checker: not yet checked”. Retain the dot's size, position and ring; use a neutral existing theme colour for this state rather than suggesting green success. When the checker mounts, updates or clears its status, the row updates from the same source.
-4. Keep other uses of `DealCheckFlag` unchanged by making the published-tally behaviour explicit for deal-list rows only. Do not alter validation rules, dismissal rules, checker mounting, navigation, top-bar behaviour, data persistence or the Co-Pilot detail cap.
-5. Add no visible hint text and preserve all existing layout and controls.
+1. **Before a full tally exists (basic summary):** the row keeps today's dot exactly as it is, with the same colour from the existing basic summary and no new grey or neutral state. Only its accessible name and tooltip change, so they never claim a full pass: "Deal Checker (basic checks): no issues found", "Deal Checker (basic checks): 2 fails", "Deal Checker (basic checks): 3 warnings" (both counts when both exist). The words "all checks passed" are never used for the basic summary.
+2. **Once the full checker has published a tally for that deal:** using the existing status subscription by deal ID, the row switches to that tally for colour, accessible name and tooltip together. Red announces fails (and warnings too if both), amber announces warnings, and green announces "Deal Checker: all checks passed". All three come from one presentation value, so they cannot diverge.
+3. **If that status is cleared:** the row falls back to the basic-summary behaviour in point 1.
+4. Do not run the full checker for every row: no extra mounting and no background calculation.
+5. Deal-list rows only. Other uses of `DealCheckFlag` stay unchanged. No validation rule, dismissal, top-bar, navigation, persistence or Co-Pilot detail-cap changes. No visible hint text and no layout change.
 
 ## Files to change
 
@@ -27,20 +27,19 @@ Reuse `src/lib/copilot/liveChecks.ts` and its existing status subscription witho
 
 ## Tests and acceptance checks
 
-- A row with a failing tally has the red chip and announces fails, never passed.
-- A warning-only tally has the amber chip and announces warnings.
-- A known all-pass tally has the green chip and announces passed.
-- An unknown tally announces not yet checked and never passed.
-- A tally with both failures and warnings announces both, with red taking precedence.
-- Publishing a newer tally updates the same mounted row's colour and accessible name together; clearing it restores unknown.
-- Two rows use their own deal IDs, without leaking counts between deals.
-- More than 120 checks, including a failure beyond the detail cap, retain the complete published count.
-- Existing non-list indicators retain their behaviour.
+- Basic-summary rows (no published tally) never announce "all checks passed", whether that summary has no issues, fails or warnings, and keep today's dot colour.
+- A published failing tally makes the dot red and announces fails, overriding a green basic colour; with warnings too, it announces both.
+- A published warning-only tally makes the dot amber and announces warnings.
+- A published all-pass tally makes the dot green and announces "Deal Checker: all checks passed".
+- Clearing the published status falls back to the basic-summary colour and wording.
+- Two rows use their own deal IDs, with no counts leaking between deals.
+- More than 120 checks, including a failure beyond the detail cap, keep the full published count.
+- Other indicator uses keep their behaviour.
 
 After approval, run the full application suite with `bun run test --maxWorkers=2`, inspect the latest platform build/typecheck result, and run `bun run build` for the requested production-build check. Exercise the deal list in the signed-in browser, inspect accessible names against chip states and verify layout at 1280 × 1800. Any controlled responses used for that check will be reported as test data, not live results. Do not change real deal terms to reproduce the bug.
 
 ## Differences and boundaries
 
-The only necessary visual state addition is a neutral dot when the unified tally is unknown; there are no layout or styling changes to known states. Collapsed rows without a mounted/published checker may remain not yet checked; this fix will not mount extra checkers or calculate substitute counts. The root cause is the independent legacy summary, not a confirmed literal mismatch between the row dot and its own label.
+No new visual state: before a full tally exists, the dot looks exactly as it does today, and only its wording says it reflects basic checks. Collapsed rows whose full checker has not run keep the basic-summary state; no extra checkers are mounted or calculated. The root cause is the independent legacy summary, not a confirmed mismatch between the row dot and its own label.
 
 No database changes, new hints, broad accessibility audit or validation-rule changes are proposed. No implementation, tests or build have been run in plan mode.
