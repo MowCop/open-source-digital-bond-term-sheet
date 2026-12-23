@@ -7,6 +7,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { supabase } from '@/integrations/supabase/client';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
+import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import { Badge } from '@/components/ui/badge';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from '@/components/ui/dialog';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
@@ -44,6 +45,11 @@ const parseAmt = (s: string): number | null => {
   return m[2]?.startsWith('b') ? v * 1e9 : m[2] ? v * 1e6 : v;
 };
 const letter = (i: number) => String.fromCharCode(65 + i);
+
+function AmountUsdTooltip({ currency, value, children }: { currency: string; value: number | null | undefined; children: React.ReactElement }) {
+  const text = value == null ? '—' : currency === 'USD' ? `USD ${fmt(value)}` : `≈ USD ${fmt(value)}`;
+  return <Tooltip><TooltipTrigger asChild>{children}</TooltipTrigger><TooltipContent>{text}</TooltipContent></Tooltip>;
+}
 
 function initial(deal: Deal): DealWorkspace {
   const raw = (deal as unknown as { dealWorkspace?: DealWorkspace }).dealWorkspace;
@@ -247,7 +253,7 @@ export default function DealTermSheets({ deal, canEdit, canEditField, onOpenAllF
       <div className="overflow-x-auto">
         <table className="w-full text-sm">
           <thead className="text-xs text-muted-foreground border-b border-border">
-            <tr><th className="text-left py-1.5">Tranche</th><th className="text-left">Ccy / Amount</th><th className="text-left">USD eq.</th><th className="text-left">Type</th><th className="text-left">IPT/Spread Guidance</th><th className="text-left">Tenor</th><th /></tr>
+            <tr><th className="text-left py-1.5">Tranche</th><th className="text-left">Ccy / Amount</th><th className="text-left">Type</th><th className="text-left">IPT/Spread Guidance</th><th className="text-left">Tenor</th><th /></tr>
           </thead>
           <tbody>
             {d.tranches.map((t, i) => {
@@ -259,15 +265,13 @@ export default function DealTermSheets({ deal, canEdit, canEditField, onOpenAllF
                 {canEdit ? <>
                 <td className="py-1 pr-2" onClick={stop} onDoubleClick={stop}><div className="flex gap-1">
                   <Input aria-label={`Tranche ${t.label} Currency`} className="h-8 w-16" value={t.currency} maxLength={3} onChange={e => upd(i, { currency: e.target.value.toUpperCase() })} />
-                  <Input key={`${t.id}-${resetKey}`} aria-label={`Tranche ${t.label} Amount`} className="h-8 w-32" placeholder="e.g. 500m" defaultValue={t.amount ?? ''} onChange={e => upd(i, { amount: parseStructureAmount(e.target.value) })} />
+                  <AmountUsdTooltip currency={t.currency} value={usd.perTranche[t.id]}><Input key={`${t.id}-${resetKey}`} aria-label={`Tranche ${t.label} Amount`} className="h-8 w-32" placeholder="e.g. 500m" defaultValue={t.amount ?? ''} onChange={e => upd(i, { amount: parseStructureAmount(e.target.value) })} /></AmountUsdTooltip>
                 </div></td>
-                <td className="text-muted-foreground">{fmt(usd.perTranche[t.id])}</td>
                 <td className="pr-2" onClick={stop} onDoubleClick={stop}><div className="w-24"><RateTypeInput label={`Tranche ${t.label} Rate type`} value={t.rateType} onChange={rateType => upd(i, { rateType })} /></div></td>
                 <td className="pr-2" onClick={stop} onDoubleClick={stop}><Input aria-label={`Tranche ${t.label} IPTs/Spread`} className="h-8 w-40" value={guidanceText(st.f)} disabled={!canEditGuidance} onChange={e => { const ed = editStructureGuidance(draftState, d, i, e.target.value); setD(ed.ws); setDraftState(ed.state); }} /></td>
                 <td className="pr-2" onClick={stop} onDoubleClick={stop}><Input aria-label={`Tranche ${t.label} Tenor`} className="h-8 w-20" value={t.tenor ?? ''} onChange={e => upd(i, { tenor: e.target.value })} /></td>
                 </> : <>
-                <td>{t.currency || '—'} {fmt(t.amount)}</td>
-                <td className="text-muted-foreground">{fmt(usd.perTranche[t.id])}</td>
+                <td>{t.currency || '—'} <AmountUsdTooltip currency={t.currency} value={usd.perTranche[t.id]}><span tabIndex={0} aria-label={`Tranche ${t.label} Amount`}>{fmt(t.amount)}</span></AmountUsdTooltip></td>
                 <td>{TEMPLATE_LABELS[t.rateType]}</td>
                 <td className="text-muted-foreground">{guidanceText(st.f) || '—'}</td>
                 <td>{t.tenor || '—'}</td>
@@ -280,7 +284,7 @@ export default function DealTermSheets({ deal, canEdit, canEditField, onOpenAllF
                 </td>
               </tr>
               {expanded === t.id && (
-                <tr className="border-b border-border"><td colSpan={7} className="bg-muted/20">
+                <tr className="border-b border-border"><td colSpan={6} className="bg-muted/20">
                   <TranchePanel key={t.id + (deal.updatedAt?.toString() ?? '')} tranche={t} isFirst={i === 0} issuer={dealBorrowerName(deal)} main={main} fieldMeta={bdt?.fieldMeta} canEdit={canEdit && !!bdt} canEditField={canEditField}
                     analytics={{ dealId: deal.id, base: trancheBdtState(savedState, ws, ws.tranches.findIndex(x => x.id === t.id)), ws, index: ws.tranches.findIndex(x => x.id === t.id) }}
                     onSave={s => saveTranche(t, i === 0, s)} onPopOut={() => setPopped(t.id)} />
