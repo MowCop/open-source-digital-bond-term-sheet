@@ -3,7 +3,7 @@ import { analyticsChecks, dedupeUnavailable, getAnalytics, refreshAnalytics, sub
 import { trancheKey } from '@/hooks/useTrancheAnalytics';
 import { trancheBdtState } from '@/lib/trancheState';
 import type { DealWorkspace } from '@/lib/dealWorkspace';
-import { useEffect, useMemo, useState, useSyncExternalStore } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import {
   AlertTriangle, Bot, CheckCircle2, ChevronDown, ChevronUp, ExternalLink, Info, Loader2, RefreshCw, Shield, Sparkles, Wand2, X, XCircle,
 } from 'lucide-react';
@@ -24,7 +24,7 @@ import { toast } from 'sonner';
 import { useCheckDismissals } from '@/hooks/useCheckDismissals';
 import { listDealDocuments, DOCS_CHANGED } from '@/lib/dealDocuments';
 import { loadAudit, runDeepAudit, type AuditRun } from '@/lib/deepAudit';
-import { askCopilot, publishLiveChecks, toLiveChecks } from '@/lib/copilot/liveChecks';
+import { askCopilot, publishCheckerStatus, publishLiveChecks, registerCheckerPanel, toLiveChecks } from '@/lib/copilot/liveChecks';
 import { AI_MODELS, useAiModel } from '@/lib/aiModel';
 import { FIELDS } from '@/lib/termsheet/index.js';
 import { GLEIF_ACCESS_URL, GLEIF_SEARCH_URL, gleifCheck, lookupLeis, missingLeiCheck, searchLeiByName, type GleifRecord } from '@/lib/gleif';
@@ -62,11 +62,13 @@ interface Props {
   onFix?: (fn: (s: BdtState) => BdtState) => boolean;
   onDocFix?: (c: CheckItem) => string[];
   ws?: DealWorkspace | null;
+  /** The DEAL TERMS checker: its tallies and open action feed the top-bar light. */
+  topBar?: boolean;
 }
 
 const ignoreKey = (id: string) => `vdr.checker.ignored.${id}`;
 
-export default function UnifiedDealChecker({ state, dealId, onNavigate, onFix, onDocFix, ws }: Props) {
+export default function UnifiedDealChecker({ state, dealId, onNavigate, onFix, onDocFix, ws, topBar }: Props) {
   const [ignored, setIgnored] = useState<string[]>([]);
   useEffect(() => {
     if (!dealId) return;
@@ -78,6 +80,12 @@ export default function UnifiedDealChecker({ state, dealId, onNavigate, onFix, o
   };
   const { dismissed, dismiss } = useCheckDismissals(dealId);
   const [open, setOpen] = useState(false);
+  const rootRef = useRef<HTMLDivElement>(null);
+  const openPanel = useCallback(() => {
+    setOpen(true);
+    requestAnimationFrame(() => rootRef.current?.scrollIntoView?.({ block: 'nearest', behavior: 'smooth' }));
+  }, []);
+  useEffect(() => (dealId ? registerCheckerPanel(dealId, { open: openPanel, onScreen: () => !!rootRef.current?.getClientRects().length }) : undefined), [dealId, openPanel]);
   const [filter, setFilter] = useState<CheckLevel | 'all'>('all');
   const [refreshTick, setRefreshTick] = useState(0);
   const [spinning, setSpinning] = useState(false);
@@ -228,6 +236,9 @@ export default function UnifiedDealChecker({ state, dealId, onNavigate, onFix, o
   const active = useMemo(() => checks.filter(c => !hidden(c)), [checks, hidden]);
   const ignoredCount = checks.filter(c => c.l === 'warn' && !c.dismissKey && ignoredSet.has(checkKey(c))).length;
   const tally = useMemo(() => tallyChecks(active), [active]);
+  // Top bar reads these counts as they are; it never computes its own.
+  useEffect(() => { if (topBar && dealId) publishCheckerStatus(dealId, { tally, open: openPanel }); }, [topBar, dealId, tally, openPanel]);
+  useEffect(() => (topBar && dealId ? () => publishCheckerStatus(dealId, null) : undefined), [topBar, dealId]);
   const visible = filter === 'all' ? active : active.filter(check => check.l === filter);
   const tryFix = async (c: CheckItem) => {
     if (c.src === 'analytics') { const t = analyticsTarget(c); if (t) onNavigate?.(t); return; }
@@ -285,7 +296,7 @@ export default function UnifiedDealChecker({ state, dealId, onNavigate, onFix, o
       : 'text-emerald-500';
 
   return (
-    <Collapsible open={open} onOpenChange={setOpen} className={`overflow-hidden rounded-lg border border-border bg-card ${open ? 'order-last basis-full' : 'shrink-0'}`}>
+    <Collapsible ref={rootRef} open={open} onOpenChange={setOpen} className={`overflow-hidden rounded-lg border border-border bg-card ${open ? 'order-last basis-full' : 'shrink-0'}`}>
       <div className="flex h-[38px] items-center gap-2 px-2">
         <CollapsibleTrigger asChild>
           <button type="button" className="flex items-center gap-2 text-left" aria-label={open ? 'Hide check details' : 'Show check details'}>

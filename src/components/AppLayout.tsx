@@ -5,6 +5,7 @@ import { useApp, resetDemoData } from '@/context/AppContext';
 import CopilotFocusHost from '@/components/CopilotFocusHost';
 import CopilotGeneral from '@/components/CopilotGeneral';
 import CopilotLauncher from '@/components/CopilotLauncher';
+import DealCheckerIndicator from '@/components/DealCheckerIndicator';
 import { useCopilotFocus } from '@/lib/copilot/focus';
 import ReminderWatcher from '@/components/ReminderWatcher';
 import { useAuth } from '@/context/AuthContext';
@@ -185,6 +186,7 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
               {/* General mode whenever nothing is focused (slot empty). */}
               <div className="hidden peer-empty:block min-w-0"><CopilotGeneral /></div>
             </CopilotLauncher>
+            <DealCheckerIndicator />
             <ReminderWatcher />
           </div>
           <div className="flex min-w-0 items-center justify-end gap-2 sm:gap-3">

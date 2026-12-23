@@ -199,6 +199,7 @@ function DealDetail({ deal, canManage, fromBoard, openReview, requestedStage, re
           <FileText className="h-4 w-4 shrink-0 text-primary" />
           <span className="shrink-0 text-sm font-semibold uppercase tracking-wider whitespace-nowrap">Deal Terms</span>
           <UnifiedDealChecker
+          topBar
           state={checkerState}
           ws={ws}
           dealId={deal.id}

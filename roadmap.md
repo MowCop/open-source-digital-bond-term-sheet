@@ -124,3 +124,5 @@
 - [x] Deal header: removed the "Closed" phase step and the uppercase size headline (e.g. "USD BENCHMARK") that followed the stage label, for every DTS deal
 
 - [x] EDGAR intake & review queue built (endpoint, table, crosswalk, matching, admin review). Waiting on: EDGAR_INTAKE_KEY secret (user), real payloads to replace fixtures, decisions on the nine crosswalk gaps.
+
+- [x] Phase 2, item 1: Deal Checker traffic light in the top bar — reads the DEAL TERMS checker's own counts, opens that checker on click (switches to Bookbuilding when no checker panel is on screen).
