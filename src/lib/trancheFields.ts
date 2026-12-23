@@ -39,7 +39,8 @@ export const SENIORITY_PRESET: Record<Seniority, Record<string, string>> = {
   covered: { [ST + 'Seniority']: 'SENIOR', [ST + 'Subordinated']: 'UNSUBORDINATED', [ST + 'Secured']: 'SECURED' },
 };
 
-interface Row { p: string; scope: Scope; rate?: RateType; sen?: Seniority[] }
+/** ref = pricing reference term: held per tranche, but outside the template lists that drive status counts and the pricing completeness check. */
+interface Row { p: string; scope: Scope; rate?: RateType; sen?: Seniority[]; ref?: true }
 
 const ROWS: Row[] = [
   // Deal-wide
@@ -97,6 +98,15 @@ const ROWS: Row[] = [
   { p: 'x:yieldTalk', scope: 'own' },
   { p: I + 'ReofferYield/Value', scope: 'own' },
   { p: I + 'IndicationOfYield/Value', scope: 'own', rate: 'zero' },
+  // Each tranche prices separately: reoffer, benchmark and mid-swap terms are never inherited from Tranche A.
+  ...[
+    'ReofferPrice/Value',
+    'Benchmark/Ticker/Ticker', 'Benchmark/Ticker/Source', 'Benchmark/Maturity/MaturityDate', 'Benchmark/InterestRate',
+    'Benchmark/Price/Price/Value', 'Benchmark/Price/Yield/Value',
+    'ReofferSpreadToBenchmark/Value', 'ReofferSpreadToBenchmark/PriceType',
+    'MidSwapRate/Rate/Value', 'MidSwapRate/Term/TermUnit', 'MidSwapRate/Term/TermPeriod', 'MidSwapRate/SwapDescription',
+    'ReofferSpreadtoMidSwapRate/Value', 'ReofferSpreadtoMidSwapRate/PriceType',
+  ].map(s => ({ p: I + s, scope: 'own' as const, ref: true as const })),
   { p: I + 'Proceeds/Net/Value', scope: 'own' },
   { p: I + 'Redemption/FinalRedemptionPercentage', scope: 'own' },
   { p: PR + 'DayCountFraction', scope: 'own' },

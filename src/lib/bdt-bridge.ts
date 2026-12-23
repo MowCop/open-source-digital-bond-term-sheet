@@ -62,7 +62,7 @@ export interface BdtState {
 }
 
 export type CheckLevel = 'pass' | 'warn' | 'fail';
-export interface CheckItem { l: CheckLevel; t: string; d?: string; src?: 'bdt' | 'vdr' | 'gleif' | 'openfigi' | 'ai' | 'analytics'; /** Informational item: shown, counted as passed. */ info?: boolean; /** Field this item points at. */ path?: string; /** Dismissed on the record (who, when) rather than ignored in the browser. */ dismissKey?: string; ai?: { fieldPath: string; docValue: string; docQuote: string } }
+export interface CheckItem { l: CheckLevel; t: string; d?: string; src?: 'bdt' | 'vdr' | 'gleif' | 'openfigi' | 'ai' | 'analytics'; /** Informational item: shown, counted as passed. */ info?: boolean; /** Field this item points at. */ path?: string; /** Later tranche (index) this item belongs to; it opens that tranche, never the main term sheet. */ tranche?: number; /** Dismissed on the record (who, when) rather than ignored in the browser. */ dismissKey?: string; ai?: { fieldPath: string; docValue: string; docQuote: string } }
 
 // ─── Canonical field paths (single source: FIELDS entries are selected by path) ──
 
@@ -470,6 +470,25 @@ export function unifiedChecks(state: BdtState, alertText?: string, tenor?: strin
 
   const conventions: CheckItem[] = [...floatingRateChecks(state), ...esgChecks(state), ...identifierChecks(state as never), ...segmentChecks(state)].map(c => ({ ...c, src: 'vdr' as const }));
   return [...core, ...appended, ...conventions, ...dateChecks(state, tenor), ...pricingCompleteness(state)];
+}
+
+/** The existing pricing rules that read per-tranche terms; a later tranche runs only these. */
+const TRANCHE_RULE_IDS = new Set(['reoffer-price-extreme', 'spread-yield-inconsistent', 'benchmark-currency-mismatch']);
+
+/**
+ * Pricing checks for one later tranche (state = trancheBdtState projection). Same rules as Tranche A
+ * gets from unifiedChecks — no new rule and the same levels; deal-wide checks are not repeated.
+ */
+export function tranchePricingChecks(state: BdtState, label: string, index: number): CheckItem[] {
+  const core: CheckItem[] = analyticsAuthoritative() ? [] : (checks(state) as CheckItem[]).filter(c => c.l !== 'pass' && /^Price, coupon and yield /.test(c.t)).map(c => ({ ...c, src: 'bdt' as const }));
+  let extra: ValidationResult[] = [];
+  try {
+    const deal = { stage: 'Announced', bookrunners: [], ...bdtToDealCache(state) } as unknown as Deal;
+    extra = validateDeal(deal, undefined, deal.stage)?.results ?? [];
+  } catch { extra = []; }
+  const vdr: CheckItem[] = extra.filter(r => TRANCHE_RULE_IDS.has(r.id))
+    .map(r => ({ l: LEVEL_FROM_SEVERITY[r.severity] ?? 'warn', t: r.title, d: r.detail, src: 'vdr' as const }));
+  return [...core, ...vdr].map(c => ({ ...c, t: `Tranche ${label}: ${c.t}`, tranche: index }));
 }
 
 export function tallyChecks(items: CheckItem[]) {

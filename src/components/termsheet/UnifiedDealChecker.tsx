@@ -16,7 +16,7 @@ import {
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible';
-import { tallyChecks, unifiedChecks, type BdtState, type CheckItem, type CheckLevel } from '@/lib/bdt-bridge';
+import { tallyChecks, unifiedChecks, tranchePricingChecks, type BdtState, type CheckItem, type CheckLevel } from '@/lib/bdt-bridge';
 import { validLEI } from '@/lib/termsheet/index.js';
 import { OPENFIGI_REGULATIONS_URL, OPENFIGI_SEARCH_URL, figiChecks, lookupFigis, reportingChecks, type FigiRecord } from '@/lib/openfigi';
 import { checkFix, checkKey, checkTarget, type CheckTarget } from '@/lib/checkActions';
@@ -62,13 +62,15 @@ interface Props {
   onFix?: (fn: (s: BdtState) => BdtState) => boolean;
   onDocFix?: (c: CheckItem) => string[];
   ws?: DealWorkspace | null;
+  /** Open a later tranche's term sheet (items that belong to that tranche). */
+  onTranche?: (index: number) => void;
   /** The DEAL TERMS checker: its tallies and open action feed the top-bar light. */
   topBar?: boolean;
 }
 
 const ignoreKey = (id: string) => `vdr.checker.ignored.${id}`;
 
-export default function UnifiedDealChecker({ state, dealId, onNavigate, onFix, onDocFix, ws, topBar }: Props) {
+export default function UnifiedDealChecker({ state, dealId, onNavigate, onFix, onDocFix, ws, onTranche, topBar }: Props) {
   const [ignored, setIgnored] = useState<string[]>([]);
   useEffect(() => {
     if (!dealId) return;
@@ -209,7 +211,9 @@ export default function UnifiedDealChecker({ state, dealId, onNavigate, onFix, o
   const checks = useMemo<CheckItem[]>(() => {
     let base: CheckItem[] = [];
     try {
-      base = [...unifiedChecks(state, undefined, ws?.tranches[0]?.tenor), ...pricingDealCompleteness(state, ws ?? null)];
+      base = [...unifiedChecks(state, undefined, ws?.tranches[0]?.tenor), ...pricingDealCompleteness(state, ws ?? null),
+        // Each later tranche prices separately: the pricing rules run on its own terms.
+        ...(ws?.tranches.slice(1).flatMap((t, n) => tranchePricingChecks(trancheBdtState(state, ws, n + 1), t.label, n + 1)) ?? [])];
     } catch {
       base = [];
     }
@@ -241,6 +245,8 @@ export default function UnifiedDealChecker({ state, dealId, onNavigate, onFix, o
   useEffect(() => (topBar && dealId ? () => publishCheckerStatus(dealId, null) : undefined), [topBar, dealId]);
   const visible = filter === 'all' ? active : active.filter(check => check.l === filter);
   const tryFix = async (c: CheckItem) => {
+    // Repairs edit the main term sheet (Tranche A); a later tranche's item opens that tranche instead.
+    if (c.tranche != null) { onTranche?.(c.tranche); return; }
     if (c.src === 'analytics') { const t = analyticsTarget(c); if (t) onNavigate?.(t); return; }
     if (c.src === 'ai') {
       const t = aiTarget(c);
@@ -421,15 +427,16 @@ export default function UnifiedDealChecker({ state, dealId, onNavigate, onFix, o
             {visible.map((check, index) => {
               const meta = LEVEL_META[check.l];
               const Icon = check.info ? Info : meta.icon;
-              const target = onNavigate ? targetOf(check) : null;
+              const target = check.tranche != null ? null : onNavigate ? targetOf(check) : null;
+              const openTranche = check.tranche != null && onTranche ? () => onTranche(check.tranche!) : null;
               return (
                 <div key={`${check.l}-${check.t}-${index}`} className="flex items-start gap-2 rounded-md border border-border/60 px-3 py-2 text-xs">
                   <Icon className={`mt-0.5 h-3.5 w-3.5 shrink-0 ${check.info ? 'text-muted-foreground' : meta.iconClass}`} />
                   <div className="min-w-0 flex-1">
-                    {target ? (
+                    {target || openTranche ? (
                       <button
                         type="button"
-                        onClick={() => onNavigate?.(target)}
+                        onClick={() => (openTranche ? openTranche() : onNavigate?.(target!))}
                         className="text-left font-medium text-foreground underline-offset-2 hover:text-primary hover:underline"
                         title="Go to this field"
                       >

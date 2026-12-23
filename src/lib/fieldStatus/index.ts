@@ -34,7 +34,7 @@ export function selectTemplate(text: string, fields:Record<string,string>={}): R
 }
 /** Display-only wording for a tranche's rate type. The stored BDT value stays FIXED / FLOATING / ZERO_COUPON. */
 export const TEMPLATE_LABELS:Record<RateType,string>={fixed:'FXD',floating:'FRN',zero:'Zero coupon'};
-export const templatePaths=(rate:RateType)=>trancheFields(rate).map(r=>r.p);
+export const templatePaths=(rate:RateType)=>trancheFields(rate).filter(r=>!r.ref).map(r=>r.p);
 export function withExpected(state:BdtState,tenor?:string):BdtState {
   const m={...state.fieldMeta}, f=state.f;
   if(analyticsAuthoritative())for(const k of Object.keys(m))if(m[k].status==='expected'&&m[k].source==='Settlement date + tenor (ICMA Rule 251.2)')delete m[k];

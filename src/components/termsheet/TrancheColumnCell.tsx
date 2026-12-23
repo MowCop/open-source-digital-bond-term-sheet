@@ -2,6 +2,8 @@ import { Input } from '@/components/ui/input';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { optionsFor, prettyEnum } from './TermSheetField';
 import type { TrancheColumn } from '@/lib/trancheColumns';
+import PricingEntryInput from './PricingEntryField';
+import { PRICING_ENTRY } from '@/lib/pricingEntry';
 
 const NONE = '__none__';
 
@@ -21,6 +23,7 @@ export default function TrancheColumnCell({ column, label, value, applies, edita
       </SelectContent>
     </Select>
   );
+  if (PRICING_ENTRY[column.p]) return <PricingEntryInput path={column.p} label={label} className="h-8 w-36" value={value} onChange={onChange} />;
   return (
     <Input aria-label={label} className="h-8 w-36" value={value} onChange={e => onChange(e.target.value)}
       type={t === 'date' ? 'date' : t === 'num' ? 'number' : 'text'} step={t === 'num' ? 'any' : undefined} />

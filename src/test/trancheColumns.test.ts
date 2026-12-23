@@ -22,14 +22,16 @@ describe('added table columns', () => {
   it('offers only existing dictionary fields that are already held per tranche', () => {
     const dictionary = new Set((FIELDS as { p: string }[]).map(f => f.p));
     const cols = eligibleColumns();
-    expect(cols.length).toBe(32);
+    expect(cols.length).toBe(47);
     for (const c of cols) {
       expect(dictionary.has(c.p)).toBe(true);
       expect(['own', 'copied']).toContain(scopeOf(c.p));
     }
     expect(cols.map(c => c.label)).toEqual(expect.arrayContaining(['Issue price', 'Reoffer yield', 'Spread set']));
     // Already columns, or not held per tranche today.
-    for (const p of [P.currency, P.nominalAmount, P.ipt, P.guidance, P.reofferPrice]) expect(cols.some(c => c.p === p)).toBe(false);
+    for (const p of [P.currency, P.nominalAmount, P.ipt, P.guidance]) expect(cols.some(c => c.p === p)).toBe(false);
+    // Each tranche prices separately, so reoffer, benchmark and mid-swap terms are eligible too.
+    for (const p of [P.reofferPrice, P.spreadToBenchmark, P.spreadToMS, P.benchmarkTicker, P.midSwapRate]) expect(cols.some(c => c.p === p)).toBe(true);
   });
 
   it('a deal without settings has no added columns and stays untouched', () => {

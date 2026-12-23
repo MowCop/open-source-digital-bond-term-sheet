@@ -11,6 +11,8 @@ import { Textarea } from '@/components/ui/textarea';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Switch } from '@/components/ui/switch';
 import { E } from '@/lib/termsheet/index.js';
+import PricingEntryInput from './PricingEntryField';
+import { PRICING_ENTRY } from '@/lib/pricingEntry';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 export type FieldDef = any;
@@ -40,7 +42,7 @@ export default function TermSheetField({ fd, value, onChange, disabled, required
   const unlocked = useRef(false);
   const context = useContext(FieldStatusContext);
   const record = context ? fieldRecord(context.state, fd.p, context.tranche) : null;
-  const update = (v: string) => { if (record?.status === 'set' && value && v !== value && !unlocked.current && !window.confirm(`Change confirmed ${fd.l}? This change will be logged when saved.`)) return; unlocked.current=true; onChange(v); };
+  const update = (v: string) => { if (record?.status === 'set' && value && v !== value && !unlocked.current && !window.confirm(`Change confirmed ${fd.l}? This change will be logged when saved.`)) return false; unlocked.current=true; onChange(v); return true; };
   const id = `f-${fd.p}`;
   const auto = !!fd.auto || !!fd.fixed;
   const ro = disabled || auto;
@@ -96,6 +98,8 @@ export default function TermSheetField({ fd, value, onChange, disabled, required
           />
           <span className={`text-sm ${valueStyle}`}>{value === 'true' ? 'Yes' : value === 'false' ? 'No' : ''}</span>
         </div>
+      ) : PRICING_ENTRY[fd.p] && !auto ? (
+        <PricingEntryInput id={id} path={fd.p} value={value} disabled={ro} onChange={update} className={`h-9 text-sm ${valueStyle} ${ring}`} />
       ) : (
         <Input
           id={id}

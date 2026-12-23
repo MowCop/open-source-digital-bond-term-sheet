@@ -12,6 +12,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { Maximize2 } from 'lucide-react';
 import TermSheetField from './TermSheetField';
 import type { Tranche } from '@/lib/dealWorkspace';
+import { EntryGuard, useEntryGuard } from './PricingEntryField';
 import { trancheFields, trancheValue, SENIORITY_LABEL, SENIORITY_PRESET, type Seniority, type Scope } from '@/lib/trancheFields';
 
 const SCOPE_TITLE: Record<Scope, string> = {
@@ -37,6 +38,7 @@ export default function TranchePanel({ tranche, isFirst, issuer, main, fieldMeta
   const [seniority, setSeniority] = useState<Seniority>(tranche.seniority ?? 'senior_unsecured');
   const [edits, setEdits] = useState<Record<string, string>>({});
   const [saving, setSaving] = useState(false);
+  const guard = useEntryGuard();
   const [details, setDetails] = useState(() => ({ currency: tranche.currency, amount: tranche.amount, tenor: tranche.tenor ?? '', rateType: tranche.rateType }));
   const [detailsDirty, setDetailsDirty] = useState(false);
   const fields = useMemo(() => trancheFields(details.rateType, seniority), [details.rateType, seniority]);
@@ -61,6 +63,7 @@ export default function TranchePanel({ tranche, isFirst, issuer, main, fieldMeta
   const changeSeniority = (s: Seniority) => { setSeniority(s); setEdits(e => ({ ...e, ...SENIORITY_PRESET[s] })); };
 
   const save = async () => {
+    if (guard.blocked) return;
     const nextMain = { ...main }; const nextOwn = { ...tranche.values };
     for (const r of fields) {
       const v = value(r.p);
@@ -74,8 +77,9 @@ export default function TranchePanel({ tranche, isFirst, issuer, main, fieldMeta
 
   return (
     <FieldStatusProvider state={contextState} analytics={analytics?analyticsOverlay(contextState,result):undefined} confirm={p=>{if(!canEdit||!canEditField(p))return;const next=confirmExpected(contextState,p,authUser?.id??'');update(p,next.f[p]);}}>
+    <EntryGuard value={guard.report}>
     <div className="space-y-4 p-3 text-sm">
-      <FieldStatusSummary state={contextState} paths={fields.map(r=>r.p)}/>
+      <FieldStatusSummary state={contextState} paths={fields.filter(r=>!r.ref).map(r=>r.p)}/>
       {issuer && !hideIssuer && <div className="text-2xl font-bold uppercase tracking-wide text-foreground">{issuer}</div>}
       <div className="flex flex-wrap items-end gap-2">
         <div className="flex flex-col items-start gap-1">
@@ -87,7 +91,7 @@ export default function TranchePanel({ tranche, isFirst, issuer, main, fieldMeta
         </div>
         <div className="ml-auto flex gap-2">
           {onPopOut && <Button size="sm" variant="ghost" onClick={onPopOut}><Maximize2 className="h-3.5 w-3.5 mr-1" />Pop out</Button>}
-          {canEdit && <Button size="sm" disabled={!dirty || saving} onClick={save}>{saving ? 'Saving…' : 'Save tranche'}</Button>}
+          {canEdit && <Button size="sm" disabled={!dirty || saving || guard.blocked} onClick={save}>{saving ? 'Saving…' : 'Save tranche'}</Button>}
         </div>
       </div>
       {(['own', 'deal', 'copied'] as Scope[]).map(scope => {
@@ -131,6 +135,7 @@ export default function TranchePanel({ tranche, isFirst, issuer, main, fieldMeta
         );
       })}
     </div>
+    </EntryGuard>
     </FieldStatusProvider>
   );
 }

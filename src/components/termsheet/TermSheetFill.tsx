@@ -54,6 +54,7 @@ import {
 import LeiSuggest from './LeiSuggest';
 import FigiSuggest from './FigiSuggest';
 import { docTopics, proposalMatches, checkTarget, type CheckTarget } from '@/lib/checkActions';
+import { EntryGuard, useEntryGuard } from './PricingEntryField';
 import TermSheetField, { optionsFor, prettyEnum, type FieldDef } from './TermSheetField';
 
 interface Props {
@@ -232,6 +233,7 @@ export default function TermSheetFill({
 
   // ── mutation helpers ────────────────────────────────────────────────────────
 
+  const guard = useEntryGuard();
   const setField = (p: string, v: string) => {
     if (!canEdit || !canEditField(p)) return;
     setState(s => {
@@ -422,6 +424,7 @@ export default function TermSheetFill({
   // ── save ────────────────────────────────────────────────────────────────────
 
   const save = async () => {
+    if (guard.blocked) return;
     if (!canEdit) return;
     const next = clone(wx(state));
     refreshAuto(next);
@@ -469,6 +472,7 @@ export default function TermSheetFill({
 
   return (
     <FieldStatusProvider state={displayed(state)} analytics={viewSnap ? undefined : analyticsOverlay(state, analytics)} confirm={p => { if (!canEdit || !canEditField(p)) return; setState(s=>confirmExpected(wx(s),p,actor)); setDirty(true); }}>
+    <EntryGuard value={guard.report}>
     <div className="space-y-5">
       {requestedStage && snapsLoaded && viewStage !== null && !viewSnap && (
         <p role="status" className="text-xs text-primary">No saved record for {stageLabel(requestedStage)}. Showing current terms; no historical values have been created.</p>
@@ -525,7 +529,7 @@ export default function TermSheetFill({
         )}
         <div className="flex flex-wrap items-center justify-end gap-4">
           {canEdit && (
-            <Button size="sm" onClick={save} disabled={!dirty}>
+            <Button size="sm" onClick={save} disabled={!dirty || guard.blocked}>
               <Save className="h-4 w-4 mr-1" /> {dirty ? 'Save term sheet' : 'Saved'}
             </Button>
           )}
@@ -740,6 +744,7 @@ export default function TermSheetFill({
       </div>
 
     </div>
+    </EntryGuard>
     </FieldStatusProvider>
   );
 }

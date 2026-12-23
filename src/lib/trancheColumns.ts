@@ -21,6 +21,12 @@ const ALLOWED: { group: string; paths: string[] }[] = [
   { group: 'Pricing', paths: [
     I + 'IssuePrice/Value', I + 'ReofferYield/Value', 'x:spreadSet', 'x:priceTalk', 'x:yieldTalk', 'x:sizeIndication',
     I + 'Proceeds/Net/Value', I + 'IndicationOfYield/Value',
+    I + 'ReofferPrice/Value',
+    I + 'ReofferSpreadToBenchmark/Value', I + 'ReofferSpreadToBenchmark/PriceType',
+    I + 'ReofferSpreadtoMidSwapRate/Value', I + 'ReofferSpreadtoMidSwapRate/PriceType',
+    I + 'Benchmark/Ticker/Ticker', I + 'Benchmark/Ticker/Source', I + 'Benchmark/Maturity/MaturityDate', I + 'Benchmark/InterestRate',
+    I + 'Benchmark/Price/Price/Value', I + 'Benchmark/Price/Yield/Value',
+    I + 'MidSwapRate/Rate/Value', I + 'MidSwapRate/Term/TermUnit', I + 'MidSwapRate/Term/TermPeriod', I + 'MidSwapRate/SwapDescription',
   ] },
   { group: 'Coupon and dates', paths: [
     FX + 'InterestRate', FX + 'InterestPayments/InterestPaymentFrequency', FX + 'InterestPayments/FirstPayment/PaymentDate',

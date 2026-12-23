@@ -68,6 +68,14 @@ The only caller is the `analytics` adapter (session check, API key from secrets,
 - **Panels:** scenarios (±5/±10 bp yield and price) and the coupon schedule with moved dates and the service's reason, per tranche on Deal term sheets; never saved.
 - **Always in the app (not behind the switch):** benchmark & currency pairing (EUR vs Bund/DBR/OBL/Bobl; USD vs US Treasuries; GBP vs Gilts; CHF vs Eidgenossen; JPY vs JGBs), governing law compatibility, date order (pricing ≤ issue, settlement after pricing, maturity after issue/settlement), day count vs interest type, denomination, identifiers.
 
+### 2-tr. Pricing checks per tranche
+Each tranche prices separately. Reoffer price, the benchmark terms (security, source, maturity, coupon, price, yield), Spread to benchmark and its type, the mid-swap terms (rate, term, term period, description) and Spread to mid-swaps and its type are held per tranche (`scope: 'own'` in `src/lib/trancheFields.ts`): Tranche A in the main term sheet, later tranches in their own values, never inherited from Tranche A.
+
+- The DEAL TERMS checker runs the existing pricing rules on every later tranche's own terms (`tranchePricingChecks` in `src/lib/bdt-bridge.ts`): reoffer price out of range, spread + mid-swap against reoffer yield, spread quoted over the wrong curve for the currency, and price / coupon / yield direction. Same rules and levels as Tranche A; no new rule; deal-wide checks are not repeated.
+- Items are titled "Tranche B: …" and open that tranche's term sheet. "Try to fix" never edits Tranche A for a later tranche's item.
+- These fields are outside the template lists, so they add nothing to the status counts or to the "Pricing term sheet incomplete" check.
+- Entry rules (`src/lib/pricingEntry.ts`, shared by the table cell, the tranche panel and All fields): prices are plain decimals above zero; rates and spreads are plain decimals (negative allowed); mid-swap term is a whole number above zero; text is trimmed to single spaces, at most 100 characters. Invalid text is never stored and blocks Save; an obvious correction (decimal comma, a trailing % or bp, a leading +, letter O for zero) is offered for the banker to confirm, never applied. A recorded value that predates the rules is marked but does not block Save until edited.
+
 ### 2-seg. Issuer segments
 One definition, `src/lib/issuerSegments.ts`, used for profile selection, Deal Checker rules, filters, EDGAR intake and Co-Pilot:
 

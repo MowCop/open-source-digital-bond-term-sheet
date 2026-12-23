@@ -1,5 +1,6 @@
 import InfoTip from '@/components/InfoTip';
 import AggregateAmountField from './AggregateAmountField';
+import { EntryGuard, useEntryGuard } from './PricingEntryField';
 import { checkAggregateAmount } from '@/lib/aggregateAmount';
 import { FieldStatusSummary } from './FieldStatusContext';
 import { trancheBdtState, guidanceText, editStructureGuidance } from '@/lib/trancheState';
@@ -118,11 +119,12 @@ export default function DealTermSheets({ deal, canEdit, canEditField, onOpenAllF
   const [draftState, setDraftState] = useState<BdtState>(savedState);
   const [resetKey, setResetKey] = useState(0);
   const [aggregateText, setAggregateText] = useState(() => String(ws.aggregateUsd ?? ''));
-  const aggregateInvalid = checkAggregateAmount(aggregateText).kind === 'invalid';
+  const guard = useEntryGuard();
+  const aggregateInvalid = checkAggregateAmount(aggregateText).kind === 'invalid' || guard.blocked;
   const discard = () => { setD(ws); setDraftState(savedState); setAggregateText(String(ws.aggregateUsd ?? '')); setResetKey(k => k + 1); };
   useEffect(() => { setD(ws); setAggregateText(String(ws.aggregateUsd ?? '')); setResetKey(k => k + 1); }, [ws]);
   useEffect(() => { setDraftState(savedState); }, [savedState]);
-  const dirty = d !== ws || draftState !== savedState || aggregateText !== String(ws.aggregateUsd ?? '');
+  const dirty = d !== ws || draftState !== savedState || aggregateText !== String(ws.aggregateUsd ?? '') || guard.blocked; // a rejected entry still offers Cancel
   const canEditGuidance = canEdit && (!canEditField || [P.ipt, P.guidance, P.spreadSet].every(canEditField));
   // Typed IPT / guidance shows in the live Message straight away, each on its own tranche.
   useEffect(() => { setMsgDraft(deal.id, 'structure', dirty ? talkDraft(savedState, ws, draftState, d) : null); }, [deal.id, dirty, savedState, ws, draftState, d]);
@@ -342,8 +344,8 @@ export default function DealTermSheets({ deal, canEdit, canEditField, onOpenAllF
                   return (
                     <td key={c.p} onClick={stop} onDoubleClick={stop} style={scrolling && sel?.id === t.id ? selectedTint : undefined}
                       className={scrolling ? 'border-l-2 border-primary/60 bg-background py-1 pl-2 pr-2 sm:sticky sm:right-24 sm:z-10' : 'py-1 pr-2'}>
-                      <TrancheColumnCell column={c} label={`Tranche ${t.label} ${c.label}`} value={st.f[c.p] ?? ''} applies={columnApplies(c.p, t.rateType)}
-                        editable={canEdit && (!canEditField || canEditField(c.p))} onChange={v => editColumn(i, c.p, v)} />
+                      <EntryGuard value={guard.report}><TrancheColumnCell key={resetKey} column={c} label={`Tranche ${t.label} ${c.label}`} value={st.f[c.p] ?? ''} applies={columnApplies(c.p, t.rateType)}
+                        editable={canEdit && (!canEditField || canEditField(c.p))} onChange={v => editColumn(i, c.p, v)} /></EntryGuard>
                     </td>
                   );
                 })}

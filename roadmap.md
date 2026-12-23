@@ -109,6 +109,8 @@
 - [x] Tranche term sheet panels (fixed/floating + seniority), decisions in reference/origin-templates/origin-bdt-crosswalk.md
 
 ## Backlog
+- [ ] Tranche switcher for the All fields view (today it edits Tranche A / the main term sheet only); to be considered later.
+- [ ] Benchmark yield line in Standard text; add once reference data is linked to the platform.
 - [ ] Build a bond-issuance ontology using NVIDIA's open-source tooling; identify and confirm the specific tool before planning implementation.
 - [ ] Build agents to manage bond issues; define their responsibilities and human-approval boundaries before implementation, alongside the ontology and potential bond-type DTS sub-agents.
 - [ ] Add existing pricing data from publicly announced or priced deals to the project: build agents that collect it from public sources such as SEC EDGAR, recording each source and date; confirm which sources and fields before implementation.
@@ -129,3 +131,5 @@
 - [x] Phase 2, item 1: Deal Checker traffic light in the top bar — reads the DEAL TERMS checker's own counts, opens that checker on click (switches to Bookbuilding when no checker panel is on screen).
 
 - [x] Phase 2, item 5: "Add field" columns in the Deal term sheets table — searchable picker of existing per-tranche fields, scrolling last column with arrows, pin to move the freeze point, layout saved per deal with the table.
+
+- [x] Pricing and benchmark fields per tranche (23 Dec 2026): Reoffer price, Spread to benchmark / mid-swaps and their types, Benchmark security / source / maturity / coupon / price / yield, Mid-swap rate / term / term period / description are tranche-scoped (own, never copied from Tranche A; existing single values stay on Tranche A), eligible in Add field, checked per tranche, with shared deterministic entry rules and confirm-to-correct suggestions.

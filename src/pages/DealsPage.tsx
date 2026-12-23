@@ -203,6 +203,7 @@ function DealDetail({ deal, canManage, fromBoard, openReview, requestedStage, re
           state={checkerState}
           ws={ws}
           dealId={deal.id}
+          onTranche={i => { setTab('sheets'); setTrancheIdx(i); }}
           onNavigate={t => { setTab('fill'); setTimeout(() => fillRef.current?.focusTarget(t), 30); }}
           onFix={canEdit ? fn => { setTab('fill'); return fillRef.current?.applyFix(fn) ?? false; } : undefined}
           onDocFix={canEdit ? c => { setTab('fill'); return fillRef.current?.fixFromDocument(c) ?? []; } : undefined}
