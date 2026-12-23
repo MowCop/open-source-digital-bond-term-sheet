@@ -1,68 +1,71 @@
-# Phase 2, item 4: editable Aggregate Total in Deal term sheets
+# Phase 2, item 4: editable Aggregate Total in Deal term sheets (revised)
 
 ## Outcome
-Add a right-aligned, labelled **Aggregate Total (USD Equiv.)** input beside the existing Totals area. It edits the same `deal_workspace.aggregateUsd` used by Deal structure, through the table's existing draft and Save/Cancel workflow. No autosave, new stored field or calculation change.
+A right-aligned, labelled **Aggregate Total (USD Equiv.)** input beside the Totals line edits the same `deal_workspace.aggregateUsd` as the Deal structure dialog, through the table's existing draft and Save/Cancel bar. Both places reject invalid input and, where the intended amount is unambiguous, offer one suggested correction the banker accepts with one click. No autosave, no new stored field, no calculation change.
 
 ## Confirmed current implementation
-- `DealTermSheets.tsx` owns saved workspace `ws`, editable workspace `d`, `discard()`, the existing Unsaved changes bar and shared `save(next, state)` used by both the table and StructureDialog.
-- The Totals line reads `d.aggregateUsd`; calculated currency totals and the `tranches ~USD …` comparison come from the existing helpers.
-- Deal structure is offered under `canEdit`. Use that same gate for the new aggregate input, not the separate capital or guidance permissions.
-- StructureDialog edits `aggregateUsd` with the local `parseAmt` function. It accepts shorthand such as `2bn` and plain amounts, removing commas/spaces and ignoring case.
-- **Validation mismatch:** there is no existing dialog invalid-input error. Invalid nonempty input currently becomes `null`, and the parser also tolerates malformed decimal strings through `parseFloat`. The dialog's save does not reject those cases. The header must reject invalid input to satisfy this request, without changing the dialog.
-- **Legacy initialization exception:** when `aggregateUsd` is undefined and all tranches are USD, the dialog initializes it from `plannedTotals.USD`. Explicit `null` does not trigger this fallback. Leave this existing dialog behavior untouched; the header shows only the actual manual aggregate, never invents one from a calculated total.
+- `DealTermSheets.tsx` holds saved workspace `ws`, draft `d`, `discard()`, the Unsaved changes bar and the shared `save(next, state)` used by both the table and StructureDialog.
+- The Totals line reads `d.aggregateUsd`; currency badges and the `tranches ~USD …` comparison come from existing helpers.
+- Deal structure is offered under `canEdit`; the header input uses the same gate.
+- The dialog's aggregate input is uncontrolled and converts with the local `parseAmt`, which removes commas and spaces, ignores case, accepts `b`/`bn`/`m`/`mm`, and turns any unparseable text into `null` (silently clearing). It also accepts malformed decimals such as `1.2.3` via `parseFloat`.
+- When `aggregateUsd` is undefined and all tranches are USD, the dialog pre-fills from `plannedTotals.USD`. This stays untouched.
 
-## Implementation order
+## 1. Shared validator and suggester (pure, no AI)
+New `src/lib/aggregateAmount.ts`, no React or database imports:
+- `checkAggregateAmount(text)` returns one of: `empty` (→ `null`), `valid` with the number, or `invalid` with an optional single `suggestion { text, value }`.
+- **Valid** = exactly the inputs `parseAmt` accepts today with a well-formed number (digits with at most one decimal point), giving the same value. Commas, spaces and case keep working as now, so `2 bn`, `2b n` and `2,000,000,000 ` are already valid and save as today (no error shown). The only inputs newly rejected are those that today silently clear or misparse (e.g. `1.2.3bn`).
+- **Suggestions**, only when exactly one reading results:
+  - Spelled or alternate units: `billion`/`bln` → `bn`; `million`/`mn`/`mio` → `m` (e.g. `2billion`, `2 billion` → `2bn`; `750 million`, `750mn` → `750m`).
+  - Letter O used for zero inside the number, when the rest is digits and the unit is clear (`2OOOm` → `2000m`, `5OO m` → `500m`).
+  - The suggestion text is canonical (`2bn`, `750m`, or plain digits for unit-less values) and is itself re-checked as valid before it is offered.
+- **No suggestion, error only:** more than one plausible reading or none, e.g. mixed units (`2bm`), ranges (`2-3bn`), several decimal points, `k`/thousand, letters other than O in the number, text with no number.
+- Duplicates nothing from the FX/aggregate maths; `parseAmt` itself is not changed.
 
-### 1. Add the header control
-- Add a labelled, controlled Input approximately 180px wide and 40px tall, using existing app styling and an accessible label.
-- Keep the Totals currency badges and calculated comparison in place; align the aggregate control/comparison group to the right and allow wrapping on narrow screens.
-- Editors see the input; read-only users see the existing formatted manual value as text, or the calculated-only fallback when there is no manual value.
-- Keep `aggregate-total` identifying the summary so existing checks can still address it.
+## 2. Shared field component
+New `src/components/termsheet/AggregateAmountField.tsx`: label, controlled input, inline message and one-click button, used by both the header and the dialog.
+- Shows raw text as typed. Valid or empty text reports the parsed value (or `null`) to its parent; invalid text reports "invalid" and keeps the last valid draft value untouched.
+- Inline under the field: with a suggestion, "Did you mean 2bn (USD 2,000,000,000)?" plus a **Use 2bn** button; without one, a short error ("Not a valid amount"). Amber focus ring and invalid border in current styling.
+- Clicking **Use …** replaces the text, clears the error and reports the value — the draft changes only then, still unsaved.
+- Header sizing: about 180px wide, 40px tall. Dialog keeps its current size and position.
 
-### 2. Integrate with the existing draft
-- Keep temporary input text separately so shorthand, incomplete typing and invalid text remain visible. This is editing text, not another stored aggregate.
-- Valid input updates only `d.aggregateUsd`. Empty/whitespace input sets it to `null`.
-- Invalid nonempty input retains the last valid draft amount, marks the control invalid and prevents Save. It must never silently clear the aggregate or persist a partial number.
-- Reuse `parseAmt` for conversion of valid input. Validate the complete numeric token and finite result first, keeping the dialog's supported shorthand, comma/space handling, case handling and zero support. Do not alter `parseAmt` or StructureDialog.
-- Use the existing error-toast presentation for a header validation error, with concise wording such as “Enter a valid Aggregate Total (USD Equiv.).” There is no dialog-specific validation wording to reuse.
-- Include changed/invalid raw input in dirty detection so Unsaved changes and Cancel remain available even if the numeric draft has not changed.
-- Cancel restores `ws`, saved BDT state and the header text; it clears validation errors.
-- Successful Save synchronizes the displayed text with the saved aggregate; failed Save retains the draft and entered text.
-- Reinitialize header text when the saved workspace changes, including a successful Save structure, using the existing workspace reset flow.
-- Opening Deal structure receives `d`, as it does now, so a valid unsaved header edit is visible there. Prevent opening it while the header text is invalid, to avoid its separate Save structure bypassing the header guard. Dialog Cancel continues to discard only dialog-local edits; table Cancel remains the way to discard table edits.
+## 3. Header in Deal term sheets
+- Editors see the field right-aligned in the Totals row, with currency badges and the `tranches ~USD …` comparison kept as they are. Read-only users see the formatted manual value as text, or the calculated-only fallback when none is entered. `aggregate-total` stays on the summary.
+- Valid text updates only `d.aggregateUsd`; empty sets `null`.
+- Changed or invalid raw text counts as unsaved, so the Save/Cancel bar appears. While invalid, **Save is disabled**.
+- Cancel restores `ws`, saved term state and the header text, and clears errors. A successful save (table or dialog) resets the header text to the saved value; a failed save keeps the draft.
+- The Deal structure button is disabled while the header text is invalid, so an invalid entry cannot be carried into the dialog. A valid unsaved header value is shown in the dialog, as drafts are today.
 
-### 3. Preserve the save path and scope
-- Continue calling the existing `save(d, draftState)`; no alternate write function or new request payload format.
-- For an aggregate-only edit, assert the workspace differs only at `aggregateUsd` and other saved deal terms retain their values. Existing save metadata/audit behavior is not redesigned.
-- Do not change `aggregateUsdEquivalent`, `usdEquivalent`, allocation helpers, FX, storage, Co-Pilot commands, New Deal, StructureDialog's own behavior, other tabs, exports, Bulletin or Message.
-- Existing consumers/events remain untouched. In particular, this work does not introduce a publication-safe aggregate projection or a new save-and-release operation.
+## 4. Narrow dialog change (aggregate input only)
+- Replace the dialog's aggregate input with the shared field. Invalid text never clears `aggregateUsd`; **Save structure is disabled** until it is fixed or a suggestion is accepted.
+- Unchanged: the legacy undefined-aggregate pre-fill, tranche editing, exchange rates, Cancel, and the save call itself.
 
-### 4. Update reference documentation
-Update the inline-editing/Totals description in `reference/tranche-display-sync.md`: both editors share `aggregateUsd`; the header uses Save/Cancel, clearing removes the manual aggregate, read-only users see text, and the calculated comparison is unchanged.
+## 5. Scope kept
+Same `save(d, draftState)` path; no change to `aggregateUsdEquivalent`, `usdEquivalent`, allocation, FX, storage, Co-Pilot commands, New Deal, other tabs, exports, Bulletin or Message.
 
 ## Verification after approval
-Extend the existing component tests with one regression per behavior:
-1. Enter `2bn` in the header: no write before Save; Save stores `2000000000`; reopening Deal structure shows that amount.
-2. Save a different amount through Deal structure: header and Totals show the same saved manual aggregate. Reopen/remount against the saved mock row to verify persistence rather than only local state.
-3. Cancel a header edit: saved value returns and no write occurs.
-4. Clear then Save: `aggregateUsd` is `null`, the dialog is empty and Totals shows calculated-only output. Cover initially absent aggregate separately without changing the legacy dialog fallback.
-5. Invalid input, malformed decimals and non-finite numbers: input remains visible, Save cannot write, and Cancel restores the saved value. A corrected valid value can then save.
-6. Plain `2000000000`, decimal shorthand and supported comma/case variants parse consistently with the dialog's valid inputs.
-7. Read-only users have no aggregate textbox and retain the text value/comparison.
-8. Aggregate-only Save leaves tranche details, FX, planned totals, BDT term values, IPT and guidance unchanged; existing tranche-save tests still pass.
-9. Valid header draft opens in the dialog; invalid input cannot bypass validation through Save structure; failed persistence retains the draft.
+Unit tests for the validator:
+1. Valid parity with today: `2bn`, `2b`, `750m`, `750mm`, `2000000000`, `2,000,000,000`, `2 bn`, `2b n`, `1.25bn`, `0`, upper case.
+2. Suggestions: `2billion`, `2 billion` → `2bn`; `750 million`, `750mn` → `750m`; `2OOOm` → `2000m`; each suggestion re-validates.
+3. No suggestion: `2bm`, `2-3bn`, `1.2.3bn`, `5k`, `2x00m`, `abc`, `O`; empty → `null`.
 
-Run the focused component tests, then the full application suite using `bun run test -- --maxWorkers=2`. Review the fresh platform typecheck result and fix any reported errors.
+Component tests (extending the existing file):
+4. Header `2bn` + Save stores `2000000000`; reopening Deal structure shows it. Dialog save → header and Totals show the same value after remount against the saved row.
+5. Cancel restores and writes nothing; clear + Save stores `null` with calculated-only Totals.
+6. Header and dialog each block Save on invalid text, keep the previous value, show the suggestion, change nothing until **Use …** is clicked, then save normally after Save.
+7. Read-only users get text, no input; aggregate-only save leaves tranches, FX, planned totals, term values, IPT and guidance unchanged; existing tranche-save tests still pass.
 
-In the running app, sign in as a term editor on this draft's separate data. Capture the chosen deal before editing, enter an aggregate, Save, reopen Deal structure and verify the value. Compare stored terms/workspace before and after to confirm only the requested manual amount changed, allowing existing save metadata. Exercise Cancel, clear, invalid input and read-only display. Do not send messages or alter published app data. If this draft needs example data for that check, prepare it only after approval and keep any required example-data file explicitly listed before adding it.
+Then the full suite (`bun run test -- --maxWorkers=2`) and the platform typecheck result. In the running app, as a term editor on this draft's own data: type an invalid value, accept the suggestion, Save, reopen Deal structure and see the value; check the same in the dialog; compare the deal before and after to confirm only the aggregate changed. No messages sent, no published-app data touched. If this draft has no suitable deal, add example data first (the example-data file would be added to the list below).
 
-## Exact implementation file list
-1. `src/components/termsheet/DealTermSheets.tsx` — header control, temporary input text, validation guard and integration with existing draft/reset/save flow; StructureDialog implementation unchanged.
-2. `src/components/termsheet/DealTermSheets.test.tsx` — extend existing tests and persistence mock for header/dialog synchronization, Cancel, clear, invalid input, permissions and unchanged terms.
-3. `reference/tranche-display-sync.md` — update the documented Totals/inline editing behavior.
-4. `roadmap.md` — track and complete Phase 2, item 4 after verification.
+## Exact file list
+1. `src/lib/aggregateAmount.ts` — new: validator and suggester.
+2. `src/test/aggregateAmount.test.ts` — new: validator/suggester tests.
+3. `src/components/termsheet/AggregateAmountField.tsx` — new: shared field, inline message and Use button.
+4. `src/components/termsheet/DealTermSheets.tsx` — header field, draft/Cancel/Save integration, disabled Save and Deal structure button while invalid; dialog aggregate input swapped for the shared field and Save structure blocked while invalid.
+5. `src/components/termsheet/DealTermSheets.test.tsx` — header/dialog sync, Cancel, clear, invalid blocking, click-to-accept, read-only, unchanged terms.
+6. `reference/tranche-display-sync.md` — Totals/aggregate editing behaviour and the validation rule.
+7. `roadmap.md` — track and close Phase 2, item 4.
 
-No other application files, dependencies, database fields or migrations are planned. Browser-check scripts stay outside the project. This plan is stored separately from implementation files; no application code has been changed.
+No dependencies, database fields or migrations. Browser-check scripts stay outside the project.
 
-## Approval points
-Approval authorizes header-only validation using the existing error-toast style, because the requested dialog validation error does not exist. The dialog itself stays unchanged, including its legacy undefined-aggregate initialization. Consequently, invalid dialog input remains outside this change's scope; universal validation parity would require permission to change that dialog. For explicitly saved numbers and cleared values, the two locations share exactly one aggregate.
+## Decision included in this plan
+Inputs that `parseAmt` already accepts (spaces, commas, e.g. `2 bn`, `2b n`, `2,000,000,000 `) stay valid and save as today, without an error or a suggestion prompt, so existing valid entries keep working. If you would rather show a "Use 2bn" tidy-up prompt for those as well, say so and I will add it as a non-blocking hint.
