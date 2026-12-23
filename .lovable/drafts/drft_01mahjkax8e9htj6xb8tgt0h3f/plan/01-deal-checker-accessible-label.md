@@ -19,9 +19,9 @@ Important distinction: the row's small coloured dot and its own accessible label
 ## Files to change
 
 - `src/pages/DealsPage.tsx` — opt the row indicator into the unified checker tally.
-- `src/components/DealCheckFlag.tsx` — subscribe by deal ID for that mode and derive colour, accessible name and tooltip from one presentation value, including unknown.
+- `src/components/DealCheckFlag.tsx` — subscribe by deal ID for that mode and use the published tally when present, else the basic summary with "(basic checks)" wording; colour, accessible name and tooltip from one presentation value.
 - `src/test/dealCheckFlag.test.tsx` — new focused rendering regressions for the actual row indicator.
-- `reference/deal-checker-capabilities.md` — briefly document the row's use of the complete published tally and unknown state.
+- `reference/deal-checker-capabilities.md` — briefly document the row's use of the complete published tally and the basic-checks wording before it exists.
 
 Reuse `src/lib/copilot/liveChecks.ts` and its existing status subscription without changing its tally or publication logic. Leave `useDealChecker` and its other callers unchanged.
 
