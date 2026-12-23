@@ -24,7 +24,7 @@ import { toast } from 'sonner';
 import { useCheckDismissals } from '@/hooks/useCheckDismissals';
 import { listDealDocuments, DOCS_CHANGED } from '@/lib/dealDocuments';
 import { loadAudit, runDeepAudit, type AuditRun } from '@/lib/deepAudit';
-import { askCopilot, publishCheckerStatus, publishLiveChecks, registerCheckerPanel, toLiveChecks } from '@/lib/copilot/liveChecks';
+import { askCopilot, publishCheckerStatus, publishLiveChecks, toLiveChecks } from '@/lib/copilot/liveChecks';
 import { AI_MODELS, useAiModel } from '@/lib/aiModel';
 import { FIELDS } from '@/lib/termsheet/index.js';
 import { GLEIF_ACCESS_URL, GLEIF_SEARCH_URL, gleifCheck, lookupLeis, missingLeiCheck, searchLeiByName, type GleifRecord } from '@/lib/gleif';
@@ -83,11 +83,12 @@ export default function UnifiedDealChecker({ state, dealId, onNavigate, onFix, o
   const { dismissed, dismiss } = useCheckDismissals(dealId);
   const [open, setOpen] = useState(false);
   const rootRef = useRef<HTMLDivElement>(null);
-  const openPanel = useCallback(() => {
-    setOpen(true);
+  // The DEAL TERMS bar stays out of view until the top-bar light toggles it; it keeps counting while hidden.
+  const [shown, setShown] = useState(!topBar);
+  const toggleShown = useCallback(() => {
+    setShown(v => !v);
     requestAnimationFrame(() => rootRef.current?.scrollIntoView?.({ block: 'nearest', behavior: 'smooth' }));
   }, []);
-  useEffect(() => (dealId ? registerCheckerPanel(dealId, { open: openPanel, onScreen: () => !!rootRef.current?.getClientRects().length }) : undefined), [dealId, openPanel]);
   const [filter, setFilter] = useState<CheckLevel | 'all'>('all');
   const [refreshTick, setRefreshTick] = useState(0);
   const [spinning, setSpinning] = useState(false);
@@ -241,7 +242,7 @@ export default function UnifiedDealChecker({ state, dealId, onNavigate, onFix, o
   const ignoredCount = checks.filter(c => c.l === 'warn' && !c.dismissKey && ignoredSet.has(checkKey(c))).length;
   const tally = useMemo(() => tallyChecks(active), [active]);
   // Top bar reads these counts as they are; it never computes its own.
-  useEffect(() => { if (topBar && dealId) publishCheckerStatus(dealId, { tally, open: openPanel }); }, [topBar, dealId, tally, openPanel]);
+  useEffect(() => { if (topBar && dealId) publishCheckerStatus(dealId, { tally, open: toggleShown }); }, [topBar, dealId, tally, toggleShown]);
   useEffect(() => (topBar && dealId ? () => publishCheckerStatus(dealId, null) : undefined), [topBar, dealId]);
   const visible = filter === 'all' ? active : active.filter(check => check.l === filter);
   const tryFix = async (c: CheckItem) => {
@@ -302,7 +303,7 @@ export default function UnifiedDealChecker({ state, dealId, onNavigate, onFix, o
       : 'text-emerald-500';
 
   return (
-    <Collapsible ref={rootRef} open={open} onOpenChange={setOpen} className={`overflow-hidden rounded-lg border border-border bg-card ${open ? 'order-last basis-full' : 'shrink-0'}`}>
+    <Collapsible ref={rootRef} open={open} onOpenChange={setOpen} hidden={!shown} data-checker-open={shown && open} className={`overflow-hidden rounded-lg border border-border bg-card ${!shown ? 'hidden' : open ? 'order-last w-full basis-full' : 'shrink-0'}`}>
       <div className="flex h-[38px] items-center gap-2 px-2">
         <CollapsibleTrigger asChild>
           <button type="button" className="flex items-center gap-2 text-left" aria-label={open ? 'Hide check details' : 'Show check details'}>

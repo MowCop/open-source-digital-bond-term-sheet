@@ -18,7 +18,6 @@ import type { DealWorkspace } from '@/lib/dealWorkspace';
 import type { Deal } from '@/types/bond';
 import LiveMsgPanel from './LiveMsgPanel';
 import AiModelPicker from './AiModelPicker';
-import UnifiedDealChecker from './termsheet/UnifiedDealChecker';
 import { toast } from 'sonner';
 import { useNavigate } from 'react-router-dom';
 
@@ -38,7 +37,7 @@ export default function DealPhaseWorkspace({deal,phase,children,intake,ws,dirty,
   return <section className="space-y-3 min-w-0" aria-label="Deal phase workspace">
     {error&&<p role="alert" className="text-destructive text-sm">{error}</p>}
     {phase==='setup'&&<div className="flex items-center gap-2 text-xs text-muted-foreground">{dirty&&<span className="text-warning">Unsaved terms</span>}</div>}
-    <header className="flex flex-wrap items-center gap-2 border-b border-border pb-2"><FieldStatusSummary state={st}/><div className="ml-auto flex flex-wrap gap-2">{canSend&&phase!=='closed'&&<Button size="sm" onClick={onSend}>Send update</Button>}
+    <header className="flex flex-wrap items-center gap-2 border-b border-border pb-2"><FieldStatusSummary state={st}/><div id={`checker-slot-${deal.id}`} className="flex min-w-0 flex-1 justify-center has-[[data-checker-open=true]]:order-last has-[[data-checker-open=true]]:basis-full"/><div className="ml-auto flex flex-wrap gap-2">{canSend&&phase!=='closed'&&<Button size="sm" onClick={onSend}>Send update</Button>}
         <DropdownMenu><DropdownMenuTrigger asChild><Button size="sm" variant="ghost" aria-label="More deal tools"><MoreHorizontal className="h-4 w-4"/>More</Button></DropdownMenuTrigger><DropdownMenuContent align="end"><DropdownMenuItem onSelect={()=>navigate('/bond-console')}>Bond Console</DropdownMenuItem><DropdownMenuItem onSelect={()=>navigate('/audit-log')}>Audit log</DropdownMenuItem><DropdownMenuItem onSelect={()=>openEditor()}>Full DTS & exports</DropdownMenuItem>{isAdmin&&<DropdownMenuItem onSelect={()=>setAssign(true)}>Manage deal team</DropdownMenuItem>}<div className="p-2"><AiModelPicker/></div></DropdownMenuContent></DropdownMenu>
       </div>
     </header>
@@ -50,7 +49,6 @@ export default function DealPhaseWorkspace({deal,phase,children,intake,ws,dirty,
       {phase==='setup'?<aside className={`${mobile==='dts'||mobile==='docs'?'':'hidden'} min-w-0 space-y-4`} aria-label="Document intake">{intake}</aside>:null}
       <main className={`min-w-0 ${phase==='setup'&&mobile!=='dts'?'hidden':''}`}>
         <div className={phase==='setup'?(mobile==='dts'?'':'hidden'):(full?'deal-full-editor':(mobile==='dts'?'':'hidden'))}>{phase!=='setup'&&full&&<div className="flex items-center justify-between mb-3"><h2 className="font-semibold">Full DTS</h2><Button size="icon" variant="ghost" aria-label="Close full DTS" onClick={()=>setFull(false)}><X className="h-4 w-4"/></Button></div>}{children}</div>
-        {phase!=='setup'&&<div className={full?'hidden':(mobile==='dts'?'hidden':'')}><UnifiedDealChecker state={st} ws={ws} dealId={deal.id} onNavigate={()=>openEditor()}/></div>}
       </main>
       {mobile==='docs'&&phase!=='setup'&&!full&&<div className="min-w-0 space-y-3">{documentDrop}{documents}</div>}
       <aside className={`min-w-0 ${mobile==='message'?'':'hidden'} space-y-4`}>

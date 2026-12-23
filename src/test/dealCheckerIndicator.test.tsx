@@ -2,7 +2,7 @@ import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import DealCheckerIndicator from '@/components/DealCheckerIndicator';
 import { setCopilotFocus } from '@/lib/copilot/focus';
-import { publishCheckerStatus, registerCheckerPanel } from '@/lib/copilot/liveChecks';
+import { publishCheckerStatus } from '@/lib/copilot/liveChecks';
 
 const focus = (kind: 'deal' | 'update' = 'deal') => setCopilotFocus({ kind, dealId: 'deal-1', label: 'Acme', context: '' });
 const publish = (pass: number, warn: number, fail: number, open = vi.fn()) => { publishCheckerStatus('deal-1', { tally: { pass, warn, fail }, open }); return open; };
@@ -38,10 +38,8 @@ describe('top-bar Deal Checker light', () => {
   it('runs the checker\'s own open action once on click', () => {
     focus();
     const open = publish(0, 0, 2);
-    const off = registerCheckerPanel('deal-1', { open, onScreen: () => true });
     render(<DealCheckerIndicator />);
     fireEvent.click(light());
     expect(open).toHaveBeenCalledTimes(1);
-    off();
   });
 });

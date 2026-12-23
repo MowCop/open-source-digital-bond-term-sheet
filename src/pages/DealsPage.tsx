@@ -4,6 +4,7 @@ import type { RateType } from '@/lib/dealWorkspace';
 import { searchLeiByName, type LeiCandidate } from '@/lib/gleif';
 import { useState, useEffect, useMemo, useRef } from 'react';
 import { createPortal } from 'react-dom';
+import { requestCheckerStep } from '@/lib/copilot/liveChecks';
 import { useAiModel } from '@/lib/aiModel';
 import AiModelPicker from '@/components/AiModelPicker';
 import { useSearchParams, useNavigate } from 'react-router-dom';
@@ -183,6 +184,8 @@ function DealDetail({ deal, canManage, fromBoard, openReview, requestedStage, re
       if (getCopilotFocus()?.dealId === deal.id && getCopilotFocus()?.kind === 'deal') setCopilotFocus(null);
     };
   }, [deal.id, focusLabel]);
+  const [checkerSlot, setCheckerSlot] = useState<HTMLElement | null>(null);
+  useEffect(() => { setCheckerSlot(document.getElementById(`checker-slot-${deal.id}`)); }, [deal.id]);
   const [ingestSlot, setIngestSlot] = useState<HTMLElement | null>(null);
   useEffect(() => { setIngestSlot(document.getElementById(`ingest-slot-${deal.id}`)); }, [deal.id]);
 
@@ -198,16 +201,16 @@ function DealDetail({ deal, canManage, fromBoard, openReview, requestedStage, re
         <div className="flex flex-wrap items-center gap-2 border-b border-border pb-2 pl-[13px]">
           <FileText className="h-4 w-4 shrink-0 text-primary" />
           <span className="shrink-0 text-sm font-semibold uppercase tracking-wider whitespace-nowrap">Deal Terms</span>
-          <UnifiedDealChecker
+          {checkerSlot && createPortal(<UnifiedDealChecker
           topBar
           state={checkerState}
           ws={ws}
           dealId={deal.id}
-          onTranche={i => { setTab('sheets'); setTrancheIdx(i); }}
-          onNavigate={t => { setTab('fill'); setTimeout(() => fillRef.current?.focusTarget(t), 30); }}
-          onFix={canEdit ? fn => { setTab('fill'); return fillRef.current?.applyFix(fn) ?? false; } : undefined}
-          onDocFix={canEdit ? c => { setTab('fill'); return fillRef.current?.fixFromDocument(c) ?? []; } : undefined}
-      />
+          onTranche={i => { requestCheckerStep(deal.id); setTab('sheets'); setTrancheIdx(i); }}
+          onNavigate={t => { requestCheckerStep(deal.id); setTab('fill'); setTimeout(() => fillRef.current?.focusTarget(t), 30); }}
+          onFix={canEdit ? fn => { requestCheckerStep(deal.id); setTab('fill'); return fillRef.current?.applyFix(fn) ?? false; } : undefined}
+          onDocFix={canEdit ? c => { requestCheckerStep(deal.id); setTab('fill'); return fillRef.current?.fixFromDocument(c) ?? []; } : undefined}
+      />, checkerSlot)}
 
 
           <div className="flex w-full min-w-0 items-center gap-1 rounded-[10px] border border-[#26344F] bg-[#1A2233] p-1.5">
