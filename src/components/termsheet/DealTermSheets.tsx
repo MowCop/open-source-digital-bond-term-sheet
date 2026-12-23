@@ -1,4 +1,6 @@
 import InfoTip from '@/components/InfoTip';
+import AggregateAmountField from './AggregateAmountField';
+import { checkAggregateAmount } from '@/lib/aggregateAmount';
 import { FieldStatusSummary } from './FieldStatusContext';
 import { trancheBdtState, guidanceText, editStructureGuidance } from '@/lib/trancheState';
 import { dealToBdtState, P, type BdtState } from '@/lib/bdt-bridge';
@@ -99,7 +101,11 @@ export default function DealTermSheets({ deal, canEdit, canEditField, onOpenAllF
     let live = true;
     supabase.from('deals').select('deal_workspace').eq('id', deal.id).maybeSingle().then(({ data }) => {
       const w = data?.deal_workspace as unknown as DealWorkspace | null;
-      if (live) setWs(w?.version === 1 ? w : initial(deal));
+      if (live) {
+        const next = w?.version === 1 ? w : initial(deal);
+        // An identical post-save refresh must not erase a new aggregate draft.
+        setWs(current => JSON.stringify(current) === JSON.stringify(next) ? current : next);
+      }
     });
     return () => { live = false; };
   }, [deal.id, deal.bdtState, deal.updatedAt]);
@@ -108,10 +114,12 @@ export default function DealTermSheets({ deal, canEdit, canEditField, onOpenAllF
   const [d, setD] = useState<DealWorkspace>(ws);
   const [draftState, setDraftState] = useState<BdtState>(savedState);
   const [resetKey, setResetKey] = useState(0);
-  const discard = () => { setD(ws); setDraftState(savedState); setResetKey(k => k + 1); };
-  useEffect(() => { setD(ws); setResetKey(k => k + 1); }, [ws]);
+  const [aggregateText, setAggregateText] = useState(() => String(ws.aggregateUsd ?? ''));
+  const aggregateInvalid = checkAggregateAmount(aggregateText).kind === 'invalid';
+  const discard = () => { setD(ws); setDraftState(savedState); setAggregateText(String(ws.aggregateUsd ?? '')); setResetKey(k => k + 1); };
+  useEffect(() => { setD(ws); setAggregateText(String(ws.aggregateUsd ?? '')); setResetKey(k => k + 1); }, [ws]);
   useEffect(() => { setDraftState(savedState); }, [savedState]);
-  const dirty = d !== ws || draftState !== savedState;
+  const dirty = d !== ws || draftState !== savedState || aggregateText !== String(ws.aggregateUsd ?? '');
   const canEditGuidance = canEdit && (!canEditField || [P.ipt, P.guidance, P.spreadSet].every(canEditField));
   // Typed IPT / guidance shows in the live Message straight away, each on its own tranche.
   useEffect(() => { setMsgDraft(deal.id, 'structure', dirty ? talkDraft(savedState, ws, draftState, d) : null); }, [deal.id, dirty, savedState, ws, draftState, d]);
@@ -177,7 +185,11 @@ export default function DealTermSheets({ deal, canEdit, canEditField, onOpenAllF
   const save = async (next: DealWorkspace, state: BdtState) => {
     let syncedWs = next;
     let syncedState = state;
+    // An aggregate-only edit must not normalize unrelated tranche terms.
+    const aggregateOnly = JSON.stringify({ ...next, aggregateUsd: null }) === JSON.stringify({ ...ws, aggregateUsd: null })
+      && JSON.stringify(state) === JSON.stringify(savedState);
     for (const [i, t] of next.tranches.entries()) {
+      if (aggregateOnly) continue;
       // Tranche A's details live in the main term sheet; only push them there when edited in this table,
       // otherwise a stale workspace row would erase amount/currency entered in All fields.
       const before = ws.tranches.find(x => x.id === t.id);
@@ -188,7 +200,7 @@ export default function DealTermSheets({ deal, canEdit, canEditField, onOpenAllF
     const { data: saved, error } = await supabase.from('deals').update({ deal_workspace: syncedWs as never, bdt_state: syncedState as never, ipt: syncedState.f[P.ipt] || null, guidance: syncedState.f[P.guidance] || null }).eq('id', deal.id).select('bdt_state').single();
     if (error) { toast.error(`Could not save deal structure: ${error.message}`); return false; }
     // The save decides each entry's final status; announce the stored record, not the draft.
-    setWs(syncedWs); emitDtsSaved({ dealId: deal.id, ws: syncedWs, state: (saved?.bdt_state as unknown as BdtState | null) ?? syncedState }); window.dispatchEvent(new Event('vdr:copilot-approved')); toast.success('Deal structure saved'); return true;
+    setWs(syncedWs); setD(syncedWs); setAggregateText(String(syncedWs.aggregateUsd ?? '')); emitDtsSaved({ dealId: deal.id, ws: syncedWs, state: (saved?.bdt_state as unknown as BdtState | null) ?? syncedState }); window.dispatchEvent(new Event('vdr:copilot-approved')); toast.success('Deal structure saved'); return true;
   };
 
   return (
@@ -197,12 +209,18 @@ export default function DealTermSheets({ deal, canEdit, canEditField, onOpenAllF
         <span className="text-muted-foreground">Totals</span>
         {Object.entries(ccyTotals).map(([c, v]) => <Badge key={c} variant="outline">{c} {fmt(v)}</Badge>)}
         {Object.keys(ccyTotals).length === 0 && <span className="text-muted-foreground">Not yet determined</span>}
+        <div className="ml-auto flex flex-wrap items-center gap-3">
+        {canEdit && <AggregateAmountField compact text={aggregateText} onChange={(text, result) => {
+          setAggregateText(text);
+          if (result.kind !== 'invalid') setD(cur => cur.aggregateUsd === result.value ? cur : { ...cur, aggregateUsd: result.value });
+        }} />}
         <span className="text-muted-foreground" data-testid="aggregate-total">
           · Aggregate Total (USD Equiv.): {manualAggregate != null
             ? `USD ${fmt(manualAggregate)} (entered)${allocated != null ? ` · tranches ~USD ${fmt(allocated)}` : ''}`
             : allocated != null ? `~USD ${fmt(allocated)} (indicative)` : '—'}
         </span>
-        {canEdit && <Button size="sm" variant="outline" className="ml-auto" onClick={() => setEditing(true)}><Settings2 className="h-3.5 w-3.5 mr-1" />Deal structure</Button>}
+        {canEdit && <Button size="sm" variant="outline" disabled={aggregateInvalid} onClick={() => setEditing(true)}><Settings2 className="h-3.5 w-3.5 mr-1" />Deal structure</Button>}
+        </div>
       </div>
 
       {storedCount > 0 && edgar.length === 0 && canEdit && (
@@ -302,7 +320,7 @@ export default function DealTermSheets({ deal, canEdit, canEditField, onOpenAllF
           {dirty && <div className="ml-auto flex items-center gap-2">
             <span className="text-xs text-muted-foreground">Unsaved changes</span>
             <Button size="sm" variant="outline" onClick={discard}>Cancel</Button>
-            <Button size="sm" onClick={() => save(d, draftState)}>Save</Button>
+            <Button size="sm" disabled={aggregateInvalid} onClick={() => { if (!aggregateInvalid) void save(d, draftState); }}>Save</Button>
           </div>}
         </div>
       )}
@@ -336,6 +354,8 @@ function StructureDialog({ dealId, ws, state, canEditGuidance, onClose, onSave }
     if (draft.aggregateUsd === undefined && currencies.length === 1 && currencies[0] === 'USD') draft.aggregateUsd = draft.plannedTotals.USD ?? null;
     return draft;
   });
+  const [aggregateText, setAggregateText] = useState(() => String(d.aggregateUsd ?? ''));
+  const aggregateInvalid = checkAggregateAmount(aggregateText).kind === 'invalid';
   useEffect(() => { setMsgDraft(dealId, 'structure-dialog', talkDraft(state, ws, draftState, d)); }, [dealId, state, ws, draftState, d]);
   useEffect(() => () => setMsgDraft(dealId, 'structure-dialog', null), [dealId]);
   const ccys = [...new Set(d.tranches.map(t => t.currency).filter(Boolean))];
@@ -346,10 +366,10 @@ function StructureDialog({ dealId, ws, state, canEditGuidance, onClose, onSave }
       <DialogContent className="max-w-5xl max-h-[85vh] overflow-y-auto">
         <DialogHeader className="sm:flex-row sm:items-center sm:justify-between gap-3 sm:space-y-0 pr-6">
           <DialogTitle>Deal structure</DialogTitle>
-          <div className="text-left space-y-1">
-            <label htmlFor="aggregate-usd" className="text-sm font-medium">Aggregate Total (USD Equiv.)</label>
-            <Input id="aggregate-usd" className="h-8 sm:w-56" placeholder="Optional" defaultValue={d.aggregateUsd ?? ''} onChange={e => setD(current => ({ ...current, aggregateUsd: parseAmt(e.target.value) }))} />
-          </div>
+          <AggregateAmountField text={aggregateText} onChange={(text, result) => {
+            setAggregateText(text);
+            if (result.kind !== 'invalid') setD(cur => ({ ...cur, aggregateUsd: result.value }));
+          }} />
         </DialogHeader>
         <div className="space-y-4 text-sm">
           <TrancheStructureEditor value={d} onChange={setD} guidance={{ value: i => guidanceText(trancheBdtState(draftState, d, i).f), canEdit: canEditGuidance, onChange: (i, value) => { const edited = editStructureGuidance(draftState, d, i, value); setD(edited.ws); setDraftState(edited.state); } }} />
@@ -385,7 +405,7 @@ function StructureDialog({ dealId, ws, state, canEditGuidance, onClose, onSave }
         </div>
         <DialogFooter>
           <Button variant="outline" onClick={onClose}>Cancel</Button>
-          <Button onClick={() => onSave(d, draftState)}>Save structure</Button>
+          <Button disabled={aggregateInvalid} onClick={() => { if (!aggregateInvalid) onSave(d, draftState); }}>Save structure</Button>
         </DialogFooter>
       </DialogContent>
     </Dialog>
