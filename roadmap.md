@@ -137,3 +137,4 @@
 - [x] Deal-list checker accessibility: basic-checks wording until full tally is published; shared colour/name/tooltip from full tally; regression tests, full suite, build and browser verification.
 - [x] New Deal → Deal structure: templates named by bond type (Fixed rate, Floating rate, Zero coupon) (23 Dec)
 - [x] Additional New Deal templates: Fixed-to-floating, Fixed reset / callable, Step-up and Inflation-linked; retain template identity and ICMA interest classification across tranche editing and views, with no invented dates or rates.
+- [x] Create New Deal as one builder: Load documents → Suggested terms (filled from documents, hover shows source and other expressions) → More terms (optional grouped terms, tranche count, issue ratings, identifiers) (23 Dec)

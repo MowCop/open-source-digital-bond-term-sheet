@@ -19,7 +19,9 @@ export function fillEmptyIssuer(current: string, extracted: unknown): string {
 
 export type NewDealDraft = ReturnType<typeof emptyNewDeal>;
 export type NewDealBookrunner = { name: string; role: 'active' | 'passive'; isGlobalCoordinator: boolean };
-export type NewDealExtraction = { draft: Partial<NewDealDraft>; bookrunners: NewDealBookrunner[]; fields?: Record<string, string>; text?: string; template?: import('./dealWorkspace').RateType };
+export type NewDealExtraction = { draft: Partial<NewDealDraft>; bookrunners: NewDealBookrunner[]; fields?: Record<string, string>; text?: string; template?: import('./dealWorkspace').RateType;
+  /** Identifiers and issue ratings printed in the document, and differing readings of the same form value. */
+  ids?: { Type: string; Value: string }[]; ratings?: { RatingAgency: string; RatingValue: string }[]; alternatives?: Record<string, string[]> };
 
 const CURRENCIES = ['EUR', 'USD', 'GBP', 'CHF'];
 const LAWS: Record<string, string> = { english: 'ENGLISH_LAW', 'new york': 'NEW_YORK_LAW', german: 'GERMAN_LAW', french: 'FRENCH_LAW' };
@@ -72,12 +74,18 @@ export async function extractNewDealTerms(file: File): Promise<NewDealExtraction
   const mapped = mapExtractedTerms(keyTerms, bookrunners);
   const projection={...emptyState(),f:fields} as BdtState;
   const pv=termSheetView(projection);
+  const alternatives: Record<string, string[]> = {};
+  for (const k of ['currency', 'size', 'coupon'] as const) {
+    const other = String(pv[k] ?? '').trim(), mine = String(mapped.draft[k] ?? '').trim();
+    if (other && mine && other.toLowerCase() !== mine.toLowerCase()) alternatives[k] = [other];
+  }
   mapped.draft.currency ||= pv.currency; mapped.draft.size ||= pv.size; mapped.draft.coupon ||= pv.coupon;
+  const list = (g: string) => { const payload = proposals.find(p => p.kind === 'group' && p.g === g)?.payload; return Array.isArray(payload) ? payload : []; };
   if (file.name.toLowerCase().endsWith('.xml')) {
     const parties = proposals.find(p => p.g === 'parties')?.payload;
     if (Array.isArray(parties)) mapped.draft.issuerName = parties.find(p => p.Roles?.includes('ISSUER'))?.PartyName ?? '';
   }
-  return { ...mapped, fields, text, template: selectTemplate(text,fields) };
+  return { ...mapped, fields, text, template: selectTemplate(text,fields), ids: list('ids'), ratings: list('ratings'), alternatives };
 }
 
 /** Empty fields only, including explicitly cleared/locked fields. */

@@ -1,9 +1,11 @@
-import NewDealSourceReview, { type IntakeValue } from '@/components/NewDealSourceReview';
+import MoreTerms from '@/components/newDeal/MoreTerms';
+import SuggestedTerm from '@/components/newDeal/SuggestedTerm';
+import { WIZARD_STEPS, FORM_OWNED_PATHS, setTrancheCount, termAlternatives, mergeIds, mergeRatings, type WizardIds, type WizardRatings } from '@/lib/newDealWizard';
 import { TEMPLATE_NAMES, withExpected, transitionField, externalState, selectTemplate, type FieldMetadata } from '@/lib/fieldStatus';
 import { INTEREST_TYPES } from '@/lib/dealWorkspace';
 import type { RateType } from '@/lib/dealWorkspace';
 import { searchLeiByName, type LeiCandidate } from '@/lib/gleif';
-import { useState, useEffect, useMemo, useRef } from 'react';
+import { useState, useEffect, useMemo, useRef, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { requestCheckerStep } from '@/lib/copilot/liveChecks';
 import { useAiModel } from '@/lib/aiModel';
@@ -38,13 +40,12 @@ import { buildXML, refreshAuto } from '@/lib/termsheet/index.js';
 import { setupDemoDeal } from '@/components/DemoDealPanel';
 import { isDemoDeal } from '@/data/demoDeal';
 import { useApp } from '@/context/AppContext';
-import { dealToBdtState, fieldByPath, type BdtState } from '@/lib/bdt-bridge';
+import { dealToBdtState, type BdtState } from '@/lib/bdt-bridge';
 import TermSheetField from '@/components/termsheet/TermSheetField';
-import { INITIAL_DOCUMENT_PATHS } from '@/lib/documentIntake';
 import { termSheetView } from '@/lib/termSheetView';
 import { dealBorrowerName } from '@/lib/borrowerName';
 import { parseDtsStage } from '@/lib/dtsNavigation';
-import { emptyNewDeal, canCreateNewDeal, extractNewDealTerms, mergeNewDealDraft, mergeNewDealBookrunners, mergeDocumentFields } from '@/lib/newDeal';
+import { emptyNewDeal, canCreateNewDeal, extractNewDealTerms, mergeNewDealDraft, mergeNewDealBookrunners, mergeDocumentFields, type NewDealDraft } from '@/lib/newDeal';
 import RichTextEditor from '@/components/RichTextEditor';
 import { bulletinDocuments } from '@/lib/bulletin';
 import { Textarea } from '@/components/ui/textarea';
@@ -94,6 +95,8 @@ function BdtXmlPanel({ deal, override }: { deal: Deal; override?: BdtState }) {
   );
 }
 
+const NEW_DEAL_CURRENCIES = ['EUR', 'USD', 'GBP', 'CHF', 'multi currency'];
+const NEW_DEAL_LAWS: [string, string][] = [['ENGLISH_LAW', 'English Law'], ['NEW_YORK_LAW', 'New York Law'], ['GERMAN_LAW', 'German Law'], ['FRENCH_LAW', 'French Law']];
 const STAGES: DealStage[] = ['Mandate', 'Announced', 'Launched', 'Books Open', 'Books Closed', 'Priced', 'Settled'];
 const stageColors: Record<string, string> = {
   Mandate: 'stage-mandate', Announced: 'stage-mandate', Launched: 'stage-launched',
@@ -367,7 +370,12 @@ export default function DealsPage() {
   const [createStep,setCreateStep] = useState(1);
   const [template,setTemplate] = useState<RateType>('fixed');
   const [structure,setStructure] = useState<DealWorkspace|null>(null);
-  const [reviewValues,setReviewValues] = useState<IntakeValue[]>([]);
+  const [termAlternates,setTermAlternates] = useState<Record<string,string[]>>({});
+  const [issueRatings,setIssueRatings] = useState<WizardRatings>({});
+  const [newIds,setNewIds] = useState<WizardIds>({});
+  const issueRatingsRef = useRef(issueRatings); issueRatingsRef.current = issueRatings;
+  const newIdsRef = useRef(newIds); newIdsRef.current = newIds;
+  const draftLocks = useRef(new Set<string>());
   const [intakeSources,setIntakeSources] = useState<Record<string,{source:string;snippet:string}>>({});
   const [issuerLei,setIssuerLei] = useState('');
   const [leiCandidates,setLeiCandidates] = useState<LeiCandidate[]>([]);
@@ -412,6 +420,43 @@ export default function DealsPage() {
     [deals, segmentFilter]
   );
 
+  const dropSource = (k: string) => setIntakeSources(v => { if (!(k in v)) return v; const n = { ...v }; delete n[k]; return n; });
+  /** A typed value is the banker's own: it is never refilled from a document and loses its document source. */
+  const editDraft = (k: keyof NewDealDraft, value: string) => {
+    if (k === 'issuerName') issuerRevision.current += 1;
+    draftLocks.current.add(k); dropSource(k);
+    setNewDeal(p => ({ ...p, [k]: value }));
+  };
+  const editField = (path: string, value: string) => { documentFieldLocks.current.add(path); dropSource(path); setDocumentFields(c => ({ ...c, [path]: value })); };
+  const suggested = (k: keyof NewDealDraft, label: string, node: ReactNode) => {
+    const allowed = k === 'currency' ? NEW_DEAL_CURRENCIES : k === 'governingLaw' ? NEW_DEAL_LAWS.map(([v]) => v) : null;
+    const options = termAlternatives(k, newDeal[k], termAlternates[k]).filter(a => !allowed || allowed.includes(a));
+    return <SuggestedTerm label={label} source={intakeSources[k]} alternatives={options} onPick={v => {
+      const old = newDeal[k];
+      if (old) setTermAlternates(a => ({ ...a, [k]: [...(a[k] ?? []), old] }));
+      editDraft(k, v);
+    }}>{node}</SuggestedTerm>;
+  };
+  const goToMoreTerms = () => {
+    setStructure(w => {
+      if (w && w.tranches.length > 1) return w;
+      const b = fromLegacy(null, newDeal.currency, parseStructureAmount(newDeal.size));
+      b.tranches[0].tenor = newDeal.tenor; b.tranches[0].rateType = template;
+      return w ? { ...b, aggregateUsd: w.aggregateUsd } : b;
+    });
+    setCreateStep(3);
+  };
+  const newDealFileList = newDealFiles.length > 0 && (
+    <div className="space-y-1">
+      {newDealFiles.map((file, i) => (
+        <div key={`${file.name}-${i}`} className="flex items-center gap-2 text-xs text-muted-foreground">
+          <FileText className="h-3.5 w-3.5 shrink-0" />
+          <span className="min-w-0 flex-1 truncate">{file.name}</span>
+          <Button variant="ghost" size="icon" className="h-6 w-6" aria-label={`Remove ${file.name}`} onClick={() => setNewDealFiles(prev => prev.filter((_, index) => index !== i))}><X className="h-3 w-3" /></Button>
+        </div>
+      ))}
+    </div>
+  );
   const handleAddBookrunner = () => {
     if (!brName.trim()) return;
     setNewBookrunners(prev => [...prev, { name: brName.trim(), role: brRole, isGlobalCoordinator: brGC }]);
@@ -438,6 +483,7 @@ export default function DealsPage() {
     if (issuerLei) { const issuer=bdtState.parties.find(p=>p.Roles.includes('ISSUER')); if(issuer)issuer.LEIIdentifier=issuerLei; }
     for(const [p,v] of Object.entries(bdtState.f)) if(v) { const evidence=intakeSources[p]; const next=transitionField(bdtState,p,v,authUser?.id??currentUser.id,evidence?`Document: ${evidence.source} — ${evidence.snippet}`:'Manual creation');bdtState.fieldMeta=next.fieldMeta; }
     if(/target|benchmark/i.test(newDeal.size)) for(const p of ['IssuanceDataGroup/Issuance/TotalAggregateAmount/Value','IssuanceDataGroup/Product/AggregateNominalAmount/Value']) if(bdtState.fieldMeta[p])bdtState.fieldMeta[p].status='open';
+    bdtState.ids = mergeIds(bdtState.ids ?? [], newIds); bdtState.ratings = mergeRatings(bdtState.ratings ?? [], issueRatings) as typeof bdtState.ratings;
     for(const g of ['parties','docs','ratings','ids'] as const) if(bdtState[g]?.length)bdtState.fieldMeta[`group:${g}`]={status:'set',source:'Reviewed deal creation',by:authUser?.id??currentUser.id,at:new Date().toISOString()};
     bdtState.fieldMeta = withExpected(bdtState).fieldMeta;
     refreshAuto(bdtState);
@@ -450,7 +496,7 @@ export default function DealsPage() {
       setPendingDocuments({ dealId: created.id, files: newDealFiles });
       setExpandedDealId(created.id);
     }
-    setNewDealFiles([]); setReviewValues([]); setCreateStep(1); setStructure(null); setIssuerLei(''); setLeiCandidates([]);
+    setNewDealFiles([]); setTermAlternates({}); setIssueRatings({}); setNewIds({}); setIntakeSources({}); draftLocks.current.clear(); setCreateStep(1); setStructure(null); setIssuerLei(''); setLeiCandidates([]);
     setShowCreate(false);
     setNewDeal(emptyNewDeal());
     setDocumentFields({}); documentFieldLocks.current.clear();
@@ -467,14 +513,35 @@ export default function DealsPage() {
     let count = 0;
     try {
       for (const file of selected) {
-        const { draft, bookrunners, fields = {}, text = '', template: suggested } = await extractNewDealTerms(file);
+        const { draft, bookrunners, fields = {}, text = '', template: suggested, ids = [], ratings = [], alternatives = {} } = await extractNewDealTerms(file);
         if (session !== extractionSession.current) return;
         if(suggested)setTemplate(suggested);
         const quote=(value:string)=>{const pos=text.toLowerCase().indexOf(value.toLowerCase());return pos<0?'':text.slice(Math.max(0,pos-100),Math.min(text.length,pos+value.length+200));};
-        const pending:IntakeValue[]=[...Object.entries(draft).filter(([,v])=>v).map(([key,value])=>({key,label:key.replace(/([A-Z])/g,' $1'),value:String(value),source:file.name,snippet:quote(String(value)),kind:'draft' as const})),...Object.entries(fields).map(([key,value])=>({key,label:fieldByPath(key)?.l??key,value,source:file.name,snippet:quote(value),kind:'field' as const})),...(bookrunners.length?[{key:'bookrunners',label:'Bookrunners',value:bookrunners.map(b=>b.name).join(', '),source:file.name,snippet:quote(bookrunners[0].name),kind:'bookrunners' as const}]:[])];
-        setReviewValues(v=>[...v,...pending]);setCreateStep(2);count+=pending.length;
+        const from=(value:string)=>({source:file.name,snippet:quote(value)});
+        const sources:Record<string,{source:string;snippet:string}>={};
+        // Fill only what the banker has not entered; a differing reading is offered on hover instead.
+        const merged=mergeNewDealDraft(newDealRef.current,draft,draftLocks.current);
+        const other:Record<string,string[]>={...alternatives};
+        for(const [k,v] of Object.entries(draft)) if(v&&!merged.filled.includes(k)&&String(newDealRef.current[k as keyof typeof draft]??'').trim().toLowerCase()!==String(v).trim().toLowerCase()) other[k]=[...(other[k]??[]),String(v)];
+        for(const k of merged.filled) sources[k]=from(String(merged.draft[k as keyof typeof merged.draft]));
+        newDealRef.current=merged.draft; setNewDeal(merged.draft);
+        const usable=Object.fromEntries(Object.entries(fields).filter(([p])=>!FORM_OWNED_PATHS.includes(p)));
+        const nextFields=mergeDocumentFields(documentFieldsRef.current,usable,documentFieldLocks.current);
+        for(const [p,v] of Object.entries(nextFields)) if(v!==documentFieldsRef.current[p]) sources[p]=from(v);
+        documentFieldsRef.current=nextFields; setDocumentFields(nextFields);
+        if(!newBookrunnersRef.current.length&&bookrunners.length){newBookrunnersRef.current=bookrunners;setNewBookrunners(bookrunners);sources.bookrunners=from(bookrunners[0].name);}
+        const nextIds={...newIdsRef.current};
+        for(const i of ids) if(['ISIN','COMMON_CODE','FIGI'].includes(i.Type)&&!nextIds[i.Type as keyof WizardIds]?.trim()){nextIds[i.Type as keyof WizardIds]=i.Value;sources[`id:${i.Type}`]=from(i.Value);}
+        newIdsRef.current=nextIds; setNewIds(nextIds);
+        const nextRatings={...issueRatingsRef.current};
+        for(const r of ratings) if(r.RatingAgency&&r.RatingValue&&!nextRatings[r.RatingAgency]?.trim()){nextRatings[r.RatingAgency]=r.RatingValue;sources[`rating:${r.RatingAgency}`]=from(r.RatingValue);}
+        issueRatingsRef.current=nextRatings; setIssueRatings(nextRatings);
+        setIntakeSources(v=>({...v,...sources}));
+        setTermAlternates(v=>{const n={...v};for(const [k,list] of Object.entries(other))n[k]=[...new Set([...(n[k]??[]),...list])];return n;});
+        count+=Object.keys(sources).length;
       }
-      if (count) toast.success(`Found ${count} values to review`);
+      setCreateStep(2);
+      if (count) toast.success(`Filled ${count} terms from the document — please check them`);
       else toast.info('No new terms found; please enter them manually');
     } catch {
       if (session === extractionSession.current) toast.info('Document added, but terms could not be read; please enter them manually');
@@ -531,46 +598,57 @@ export default function DealsPage() {
             </DialogTrigger>
             <DialogContent className="max-w-3xl w-[calc(100%-2rem)] max-h-[85vh] overflow-y-auto border-2 border-active-panel">
               <DialogHeader><DialogTitle className="flex items-center gap-2">Create New Deal<span className="ml-auto mr-6"><AiModelPicker compact /></span></DialogTitle></DialogHeader>
-              <nav className="flex gap-2 border-b border-border pb-2">{[[1,'Document'],[2,'Review'],[3,'Template']].map(([n,l])=><Button key={n} size="sm" variant={createStep===n?'secondary':'ghost'} onClick={()=>setCreateStep(Number(n))}>{n}. {l}</Button>)}</nav>
-              {createStep===1&&<div className="space-y-3"><IngestDropzone onFiles={handleNewDealFiles} className="w-full min-w-0"/>{extractingIssuer&&<p role="status">Reading deal terms…</p>}<Button variant="outline" onClick={()=>setCreateStep(2)}>Enter manually</Button></div>}
-              {createStep===2&&reviewValues.length>0&&<NewDealSourceReview values={reviewValues} onChange={(i,value)=>setReviewValues(v=>v.map((r,n)=>n===i?{...r,value}:r))} onReject={i=>setReviewValues(v=>v.filter((_,n)=>n!==i))} onAccept={i=>{const r=reviewValues[i];if(!r)return;if(r.kind==='draft')setNewDeal(v=>({...v,[r.key]:r.value}));else if(r.kind==='field')setDocumentFields(v=>({...v,[r.key]:r.value}));else setNewBookrunners(v=>[...v,...r.value.split(',').map(name=>({name:name.trim(),role:'active' as const,isGlobalCoordinator:false}))]);setIntakeSources(v=>({...v,[r.key]:{source:r.source,snippet:r.snippet}}));setReviewValues(v=>v.filter((_,n)=>n!==i));}}/>}
+              <ol aria-label="Create deal steps" className="flex flex-wrap items-center gap-2 border-b border-border pb-3">
+                {WIZARD_STEPS.map((label, i) => { const n = i + 1; return (
+                  <li key={label} className="flex items-center gap-2">
+                    {i > 0 && <span className="h-px w-5 bg-border" />}
+                    <button type="button" disabled={n >= createStep} aria-current={n === createStep ? 'step' : undefined} onClick={() => setCreateStep(n)}
+                      className={`flex items-center gap-2 rounded-md px-2 py-1 text-sm ${n === createStep ? 'bg-secondary font-semibold text-secondary-foreground' : n < createStep ? 'text-foreground hover:bg-secondary/60' : 'text-muted-foreground'}`}>
+                      <span className={`flex h-5 w-5 items-center justify-center rounded-full border text-[11px] ${n <= createStep ? 'border-primary text-primary' : 'border-border'}`}>{n}</span>{label}
+                    </button>
+                  </li>
+                ); })}
+              </ol>
+              {createStep===1&&<div className="space-y-3">
+                <p className="text-sm text-muted-foreground">Add the offering memorandum, prospectus or draft term sheet. The terms found in it fill the next steps, where you can change any of them.</p>
+                <IngestDropzone onFiles={handleNewDealFiles} className="w-full min-w-0"/>
+                {newDealFileList}
+                {extractingIssuer && <p role="status" className="flex items-center gap-2 text-xs text-muted-foreground"><Loader2 className="h-3.5 w-3.5 animate-spin" />Reading deal terms…</p>}
+                <div className="flex justify-end border-t border-border pt-3"><Button variant={newDealFiles.length?'default':'outline'} disabled={extractingIssuer} onClick={()=>setCreateStep(2)}>{newDealFiles.length?'Next':'Enter terms manually'}</Button></div>
+              </div>}
               {createStep===2&&<div className="min-w-0 space-y-3">
-                <div><Label htmlFor="new-deal-issuer">Issuer Name *</Label><Input id="new-deal-issuer" required value={newDeal.issuerName} onChange={e => { issuerRevision.current += 1; setNewDeal(p => ({ ...p, issuerName: e.target.value })); }} placeholder="e.g. Republic of France" /></div>
+                {suggested('issuerName','Issuer name',<div><Label htmlFor="new-deal-issuer">Issuer Name *</Label><Input id="new-deal-issuer" required value={newDeal.issuerName} onChange={e => editDraft('issuerName', e.target.value)} placeholder="e.g. Republic of France" /></div>)}
                 <div className="flex flex-wrap items-center gap-2"><Input aria-label="Issuer LEI" value={issuerLei} onChange={e=>setIssuerLei(e.target.value)} placeholder="LEI" className="flex-1"/><Button variant="outline" disabled={!newDeal.issuerName} onClick={async()=>setLeiCandidates(await searchLeiByName(newDeal.issuerName))}>GLEIF suggestions</Button></div>{leiCandidates.map(c=><Button key={c.lei} size="sm" variant="ghost" className="h-auto whitespace-normal text-left" onClick={()=>{setIssuerLei(c.lei);setLeiCandidates([]);}}>{c.legalName} · {c.lei}</Button>)}
                 <div className="grid grid-cols-2 gap-3">
-                  <div><Label>Currency</Label>
-                    <Select value={newDeal.currency} onValueChange={v => setNewDeal(p => ({ ...p, currency: v }))}>
+                  {suggested('currency','Currency',<div><Label>Currency</Label>
+                    <Select value={newDeal.currency} onValueChange={v => editDraft('currency', v)}>
                       <SelectTrigger aria-label="Currency"><SelectValue placeholder="Select..." /></SelectTrigger>
-                      <SelectContent><SelectItem value="EUR">EUR</SelectItem><SelectItem value="USD">USD</SelectItem><SelectItem value="GBP">GBP</SelectItem><SelectItem value="CHF">CHF</SelectItem><SelectItem value="multi currency">multi currency</SelectItem></SelectContent>
+                      <SelectContent>{NEW_DEAL_CURRENCIES.map(c=><SelectItem key={c} value={c}>{c}</SelectItem>)}</SelectContent>
                     </Select>
-                  </div>
-                  <div><Label>Size</Label><Input value={newDeal.size} onChange={e => setNewDeal(p => ({ ...p, size: e.target.value }))} placeholder="Benchmark" /></div>
+                  </div>)}
+                  {suggested('size','Size',<div><Label htmlFor="new-deal-size">Size</Label><Input id="new-deal-size" value={newDeal.size} onChange={e => editDraft('size', e.target.value)} placeholder="Benchmark" /></div>)}
                 </div>
                 <div className="grid grid-cols-2 gap-3">
-                  <div><Label>Tenor</Label><Input value={newDeal.tenor} onChange={e => setNewDeal(p => ({ ...p, tenor: e.target.value }))} placeholder="e.g. 10Y or multi tranche" /></div>
-                  <div><Label>Rating</Label><Input value={newDeal.issuerRating} onChange={e => setNewDeal(p => ({ ...p, issuerRating: e.target.value }))} placeholder="e.g. AA/Aa2" /></div>
+                  {suggested('tenor','Tenor',<div><Label htmlFor="new-deal-tenor">Tenor</Label><Input id="new-deal-tenor" value={newDeal.tenor} onChange={e => editDraft('tenor', e.target.value)} placeholder="e.g. 10Y or multi tranche" /></div>)}
+                  {suggested('issuerRating','Issuer rating',<div><Label htmlFor="new-deal-rating">Issuer rating</Label><Input id="new-deal-rating" value={newDeal.issuerRating} onChange={e => editDraft('issuerRating', e.target.value)} placeholder="e.g. AA/Aa2" /></div>)}
                 </div>
                 <div className="grid grid-cols-2 gap-3">
                   <div><Label>Issuance Type</Label>
-                    <Select value={newDeal.issuanceType} onValueChange={v => setNewDeal(p => ({ ...p, issuanceType: v }))}>
-                      <SelectTrigger><SelectValue placeholder="Select..." /></SelectTrigger>
+                    <Select value={newDeal.issuanceType} onValueChange={v => editDraft('issuanceType', v)}>
+                      <SelectTrigger aria-label="Issuance type"><SelectValue placeholder="Select..." /></SelectTrigger>
                       <SelectContent><SelectItem value="STANDALONE">Standalone</SelectItem><SelectItem value="PROGRAMME">Programme</SelectItem></SelectContent>
                     </Select>
                   </div>
-                  <div><Label>Governing Law</Label>
-                    <Select value={newDeal.governingLaw} onValueChange={v => setNewDeal(p => ({ ...p, governingLaw: v }))}>
-                      <SelectTrigger><SelectValue placeholder="Select..." /></SelectTrigger>
-                      <SelectContent>
-                        <SelectItem value="ENGLISH_LAW">English Law</SelectItem>
-                        <SelectItem value="NEW_YORK_LAW">New York Law</SelectItem>
-                        <SelectItem value="GERMAN_LAW">German Law</SelectItem>
-                        <SelectItem value="FRENCH_LAW">French Law</SelectItem>
-                      </SelectContent>
+                  {suggested('governingLaw','Governing law',<div><Label>Governing Law</Label>
+                    <Select value={newDeal.governingLaw} onValueChange={v => editDraft('governingLaw', v)}>
+                      <SelectTrigger aria-label="Governing law"><SelectValue placeholder="Select..." /></SelectTrigger>
+                      <SelectContent>{NEW_DEAL_LAWS.map(([v,l])=><SelectItem key={v} value={v}>{l}</SelectItem>)}</SelectContent>
                     </Select>
-                  </div>
+                  </div>)}
                 </div>
 
                 {/* Bookrunners */}
+                <SuggestedTerm label="Bookrunners" source={intakeSources.bookrunners}>
                 <div className="border rounded-md p-3 space-y-2">
                   <Label className="font-medium">Bookrunners *</Label>
                   {newBookrunners.map((br, i) => (
@@ -578,13 +656,13 @@ export default function DealsPage() {
                       <span className="flex-1">{br.name}</span>
                       <Badge className={`text-[10px] ${roleColors[br.role]}`}>{br.role}</Badge>
                       {br.isGlobalCoordinator && <Badge className="text-[10px] bg-purple-100 text-purple-800">GC</Badge>}
-                      <Button variant="ghost" size="icon" className="h-5 w-5" onClick={() => setNewBookrunners(prev => prev.filter((_, idx) => idx !== i))}><X className="h-3 w-3" /></Button>
+                      <Button variant="ghost" size="icon" className="h-5 w-5" aria-label={`Remove ${br.name}`} onClick={() => setNewBookrunners(prev => prev.filter((_, idx) => idx !== i))}><X className="h-3 w-3" /></Button>
                     </div>
                   ))}
                   <div className="flex items-end gap-2">
                     <div className="min-w-0 flex-1"><Input value={brName} onChange={e => setBrName(e.target.value)} placeholder="Bank name" className="h-8 text-xs" /></div>
                     <Select value={brRole} onValueChange={v => setBrRole(v as BookrunnerRole)}>
-                      <SelectTrigger className="w-24 h-8 text-xs"><SelectValue /></SelectTrigger>
+                      <SelectTrigger aria-label="Bookrunner role" className="w-24 h-8 text-xs"><SelectValue /></SelectTrigger>
                       <SelectContent><SelectItem value="active">Active</SelectItem><SelectItem value="passive">Passive</SelectItem></SelectContent>
                     </Select>
                     <label className="flex items-center gap-1 text-xs whitespace-nowrap">
@@ -593,36 +671,39 @@ export default function DealsPage() {
                     <Button size="sm" variant="outline" className="h-8 text-xs" onClick={handleAddBookrunner}>Add</Button>
                   </div>
                 </div>
-
-                {newDealFiles.length > 0 && (
-                  <div className="space-y-3 border-t border-border pt-3">
-                    <h3 className="text-sm font-medium">Document terms</h3>
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                      {INITIAL_DOCUMENT_PATHS.map(path => {
-                        const fd = fieldByPath(path);
-                        return fd ? <TermSheetField key={path} fd={fd} value={documentFields[path] ?? ''} onChange={value => {
-                          documentFieldLocks.current.add(path);
-                          setDocumentFields(current => ({ ...current, [path]: value }));
-                        }} /> : null;
-                      })}
-                    </div>
-                  </div>
-                )}
-                <Button onClick={()=>{const b=fromLegacy(null,newDeal.currency,parseStructureAmount(newDeal.size));b.tranches[0].tenor=newDeal.tenor;b.tranches[0].rateType=template;setStructure(b);setCreateStep(3);}} disabled={extractingIssuer || reviewValues.length>0}>Choose template</Button>
+                </SuggestedTerm>
                 {extractingIssuer && <p role="status" className="flex items-center gap-2 text-xs text-muted-foreground"><Loader2 className="h-3.5 w-3.5 animate-spin" />Reading deal terms…</p>}
-                {newDealFiles.length > 0 && (
-                  <div className="space-y-1">
-                    {newDealFiles.map((file, i) => (
-                      <div key={`${file.name}-${i}`} className="flex items-center gap-2 text-xs text-muted-foreground">
-                        <FileText className="h-3.5 w-3.5 shrink-0" />
-                        <span className="min-w-0 flex-1 truncate">{file.name}</span>
-                        <Button variant="ghost" size="icon" className="h-6 w-6" aria-label={`Remove ${file.name}`} onClick={() => setNewDealFiles(prev => prev.filter((_, index) => index !== i))}><X className="h-3 w-3" /></Button>
-                      </div>
-                    ))}
-                  </div>
-                )}
+                {!canCreateNewDeal(newDeal.issuerName,newBookrunners) && <p className="text-xs text-muted-foreground">Add the issuer name and at least one bookrunner to continue.</p>}
+                <div className="flex items-center justify-between gap-2 border-t border-border pt-3">
+                  <Button variant="ghost" onClick={()=>setCreateStep(1)}>Back</Button>
+                  <Button onClick={goToMoreTerms} disabled={extractingIssuer || !canCreateNewDeal(newDeal.issuerName,newBookrunners)}>Next</Button>
+                </div>
               </div>}
-              {createStep===3&&<div className="space-y-4"><div className="flex flex-wrap items-end justify-between gap-3"><div className="text-lg font-semibold">Deal structure</div><div className="space-y-1"><Label htmlFor="new-deal-aggregate">Aggregate Total (USD Equiv.)</Label><Input id="new-deal-aggregate" className="h-8 sm:w-56" placeholder="Optional" onChange={e=>setStructure(w=>w&&{...w,aggregateUsd:parseStructureAmount(e.target.value)})}/></div></div>{structure&&<TrancheStructureEditor value={structure} onChange={w=>{setStructure(w);setTemplate(w.tranches[0].rateType);}}/>}<Label>Deal template (Tranche A)</Label><Select value={template} onValueChange={v=>{setTemplate(v as RateType);setStructure(w=>w&&{...w,tranches:w.tranches.map((t,i)=>i===0?{...t,rateType:v as RateType}:t)});}}><SelectTrigger aria-label="Deal template"><SelectValue/></SelectTrigger><SelectContent>{Object.entries(TEMPLATE_NAMES).map(([k,l])=><SelectItem key={k} value={k}>{l}</SelectItem>)}</SelectContent></Select><Button onClick={handleCreateDeal} className="w-full" disabled={extractingIssuer || reviewValues.length>0 || !canCreateNewDeal(newDeal.issuerName,newBookrunners)}>Create Deal</Button></div>}
+              {createStep===3&&<div className="space-y-4">
+                <p className="text-sm text-muted-foreground">Everything on this step is optional. Fill in what is known now; the rest can be added on the term sheet later.</p>
+                <section className="space-y-3" aria-label="Deal structure">
+                  <h3 className="text-sm font-semibold">Deal structure</h3>
+                  <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+                    <div className="space-y-1"><Label>Number of tranches</Label>
+                      <Select value={String(structure?.tranches.length ?? 1)} onValueChange={v=>setStructure(w=>w&&setTrancheCount(w,Number(v)))}>
+                        <SelectTrigger aria-label="Number of tranches" className="h-9"><SelectValue/></SelectTrigger>
+                        <SelectContent>{Array.from({length:10},(_,i)=>String(i+1)).map(n=><SelectItem key={n} value={n}>{n}</SelectItem>)}</SelectContent>
+                      </Select></div>
+                    <div className="space-y-1"><Label htmlFor="new-deal-aggregate">Aggregate deal size (USD equiv.)</Label><Input id="new-deal-aggregate" className="h-9" placeholder="e.g. 2bn" defaultValue={structure?.aggregateUsd ?? ''} onChange={e=>setStructure(w=>w&&{...w,aggregateUsd:parseStructureAmount(e.target.value)})}/></div>
+                    <div className="space-y-1"><Label>Coupon type (Tranche A)</Label>
+                      <Select value={template} onValueChange={v=>{setTemplate(v as RateType);setStructure(w=>w&&{...w,tranches:w.tranches.map((t,i)=>i===0?{...t,rateType:v as RateType}:t)});}}>
+                        <SelectTrigger aria-label="Deal template" className="h-9"><SelectValue/></SelectTrigger>
+                        <SelectContent>{Object.entries(TEMPLATE_NAMES).map(([k,l])=><SelectItem key={k} value={k}>{l}</SelectItem>)}</SelectContent>
+                      </Select></div>
+                  </div>
+                  {structure&&<TrancheStructureEditor value={structure} onChange={w=>{setStructure(w);setTemplate(w.tranches[0].rateType);}}/>}
+                </section>
+                <MoreTerms rate={template} fields={documentFields} onField={editField} sources={intakeSources} ratings={issueRatings} onRatings={setIssueRatings} ids={newIds} onIds={setNewIds}/>
+                <div className="flex items-center justify-between gap-2 border-t border-border pt-3">
+                  <Button variant="ghost" onClick={()=>setCreateStep(2)}>Back</Button>
+                  <Button onClick={handleCreateDeal} disabled={extractingIssuer || !canCreateNewDeal(newDeal.issuerName,newBookrunners)}>Create Deal</Button>
+                </div>
+              </div>}
             </DialogContent>
           </Dialog>
         )}
