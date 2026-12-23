@@ -8,7 +8,16 @@
  */
 import type { BdtState } from "./bdt-bridge";
 
-export type RateType = "fixed" | "floating" | "zero";
+export type RateType = "fixed" | "floating" | "zero" | "fixed_to_floating" | "fixed_reset" | "step_up" | "inflation_linked";
+
+/** Template identity is retained separately from its ICMA interest classification. */
+export const INTEREST_TYPES: Record<RateType, string> = {
+  fixed: 'FIXED', floating: 'FLOATING', zero: 'ZERO_COUPON',
+  fixed_to_floating: 'VARIABLE', fixed_reset: 'RESET', step_up: 'FIXED', inflation_linked: 'INDEX_LINKED_INTEREST',
+};
+/** Existing coupon-entry family; specialist terms remain editable in All fields. */
+export const rateFamily = (rate: RateType): 'fixed' | 'floating' | 'zero' =>
+  rate === 'floating' || rate === 'zero' ? rate : 'fixed';
 
 export interface Tranche {
   id: string;

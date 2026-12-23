@@ -10,7 +10,7 @@
  * Labels always come from the BDT dictionary (FIELDS) — no second field list.
  */
 import { FIELDS } from './termsheet/index.js';
-import type { RateType } from './dealWorkspace';
+import { rateFamily, type RateType } from './dealWorkspace';
 
 export type Scope = 'deal' | 'copied' | 'own';
 export type Seniority = 'senior_unsecured' | 'senior_preferred' | 'senior_non_preferred' | 'tier2' | 'at1' | 'covered';
@@ -123,7 +123,7 @@ const byPath = new Map<string, any>((FIELDS as any[]).map(f => [f.p, f]));
 
 export function trancheFields(rate: RateType, seniority: Seniority = 'senior_unsecured') {
   return ROWS
-    .filter(r => (!r.rate || r.rate === rate) && (!r.sen || r.sen.includes(seniority)))
+    .filter(r => (!r.rate || r.rate === rateFamily(rate)) && (!r.sen || r.sen.includes(seniority)))
     .map(r => ({ ...r, fd: byPath.get(r.p) }))
     .filter(r => r.fd);
 }

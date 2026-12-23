@@ -28,14 +28,18 @@ export function transitionField(state: BdtState,path: string,value: string,actor
 export function confirmExpected(state:BdtState,path:string,actor:string,tranche?:string) { const r=fieldRecord(state,path,tranche);return transitionField(state,path,r.suggestion??state.f[path]??'',actor,r.source||'Manual confirmation',true,tranche); }
 export function selectTemplate(text: string, fields:Record<string,string>={}): RateType {
   const type=fields['IssuanceDataGroup/Product/InterestPayment/InterestType']??'';
+  if (/INDEX_LINKED_INTEREST|inflation[ -]?linked/i.test(type+' '+text)) return 'inflation_linked';
+  if (/fixed[ -]?to[ -]?floating/i.test(text)) return 'fixed_to_floating';
+  if (/RESET|fixed[ -]?reset/i.test(type+' '+text)) return 'fixed_reset';
+  if (/step[ -]?up/i.test(text)) return 'step_up';
   if (/ZERO|zero[ -]?coupon|discount notes/i.test(type+' '+text)) return 'zero';
   if (/FLOAT|floating[ -]?rate|\bFRN\b|\b(?:EURIBOR|SOFR|SONIA)\b/i.test(type+' '+text)) return 'floating';
   return 'fixed';
 }
-/** Display-only wording for a tranche's rate type. The stored BDT value stays FIXED / FLOATING / ZERO_COUPON. */
-export const TEMPLATE_LABELS:Record<RateType,string>={fixed:'FXD',floating:'FRN',zero:'Zero coupon'};
+/** Display-only wording; ICMA interest classifications live in INTEREST_TYPES. */
+export const TEMPLATE_LABELS:Record<RateType,string>={fixed:'FXD',floating:'FRN',zero:'Zero coupon',fixed_to_floating:'Fixed-to-floating',fixed_reset:'Fixed reset / callable',step_up:'Step-up',inflation_linked:'Inflation-linked'};
 /** Deal template picker (New Deal): the bond type name in full, never a vendor's template name. */
-export const TEMPLATE_NAMES:Record<RateType,string>={fixed:'Fixed rate',floating:'Floating rate',zero:'Zero coupon'};
+export const TEMPLATE_NAMES:Record<RateType,string>={...TEMPLATE_LABELS,fixed:'Fixed rate',floating:'Floating rate'};
 export const templatePaths=(rate:RateType)=>trancheFields(rate).filter(r=>!r.ref).map(r=>r.p);
 export function withExpected(state:BdtState,tenor?:string):BdtState {
   const m={...state.fieldMeta}, f=state.f;

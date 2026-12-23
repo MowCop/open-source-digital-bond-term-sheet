@@ -1,5 +1,6 @@
 import NewDealSourceReview, { type IntakeValue } from '@/components/NewDealSourceReview';
 import { TEMPLATE_NAMES, withExpected, transitionField, externalState, selectTemplate, type FieldMetadata } from '@/lib/fieldStatus';
+import { INTEREST_TYPES } from '@/lib/dealWorkspace';
 import type { RateType } from '@/lib/dealWorkspace';
 import { searchLeiByName, type LeiCandidate } from '@/lib/gleif';
 import { useState, useEffect, useMemo, useRef } from 'react';
@@ -432,7 +433,7 @@ export default function DealsPage() {
       governingLaw: (newDeal.governingLaw as any) || undefined,
     };
     const bdtState = dealToBdtState({ ...draftDeal, id: '', createdAt: new Date(), updatedAt: new Date(), stageHistory: [] });
-    bdtState.f = { ...bdtState.f, ...documentFields, 'IssuanceDataGroup/Product/InterestPayment/InterestType': template==='floating'?'FLOATING':template==='zero'?'ZERO_COUPON':'FIXED' };
+    bdtState.f = { ...bdtState.f, ...documentFields, 'IssuanceDataGroup/Product/InterestPayment/InterestType': INTEREST_TYPES[template] };
     bdtState.template = template; bdtState.fieldMeta = {};
     if (issuerLei) { const issuer=bdtState.parties.find(p=>p.Roles.includes('ISSUER')); if(issuer)issuer.LEIIdentifier=issuerLei; }
     for(const [p,v] of Object.entries(bdtState.f)) if(v) { const evidence=intakeSources[p]; const next=transitionField(bdtState,p,v,authUser?.id??currentUser.id,evidence?`Document: ${evidence.source} — ${evidence.snippet}`:'Manual creation');bdtState.fieldMeta=next.fieldMeta; }

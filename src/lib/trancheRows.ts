@@ -1,4 +1,4 @@
-import { type DealWorkspace, type Tranche, newTrancheId, usdEquivalent } from './dealWorkspace';
+import { type DealWorkspace, type Tranche, newTrancheId, usdEquivalent, INTEREST_TYPES } from './dealWorkspace';
 import { P, type BdtState } from './bdt-bridge';
 
 /** Shared tranche row operations for Deal structure and the Deal term sheets table. */
@@ -19,7 +19,7 @@ export function syncTrancheDetails(
   const index = ws.tranches.findIndex(t => t.id === trancheId);
   if (index < 0) return { state, ws };
   const amount = details.amount == null ? '' : String(details.amount);
-  const interestType = details.rateType === 'floating' ? 'FLOATING' : details.rateType === 'zero' ? 'ZERO_COUPON' : 'FIXED';
+  const interestType = INTEREST_TYPES[details.rateType];
   const tranches = ws.tranches.map((t, i) => {
     if (i !== index) return t;
     if (i === 0) return { ...t, ...details };

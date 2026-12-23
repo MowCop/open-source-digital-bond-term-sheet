@@ -19,6 +19,8 @@ Deal-list row dots use the full published checker tally for colour, accessible n
 
 The field-certainty workspace retains the same live checks and field navigation. Actor sign-off/readiness gates have been retired; syndicate administrators control lifecycle stages. At Priced (BDT stage 5) metadata-enabled tranche templates flag each field that remains Open or Expected. Expected suggestions stay outside authoritative BDT values and generated external term rows until human confirmation. DCM/legal/counsel permissions remain unchanged. See [DTS field certainty](dts-field-status.md).
 
+New Deal also offers Fixed-to-floating, Fixed reset / callable, Step-up and Inflation-linked. They retain distinct template identities and ICMA interest classifications (VARIABLE, RESET, FIXED and INDEX_LINKED_INTEREST respectively). For now they reuse the existing fixed-coupon entry/completeness family; this addition does not introduce specialist reset, transition or inflation eligibility checks, or assume a call date or index.
+
 ## What checks it can do
 
 ### 1. ICMA BDT & stage readiness rules

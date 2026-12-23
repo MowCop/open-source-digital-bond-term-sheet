@@ -5,7 +5,8 @@ import {P,type BdtState} from '@/lib/bdt-bridge';
 import {selectTemplate,withExpected,confirmExpected,transitionField,externalState,pricingCompleteness,templatePaths,metadataKey,TEMPLATE_LABELS,TEMPLATE_NAMES} from '@/lib/fieldStatus';
 import {buildMsgText} from '@/lib/msgFormat';
 import {trancheBdtState} from '@/lib/trancheState';
-import {fromLegacy} from '@/lib/dealWorkspace';
+import {fromLegacy, INTEREST_TYPES, type RateType} from '@/lib/dealWorkspace';
+import {syncTrancheDetails} from '@/lib/trancheRows';
 const base=()=>({...emptyState(),fieldMeta:{}} as BdtState);
 describe('Reviewed document templates',()=>{
  it('selects fixed-rate from a parsed fixed document',()=>expect(selectTemplate('EUR 500m fixed rate notes 3.125%')).toBe('fixed'));
@@ -13,7 +14,17 @@ describe('Reviewed document templates',()=>{
  it('selects zero coupon from a parsed discount document',()=>expect(selectTemplate('USD zero-coupon notes issued at a discount')).toBe('zero'));
  it('zero coupon excludes fixed/floating interest fields',()=>{const paths=templatePaths('zero');expect(paths).not.toContain(P.coupon);expect(paths.some(p=>p.includes('FloatingRatePayment'))).toBe(false);});
  it('names deal templates by bond type in the New Deal picker',()=>{
-  expect(TEMPLATE_NAMES).toEqual({fixed:'Fixed rate',floating:'Floating rate',zero:'Zero coupon'});
+  expect(TEMPLATE_NAMES).toEqual({fixed:'Fixed rate',floating:'Floating rate',zero:'Zero coupon',fixed_to_floating:'Fixed-to-floating',fixed_reset:'Fixed reset / callable',step_up:'Step-up',inflation_linked:'Inflation-linked'});
+ });
+ it.each<[RateType,string]>([['fixed_to_floating','VARIABLE'],['fixed_reset','RESET'],['step_up','FIXED'],['inflation_linked','INDEX_LINKED_INTEREST']])('retains %s on A and B without inventing commercial terms', (rate, interest)=>{
+  const ws=fromLegacy(null);ws.tranches.push({...ws.tranches[0],id:'b',label:'B',rateType:rate});
+  const synced=syncTrancheDetails(base(),ws,ws.tranches[0].id,{amount:null,currency:'',rateType:rate});
+  expect(INTEREST_TYPES[rate]).toBe(interest);
+  expect(synced.state.template).toBe(rate);
+  expect(synced.state.f[P.interestType]).toBe(interest);
+  expect(trancheBdtState(synced.state,synced.ws,1).f[P.interestType]).toBe(interest);
+  expect(synced.state.f[P.coupon]).toBeUndefined();
+  expect(synced.state.f[P.maturityDate]).toBeUndefined();
  });
  it('displays floating as FRN and fixed as FXD while the stored BDT values stay FLOATING / FIXED',()=>{
   expect(TEMPLATE_LABELS.floating).toBe('FRN');

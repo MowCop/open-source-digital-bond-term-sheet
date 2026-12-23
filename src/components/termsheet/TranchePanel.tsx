@@ -5,7 +5,7 @@ import type { BdtState } from '@/lib/bdt-bridge';
 import { useEffect, useMemo, useState } from 'react';
 import { useAnalyticsResult, requestTrancheAnalytics, trancheKey } from '@/hooks/useTrancheAnalytics';
 import { analyticsOverlay, withCalculated } from '@/lib/analytics';
-import type { DealWorkspace } from '@/lib/dealWorkspace';
+import { INTEREST_TYPES, type RateType, type DealWorkspace } from '@/lib/dealWorkspace';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
@@ -46,7 +46,7 @@ export default function TranchePanel({ tranche, isFirst, issuer, main, fieldMeta
   const localMeta={...fieldMeta};
   for(const r of fields) {const own=fieldMeta[metadataKey(r.p,tranche.id)];if(!isFirst&&r.scope!=='deal'&&own)localMeta[r.p]=own;}
   const result=useAnalyticsResult(analytics?.dealId??'',analytics?trancheKey(analytics.ws,analytics.index):'');
-  const liveF:Record<string,string>={...Object.fromEntries(fields.map(r=>[r.p,value(r.p)])),'IssuanceDataGroup/Product/InterestPayment/InterestType':details.rateType==='floating'?'FLOATING':details.rateType==='zero'?'ZERO_COUPON':'FIXED'};
+  const liveF:Record<string,string>={...Object.fromEntries(fields.map(r=>[r.p,value(r.p)])),'IssuanceDataGroup/Product/InterestPayment/InterestType':INTEREST_TYPES[details.rateType]};
   const liveSig=JSON.stringify(liveF);
   // Each field change asks the Analytics Service again; closing the panel restores the saved tranche.
   useEffect(()=>{if(!analytics)return;requestTrancheAnalytics(analytics.dealId,{...analytics.base,f:{...analytics.base.f,...liveF}},analytics.ws,analytics.index);
@@ -119,7 +119,7 @@ export default function TranchePanel({ tranche, isFirst, issuer, main, fieldMeta
               </label>
               <div className="space-y-1 text-xs text-muted-foreground">
                 <span>Rate type</span>
-                <Select value={details.rateType} disabled={!canEdit} onValueChange={rateType => { if (rateType === 'fixed' || rateType === 'floating' || rateType === 'zero') changeDetails({ rateType }); }}>
+                <Select value={details.rateType} disabled={!canEdit} onValueChange={rateType => { if (rateType in TEMPLATE_LABELS) changeDetails({ rateType: rateType as RateType }); }}>
                   <SelectTrigger aria-label="Tranche rate type" className="h-9 text-foreground"><SelectValue /></SelectTrigger>
                   <SelectContent>{Object.entries(TEMPLATE_LABELS).map(([k, l]) => <SelectItem key={k} value={k}>{l}</SelectItem>)}</SelectContent>
                 </Select>

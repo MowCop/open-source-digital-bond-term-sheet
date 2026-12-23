@@ -1,4 +1,4 @@
-import { externalState } from '@/lib/fieldStatus';
+import { externalState, TEMPLATE_NAMES } from '@/lib/fieldStatus';
 import { termSheetView } from '@/lib/termSheetView';
 import type { BdtState } from '@/lib/bdt-bridge';
 import type { DealWorkspace } from '@/lib/dealWorkspace';
@@ -115,7 +115,7 @@ export function dealTermsText(state: BdtState | null | undefined, ws: DealWorksp
       const tv = termSheetView(externalState(trancheBdtState(state, ws, i)));
       const parts = [
         `${t.currency || tv.currency} ${fmtAmt(t.amount) || tv.size || 'TBD'}`.trim(),
-        t.tenor, t.rateType === 'floating' ? 'Floating rate' : t.rateType === 'zero' ? 'Zero coupon' : 'Fixed rate',
+        t.tenor, TEMPLATE_NAMES[t.rateType],
         SENIORITY_LABEL[t.seniority ?? 'senior_unsecured'],
         tv.maturityDate && `Maturity ${tv.maturityDate}`,
         tv.coupon && `Coupon ${tv.coupon}`,

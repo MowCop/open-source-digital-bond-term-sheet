@@ -1,5 +1,5 @@
 import { P, type BdtState } from '@/lib/bdt-bridge';
-import type { DealWorkspace } from '@/lib/dealWorkspace';
+import { INTEREST_TYPES, type DealWorkspace } from '@/lib/dealWorkspace';
 import { metadataKey, transitionField } from '@/lib/fieldStatus';
 import { scopeOf } from '@/lib/trancheFields';
 
@@ -29,7 +29,7 @@ export function trancheBdtState(main: BdtState, ws: DealWorkspace | null, index:
   f[P.nominalCurrency] = f[P.currency] ?? '';
   delete fieldMeta[P.nominalCurrency];
   if (fieldMeta[P.currency]) fieldMeta[P.nominalCurrency] = fieldMeta[P.currency];
-  f['IssuanceDataGroup/Product/InterestPayment/InterestType']=t.rateType==='floating'?'FLOATING':t.rateType==='zero'?'ZERO_COUPON':'FIXED';
+  f['IssuanceDataGroup/Product/InterestPayment/InterestType']=INTEREST_TYPES[t.rateType];
   return { ...main, f, fieldMeta, template: t.rateType };
 }
 

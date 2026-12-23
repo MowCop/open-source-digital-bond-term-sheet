@@ -10,7 +10,7 @@ import { FIELDS } from './termsheet/index.js';
 import { trancheFields } from './trancheFields';
 import { trancheBdtState } from './trancheState';
 import type { BdtState } from './bdt-bridge';
-import type { DealWorkspace, RateType } from './dealWorkspace';
+import { rateFamily, type DealWorkspace, type RateType } from './dealWorkspace';
 
 const I = 'IssuanceDataGroup/Issuance/';
 const PR = 'IssuanceDataGroup/Product/';
@@ -62,7 +62,7 @@ const byPath = new Map(COLUMNS.map(c => [c.p, c]));
 export const eligibleColumns = (): TrancheColumn[] => COLUMNS;
 export const columnFor = (path: string): TrancheColumn | undefined => byPath.get(path);
 /** A fixed-only or floating-only field has no cell on a tranche of another rate type. */
-export const columnApplies = (path: string, rate: RateType): boolean => { const c = byPath.get(path); return !!c && (!c.rate || c.rate === rate); };
+export const columnApplies = (path: string, rate: RateType): boolean => { const c = byPath.get(path); return !!c && (!c.rate || c.rate === rateFamily(rate)); };
 
 export interface TableSettings { columns: string[]; frozen: number }
 
