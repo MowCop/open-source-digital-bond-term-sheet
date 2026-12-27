@@ -239,4 +239,110 @@ describe('Deal term sheets added columns', () => {
     expect(screen.getByLabelText('Tranche A Issue price').tagName).toBe('SPAN');
     expect(screen.getByLabelText('Tranche A Maturity date').tagName).toBe('INPUT');
   });
+
+  describe('freeze line', () => {
+    const FIVE = { columns: [P.issuePrice, P.reofferYield, P.maturityDate, P.settlementDate, P.pricingDate] };
+    const wide = () => vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(1394);
+    const line = () => screen.getByRole('separator', { name: 'Freeze line' });
+    const frozenHeads = () => document.querySelectorAll('thead th.tranche-frozen').length - 6;
+
+    it('arrow keys move it one column between Tenor and the limit, and Save keeps the count', async () => {
+      const w = wide(); show(workspace(FIVE));
+      expect(line()).toHaveAttribute('aria-valuetext', 'Frozen up to Tenor');
+      fireEvent.keyDown(line(), { key: 'ArrowLeft' });
+      expect(screen.queryByText('Unsaved changes')).toBeNull();
+      for (let i = 0; i < 4; i++) fireEvent.keyDown(line(), { key: 'ArrowRight' });
+      expect(line()).toHaveAttribute('aria-valuenow', '2'); // one full field still scrolls at this width
+      expect(line()).toHaveAttribute('aria-valuetext', 'Frozen up to Reoffer yield');
+      fireEvent.click(screen.getByRole('button', { name: /^Save$/ }));
+      await waitFor(() => expect(database.writes).toBe(1));
+      expect(database.update.deal_workspace.table).toEqual({ ...FIVE, frozen: 2 });
+      w.mockRestore();
+    });
+
+    it('dragging snaps to a column and sets the count on release; Escape and Cancel restore it', () => {
+      const w = wide(); show(workspace(FIVE));
+      const move = (type: 'pointerDown' | 'pointerMove' | 'pointerUp', clientX: number) => {
+        const e = new MouseEvent(type.toLowerCase(), { bubbles: true, cancelable: true, clientX, button: 0 });
+        fireEvent(line(), e);
+      };
+      move('pointerDown', 660); move('pointerMove', 830);
+      expect(frozenHeads()).toBe(1);
+      fireEvent.keyDown(line(), { key: 'Escape' });
+      move('pointerUp', 830);
+      expect(frozenHeads()).toBe(0);
+      expect(screen.queryByText('Unsaved changes')).toBeNull();
+      move('pointerDown', 660); move('pointerMove', 1020); move('pointerUp', 1020);
+      expect(line()).toHaveAttribute('aria-valuenow', '2');
+      move('pointerDown', 1012); move('pointerMove', 850); move('pointerUp', 850);
+      expect(line()).toHaveAttribute('aria-valuenow', '1');
+      fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+      expect(line()).toHaveAttribute('aria-valuenow', '0');
+      w.mockRestore();
+    });
+
+    it('a narrower screen freezes what fits without changing the saved count', async () => {
+      const w = wide(); show(workspace({ ...FIVE, frozen: 4 }));
+      expect(frozenHeads()).toBe(2);
+      fireEvent.change(screen.getByLabelText('Tranche B Tenor'), { target: { value: '8Y' } });
+      fireEvent.click(screen.getByRole('button', { name: /^Save$/ }));
+      await waitFor(() => expect(database.writes).toBe(1));
+      expect(database.update.deal_workspace.table.frozen).toBe(4);
+      w.mockRestore();
+    });
+  });
+
+  it('small swipes stay where they stop and a vertical wheel is left to the page', async () => {
+    show(workspace(THREE));
+    const region = screen.getByTestId('tranche-scroll');
+    for (const left of [40, 120, 200, 150]) {
+      region.scrollLeft = left; fireEvent.scroll(region); fireEvent(region, new Event('scrollend'));
+      expect(region.scrollLeft).toBe(left);
+    }
+    expect(fireEvent.wheel(region, { deltaY: 100 })).toBe(true); // not taken over
+    expect(region.scrollLeft).toBe(150);
+    fireEvent.wheel(region, { deltaY: 30, shiftKey: true });
+    expect(region.scrollLeft).toBe(180);
+  });
+
+  it('a whole-deal field shows and edits one value on every row, saves once and reaches the deal list', async () => {
+    show(workspace({ columns: [P.governingLaw, 'x:settlementBasis'] }), { f: { [P.governingLaw]: 'GB' } });
+    const law = () => ['A', 'B', 'C'].map(l => screen.getByLabelText(`Tranche ${l} Governing law, whole deal`).textContent);
+    expect(law()).toEqual(['English', 'English', 'English']);
+    fireEvent.change(screen.getByLabelText('Tranche B Settle, whole deal'), { target: { value: 't+5' } });
+    expect(screen.getByLabelText('Tranche A Settle, whole deal')).toHaveValue('');
+    fireEvent.click(screen.getByRole('button', { name: 'Use T+5' }));
+    for (const l of ['A', 'B', 'C']) expect(screen.getByLabelText(`Tranche ${l} Settle, whole deal`)).toHaveValue('T+5');
+    fireEvent.keyDown(screen.getByLabelText('Tranche C Governing law, whole deal'), { key: 'Enter' });
+    fireEvent.click(screen.getByRole('option', { name: 'German' }));
+    expect(law()).toEqual(['German', 'German', 'German']);
+    fireEvent.click(screen.getByRole('button', { name: /^Save$/ }));
+    await waitFor(() => expect(database.writes).toBe(1));
+    expect(database.update.bdt_state.f).toMatchObject({ [P.governingLaw]: 'DE', 'x:settlementBasis': 'T+5' });
+    expect(database.update.governing_law).toBe('GERMAN_LAW');
+    expect('bookrunners' in database.update).toBe(false);
+    expect(database.update.deal_workspace.tranches.every((t: { values: object }) => !(P.governingLaw in t.values))).toBe(true);
+  });
+
+  it('edits the deal bookrunners from any row', async () => {
+    show(workspace({ columns: ['bookrunners'] }));
+    fireEvent.click(screen.getByLabelText('Tranche B Bookrunners, whole deal'));
+    fireEvent.change(screen.getByLabelText('Bookrunner name'), { target: { value: 'Bank A' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Add bookrunner' }));
+    expect(screen.getByRole('button', { name: 'Remove Bank A' })).toBeDisabled(); // at least one remains
+    fireEvent.keyDown(document.activeElement ?? document.body, { key: 'Escape' });
+    for (const l of ['A', 'B', 'C']) expect(screen.getByLabelText(`Tranche ${l} Bookrunners, whole deal`)).toHaveTextContent('Bank A');
+    fireEvent.click(await screen.findByRole('button', { name: /^Save$/ }));
+    await waitFor(() => expect(database.writes).toBe(1));
+    expect(database.update.bookrunners).toEqual([{ name: 'Bank A', role: 'active', isGlobalCoordinator: false }]);
+  });
+
+  it('finds fields by the wording bankers use', () => {
+    show(workspace({ columns: [] }));
+    fireEvent.click(screen.getByRole('button', { name: 'Add field' }));
+    for (const [typed, label] of [['Final maturity', 'Maturity date'], ['Benchmark rate', 'Benchmark yield'], ['144A', 'Registration'], ['Denoms', 'Integral multiples']]) {
+      fireEvent.change(screen.getByPlaceholderText('Search fields'), { target: { value: typed } });
+      expect(screen.getByRole('option', { name: label })).toBeInTheDocument();
+    }
+  });
 });

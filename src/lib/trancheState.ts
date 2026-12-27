@@ -13,6 +13,11 @@ export function trancheBdtState(main: BdtState, ws: DealWorkspace | null, index:
     if (scopeOf(k) === 'deal') continue;
     if (v == null || v === '') delete f[k]; else f[k] = String(v);
   }
+  // Denominations are per tranche: Tranche A's amount type never stands alone on a tranche without a value.
+  for (const d of ['SpecifiedDenomination', 'MinimumDenomination', 'IntegralMultiples']) {
+    const path = `IssuanceDataGroup/Issuance/${d}/`;
+    if (!f[path + 'Value']) delete f[path + 'AmountType'];
+  }
   const fieldMeta = { ...main.fieldMeta };
   for (const k of Object.keys(fieldMeta)) if (scopeOf(k) === 'own') delete fieldMeta[k];
   for (const k of Object.keys(f)) { const own = main.fieldMeta?.[metadataKey(k,t.id)]; if (own) fieldMeta[k] = own; else if (scopeOf(k) === 'own') delete fieldMeta[k]; }

@@ -264,6 +264,8 @@ describe('later EDGAR tranches go through review, matched by CUSIP then maturity
     const groups = laterTrancheGroups(mapEdgarRecord(p), p, 'EDGAR FWP x');
     expect(groups.every(x => x.edgarIndex > 0)).toBe(true);
     expect(groups.length).toBe(Math.max(0, p.tranches.length - 1));
+    // The filing says every tranche is SEC registered; each later tranche is offered it, since nothing is inherited from A.
+    for (const g of groups) expect(g.items.filter(x => x.p === I + 'SellingRestrictions/SEC_Registered').map(x => x.val)).toEqual(['true']);
   });
   it('tags an EDGAR deal with one of five segments when the record states it, and asks otherwise (munis are not on EDGAR)', () => {
     const base = { filing: { accession: '0000000000-26-000001', form: 'FWP', filing_date: '2026-12-09', company: 'Acme Inc' }, verdict: { stage: 'final' as const }, tranches: [] };

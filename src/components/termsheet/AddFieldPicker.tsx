@@ -5,7 +5,7 @@ import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover
 import { Command, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList } from '@/components/ui/command';
 import { columnFor, eligibleColumns, type TableSettings } from '@/lib/trancheColumns';
 
-/** "Add field": a searchable list of per-tranche term-sheet fields, and the added columns with remove, reorder and pin. */
+/** "Add field": a searchable list of tranche and whole-deal term-sheet fields, and the added columns with remove, reorder and pin. */
 export default function AddFieldPicker({ settings, onAdd, onRemove, onMove, onPin }: {
   settings: TableSettings; onAdd: (path: string) => void; onRemove: (path: string) => void; onMove: (path: string, dir: -1 | 1) => void; onPin: (path: string) => void;
 }) {
@@ -18,7 +18,7 @@ export default function AddFieldPicker({ settings, onAdd, onRemove, onMove, onPi
       <PopoverTrigger asChild>
         <Button type="button" size="icon" variant="ghost" className="h-9 w-9 rounded-md border border-dashed border-[#3A4A68] text-[#F2C14E]" aria-label="Add field" onClick={e => e.stopPropagation()}><Plus className="h-4 w-4" /></Button>
       </PopoverTrigger>
-      <PopoverContent align="end" className="w-80 max-w-[calc(100vw-1rem)] p-0">
+      <PopoverContent align="end" collisionPadding={8} className="max-h-[var(--radix-popover-content-available-height)] w-80 max-w-[calc(100vw-1rem)] overflow-y-auto p-0">
         {settings.columns.length > 0 && (
           <div className="border-b border-border p-2">
             <div className="px-1 pb-1 text-xs font-medium text-muted-foreground">Manage columns</div>
@@ -38,14 +38,14 @@ export default function AddFieldPicker({ settings, onAdd, onRemove, onMove, onPi
             </ul>
           </div>
         )}
-        <Command>
+        <Command filter={(value, search) => (value.toLowerCase().includes(search.trim().toLowerCase()) ? 1 : 0)}>
           <CommandInput placeholder="Search fields" aria-label="Search fields" />
           <CommandList>
             <CommandEmpty>No matching fields</CommandEmpty>
             {groups.map(g => (
               <CommandGroup key={g} heading={g}>
                 {available.filter(c => c.group === g).map(c => (
-                  <CommandItem key={c.p} value={`${c.label} ${c.group}`} className="min-h-10" onSelect={() => { onAdd(c.p); setOpen(false); }}>{c.label}</CommandItem>
+                  <CommandItem key={c.p} value={`${c.label} ${c.group} ${c.search ?? ''}`} className="min-h-10" onSelect={() => { onAdd(c.p); setOpen(false); }}>{c.label}</CommandItem>
                 ))}
               </CommandGroup>
             ))}

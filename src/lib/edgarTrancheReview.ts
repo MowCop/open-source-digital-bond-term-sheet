@@ -31,11 +31,14 @@ const reviewable = (p: string) => p === AMOUNT_PATH || CCY_PATHS.includes(p) || 
 export function laterTrancheGroups(m: EdgarMapping, p: EdgarPayload, source: string): EdgarTrancheGroup[] {
   return (p.tranches ?? []).flatMap((t, i): EdgarTrancheGroup[] => {
     if (i === 0) return [];
-    const items = m.proposals.filter(x => x.tranche === i && x.path && reviewable(x.path)).map(x => ({
+    // A filing-wide fact about a per-tranche term (e.g. SEC registered) is offered on each later tranche, never copied from A.
+    const own = m.proposals.filter(x => x.tranche === i && x.path && reviewable(x.path));
+    if (!own.length) return [];
+    const wide = m.proposals.filter(x => x.tranche == null && x.path && scopeOf(x.path) === 'own' && !own.some(o => o.path === x.path));
+    const items = [...own, ...wide].map(x => ({
       p: x.path!, l: x.label, val: x.value,
       src: x.quote ? `${x.source ?? source} — “${x.quote}”` : `${x.source ?? source} (${x.kind}${x.flag ? `, ${x.flag}` : ''})`,
     }));
-    if (!items.length) return [];
     return [{
       edgarIndex: i, title: `EDGAR tranche ${letter(i)}${t.tranche_label ? ` — ${t.tranche_label}` : ''}`,
       cusip: normCusip(t.cusip), maturityYear: t.maturity_year ?? yearOf(t.maturity_date), rateType: rateOf(t.coupon_type), items,

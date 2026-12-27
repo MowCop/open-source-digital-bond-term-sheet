@@ -204,6 +204,13 @@
       "when": 1797699628204,
       "tag": "0028_segment_override_dismissals",
       "breakpoints": true
+    },
+    {
+      "idx": 29,
+      "version": "7",
+      "when": 1798406982047,
+      "tag": "0029_separate_tranche_terms",
+      "breakpoints": true
     }
   ]
 }

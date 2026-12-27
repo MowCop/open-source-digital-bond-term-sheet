@@ -11,14 +11,26 @@
 .tranche-table .tranche-divider { border-right: 2px solid #2A3852; }
 .tranche-table .tranche-add-column { position: sticky; right: 84px; z-index: 4; text-align: center; }
 .tranche-table .tranche-actions { position: sticky; right: 0; z-index: 4; white-space: nowrap; text-align: right; }
-.tranche-slot { scroll-snap-align: start; }
+/* Table and freeze line share one grid cell, so the line is as tall as the table and stays put while fields scroll. */
+.tranche-canvas { display: grid; min-width: 100%; }
+.tranche-canvas > * { grid-area: 1 / 1; }
+.tranche-freeze { position: sticky; z-index: 5; width: 0; justify-self: start; align-self: stretch; }
+.tranche-freeze-short { align-self: start; height: 54px; }
+.tranche-freeze-handle { position: absolute; top: 0; bottom: 0; left: -7px; width: 12px; cursor: col-resize; touch-action: none; outline: none; }
+.tranche-freeze-handle::after { content: ''; position: absolute; top: 0; bottom: 0; left: 5px; width: 2px; background: transparent; }
+.tranche-freeze-handle:hover::after, .tranche-freeze-handle:active::after, .tranche-freeze-handle:focus-visible::after { background: #F2C14E; }
+.tranche-deal-tag { display: inline-block; margin-left: 6px; padding: 0 5px; border: 1px solid #3A4A68; border-radius: 4px; color: #C9D3E3; font-size: 10px; line-height: 15px; letter-spacing: 0; text-transform: none; }
+.tranche-card .tranche-deal-focus .tranche-value { border-color: #F2C14E; }
 .tranche-card .tranche-value { display: block; background: #0B1120; border: 1px solid #26344F; border-radius: 6px; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12.5px; min-height: 32px; padding: 5px 8px; color: #E4EAF3; }
 .tranche-card .tranche-value[aria-label$="not applicable"] { color: #8A97AD; }
+.tranche-card button.tranche-value[role=combobox] { display: flex; text-align: left; }
 .tranche-table .tranche-total { white-space: normal; overflow-wrap: anywhere; font-family: ui-monospace, monospace; }
 .tranche-table tfoot th, .tranche-table tfoot td { border-bottom: 0; border-top: 1px solid #26344F; }
+.tranche-compact .tranche-table .tranche-frozen:not(.tranche-first) { position: static; }
+.tranche-compact { scroll-padding-inline: 72px 132px; }
+.tranche-compact .tranche-slot-header { font-size: 10px; letter-spacing: 0; }
+.tranche-compact .tranche-slot-header button { width: 24px; }
 @media(max-width: 639px) {
-  .tranche-table .tranche-frozen:not(.tranche-first) { position: static; }
-  .tranche-scroll { scroll-padding-inline: 72px 132px; }
   .tranche-card-header { padding: 12px; }
 }
 

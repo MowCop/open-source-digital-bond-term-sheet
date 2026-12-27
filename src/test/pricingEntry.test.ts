@@ -9,11 +9,31 @@ const SPREAD = I + 'ReofferSpreadToBenchmark/Value', MSSPREAD = I + 'ReofferSpre
 const TERM = I + 'MidSwapRate/Term/TermUnit';
 const TICKER = I + 'Benchmark/Ticker/Ticker', SOURCE = I + 'Benchmark/Ticker/Source', DESC = I + 'MidSwapRate/SwapDescription';
 
+const DENOMS = [I + 'SpecifiedDenomination/Value', I + 'MinimumDenomination/Value', I + 'IntegralMultiples/Value'], SETTLE = 'x:settlementBasis';
+
+describe('denomination and settlement entry', () => {
+  it('stores plain denominations and only offers what 100k or 1m clearly mean', () => {
+    for (const p of DENOMS) {
+      expect(checkPricingEntry(p, '100000')).toEqual({ kind: 'valid', value: '100000' });
+      expect(checkPricingEntry(p, '1k')).toEqual({ kind: 'invalid', suggestion: '1000' });
+      expect(checkPricingEntry(p, '200k')).toEqual({ kind: 'invalid', suggestion: '200000' });
+      expect(checkPricingEntry(p, '1m')).toEqual({ kind: 'invalid', suggestion: '1000000' });
+      expect(checkPricingEntry(p, '100,000')).toEqual({ kind: 'invalid', suggestion: '100000' });
+      for (const bad of ['0', '-1', 'abc', '1,5', 'k']) expect(checkPricingEntry(p, bad)).toEqual({ kind: 'invalid' });
+    }
+  });
+  it('accepts T+n however long, and offers the obvious correction', () => {
+    for (const ok of ['T+0', 'T+1', 'T+10', 'T+5, delivery versus payment']) expect(checkPricingEntry(SETTLE, ok)).toEqual({ kind: 'valid', value: ok });
+    expect(checkPricingEntry(SETTLE, 't + 5')).toEqual({ kind: 'invalid', suggestion: 'T+5' });
+    for (const bad of ['5', 'T', 'T+', 'T+100', 'next week']) expect(checkPricingEntry(SETTLE, bad)).toEqual({ kind: 'invalid' });
+  });
+});
+
 describe('pricing entry rules', () => {
   it('covers exactly the number and text fields, all in the dictionary', () => {
     const dictionary = new Map((FIELDS as { p: string; t: string }[]).map(f => [f.p, f.t]));
-    expect(Object.keys(PRICING_ENTRY).sort()).toEqual([PRICE, BPRICE, YIELD, MS, BCPN, SPREAD, MSSPREAD, TERM, TICKER, SOURCE, DESC].sort());
-    for (const [p, kind] of Object.entries(PRICING_ENTRY)) expect(dictionary.get(p)).toBe(kind === 'text' ? 'text' : 'num');
+    expect(Object.keys(PRICING_ENTRY).sort()).toEqual([PRICE, BPRICE, YIELD, MS, BCPN, SPREAD, MSSPREAD, TERM, TICKER, SOURCE, DESC, ...DENOMS, SETTLE].sort());
+    for (const [p, kind] of Object.entries(PRICING_ENTRY)) expect(dictionary.get(p)).toBe(kind === 'text' || kind === 'settle' ? 'text' : 'num');
     expect(checkPricingEntry(I + 'IssuePrice/Value', 'abc')).toBeNull(); // other fields are untouched
   });
 

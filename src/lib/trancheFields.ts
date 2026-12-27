@@ -39,7 +39,7 @@ export const SENIORITY_PRESET: Record<Seniority, Record<string, string>> = {
   covered: { [ST + 'Seniority']: 'SENIOR', [ST + 'Subordinated']: 'UNSUBORDINATED', [ST + 'Secured']: 'SECURED' },
 };
 
-/** ref = pricing reference term: held per tranche, but outside the template lists that drive status counts and the pricing completeness check. */
+/** ref = pricing reference or table-only term: held per tranche, but outside the template lists that drive status counts and the pricing completeness check. */
 interface Row { p: string; scope: Scope; rate?: RateType; sen?: Seniority[]; ref?: true }
 
 const ROWS: Row[] = [
@@ -52,14 +52,15 @@ const ROWS: Row[] = [
   { p: I + 'SecuritiesClearingSystem/Code', scope: 'deal' },
   { p: I + 'SellingRestrictions/CountryRestrictions', scope: 'deal' },
   { p: I + 'TargetMarket/ManufacturerTargetMarketType', scope: 'deal' },
+  { p: 'x:settlementBasis', scope: 'deal', ref: true },
+  { p: PR + 'InitialFormOfNote/LegalTitleFormOfNote', scope: 'deal', ref: true },
+  { p: PR + 'DLTBondIndicator', scope: 'deal', ref: true },
   // Copied from Tranche A
   { p: I + 'SpecifiedCurrency', scope: 'copied' },
   { p: I + 'IssuanceType', scope: 'copied' },
-  { p: I + 'SpecifiedDenomination/Value', scope: 'copied' },
   { p: I + 'PricingDate', scope: 'copied' },
   { p: I + 'SettlementDate', scope: 'copied' },
   { p: PR + 'InitialFormOfNote/PhysicalFormOfNote', scope: 'copied' },
-  { p: I + 'SellingRestrictions/REGS/RegSCode', scope: 'copied' },
   { p: PR + 'CentralBankEligibility/Eligible', scope: 'copied' },
   { p: PR + 'BusinessDayConvention/BusinessDayAdjustment', scope: 'copied' },
   { p: PR + 'BusinessDayCenter/CityCalendar', scope: 'copied' },
@@ -67,6 +68,12 @@ const ROWS: Row[] = [
   { p: I + 'Proceeds/UseOfProceeds/UseOfProceedsDescription', scope: 'copied' },
   { p: I + 'SellingRestrictions/TEFRA/TefraCode', scope: 'copied' },
   // Own
+  { p: I + 'SpecifiedDenomination/Value', scope: 'own' },
+  { p: I + 'MinimumDenomination/Value', scope: 'own', ref: true },
+  { p: I + 'IntegralMultiples/Value', scope: 'own', ref: true },
+  { p: I + 'SellingRestrictions/REGS/RegSCode', scope: 'own' },
+  { p: I + 'SellingRestrictions/RULE144A', scope: 'own', ref: true },
+  { p: I + 'SellingRestrictions/SEC_Registered', scope: 'own', ref: true },
   { p: 'IssuanceDataGroup/SeriesTrancheClass/Series/SeriesIdentifier', scope: 'own' },
   { p: ST + 'Seniority', scope: 'own' },
   { p: ST + 'Subordinated', scope: 'own' },
@@ -110,11 +117,11 @@ const ROWS: Row[] = [
   { p: I + 'Proceeds/Net/Value', scope: 'own' },
   { p: I + 'Redemption/FinalRedemptionPercentage', scope: 'own' },
   { p: PR + 'DayCountFraction', scope: 'own' },
-  // Regulatory capital (Analytics panel): each tranche has its own regime/tier; call dates start from the deal-level values.
+  // Regulatory capital (Analytics panel): each tranche has its own regime/tier; so is the first call date; the incentive date starts from the deal-level value.
   { p: 'x:regulatoryRegime', scope: 'own' },
   { p: 'x:eligibleLiabilities', scope: 'own' },
   { p: 'x:triggerCet1Pct', scope: 'own' },
-  { p: 'x:firstCallDate', scope: 'copied' },
+  { p: 'x:firstCallDate', scope: 'own' },
   { p: 'x:firstIncentiveDate', scope: 'copied' },
 ];
 

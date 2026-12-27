@@ -4,7 +4,7 @@ import { EntryGuard, useEntryGuard } from './PricingEntryField';
 import { checkAggregateAmount } from '@/lib/aggregateAmount';
 import { FieldStatusSummary } from './FieldStatusContext';
 import { trancheBdtState, guidanceText, editStructureGuidance } from '@/lib/trancheState';
-import { dealToBdtState, P, type BdtState } from '@/lib/bdt-bridge';
+import { bdtToDealCache, dealToBdtState, P, type BdtState } from '@/lib/bdt-bridge';
 import { TEMPLATE_LABELS, selectTemplate } from '@/lib/fieldStatus';
 import { useEffect, useMemo, useState, useRef, useLayoutEffect } from 'react';
 import { supabase } from '@/integrations/supabase/client';
@@ -18,7 +18,9 @@ import { toast } from 'sonner';
 import { Trash2, Plus, Settings2, ChevronDown, ChevronLeft, ChevronRight, Check, X } from 'lucide-react';
 import AddFieldPicker from './AddFieldPicker';
 import TrancheColumnCell from './TrancheColumnCell';
-import { addColumn, columnApplies, columnFor, editCell, moveColumn, pinnedColumns, removeColumn, slotColumns, stepSlot, slotIndexAt, tableSettings, togglePin } from '@/lib/trancheColumns';
+import BookrunnersCell from './BookrunnersCell';
+import FreezeDivider from './FreezeDivider';
+import { addColumn, cellValue, columnApplies, columnFor, editCell, maxFrozen, moveColumn, pinnedColumns, removeColumn, setFrozen, slotColumns, stepSlot, slotIndexAt, tableSettings, togglePin, BASE_WIDTH, BOOKRUNNERS_COLUMN, END_WIDTH, FIELD_WIDTH, type TrancheColumn } from '@/lib/trancheColumns';
 import { peekEdgarTrancheProposals, clearEdgarTrancheProposals, EDGAR_TRANCHE_EVENT } from '@/lib/edgarHandoff';
 import { useEdgarRecordsForDeal, storedTrancheGroups } from '@/lib/edgarStored';
 import { matchTrancheTargets, applyTrancheValue, currentTrancheValue, type EdgarTrancheGroup, type TrancheTarget } from '@/lib/edgarTrancheReview';
@@ -33,7 +35,6 @@ import { ELIGIBLE_LIABILITIES_PATH, FIRST_CALL_PATH, FIRST_INCENTIVE_PATH, REGIM
 import { dealBorrowerName } from '@/lib/borrowerName';
 import { emitDtsSaved } from '@/lib/dtsSaveEvent';
 import { setMsgDraft, talkDraft } from '@/lib/msgDraft';
-import { bdtToDealCache } from '@/lib/bdt-bridge';
 import type { Deal } from '@/types/bond';
 import {
   type DealWorkspace, type Tranche, fromLegacy,
@@ -160,8 +161,15 @@ export default function DealTermSheets({ deal, canEdit, canEditField, onOpenAllF
 
   // Added columns ("Add field"): layout lives in the draft workspace and saves with the table.
   const table = useMemo(() => tableSettings(d), [d]);
-  const pinned = pinnedColumns(table).map(columnFor).filter(Boolean);
-  const slot = slotColumns(table);
+  const [viewport, setViewport] = useState({ width: 0, compact: false });
+  // The saved count freezes only as many fields as this screen has room for; the saved count itself is kept.
+  const frozenMax = viewport.compact ? 0 : viewport.width ? maxFrozen(viewport.width, table.columns.length) : table.columns.length;
+  const [freezePreview, setFreezePreview] = useState<number | null>(null);
+  const frozen = Math.min(freezePreview ?? table.frozen, frozenMax);
+  const layout = { ...table, frozen };
+  const pinned = pinnedColumns(layout).map(columnFor).filter(Boolean);
+  const slot = slotColumns(layout);
+  const [dealFocus, setDealFocus] = useState<string | null>(null);
   // Which field the scrolling column shows is a viewing position: this browser session only, never saved.
   const slotKey = `dts.tableSlot.${deal.id}`;
   const [slotPath, setSlotPathState] = useState<string | null>(() => { try { return sessionStorage.getItem(slotKey); } catch { return null; } });
@@ -175,7 +183,7 @@ export default function DealTermSheets({ deal, canEdit, canEditField, onOpenAllF
   const [canScroll, setCanScroll] = useState(false);
   const [atEnd, setAtEnd] = useState(false);
   const [tailWidth, setTailWidth] = useState(0);
-  const [fieldWidth, setFieldWidth] = useState(176);
+  const [fieldWidth, setFieldWidth] = useState(FIELD_WIDTH);
   const slotOffsets = useRef<number[]>([]);
   const frozenWidth = useRef(0);
   const restorePosition = useRef(true);
@@ -187,17 +195,22 @@ export default function DealTermSheets({ deal, canEdit, canEditField, onOpenAllF
       let left = 0;
       const offsets = cells.map(c => { const offset = left; left += c.offsetWidth; return offset; });
       setLefts(offsets);
-      const desktop = window.matchMedia('(min-width: 640px)').matches;
-      frozenWidth.current = desktop ? (offsets[6 + pinned.length] ?? 0) : (cells[0]?.offsetWidth ?? 0);
+      // Too narrow for Tranche … Tenor plus part of a field: only Tranche stays frozen and everything else scrolls.
+      const compact = !window.matchMedia('(min-width: 640px)').matches || el.clientWidth < BASE_WIDTH + END_WIDTH + 108;
+      const width = el.clientWidth;
+      setViewport(v => v.width === width && v.compact === compact ? v : { width, compact });
+      frozenWidth.current = !compact ? (offsets[6 + pinned.length] ?? 0) : (cells[0]?.offsetWidth ?? 0);
       slotOffsets.current = offsets.slice(6 + pinned.length, 6 + shownColumns.length).map(offset => offset - frozenWidth.current);
-      const nextFieldWidth = desktop ? 176 : Math.max(120, Math.min(176, el.clientWidth - frozenWidth.current - 132));
+      const nextFieldWidth = !compact ? FIELD_WIDTH : Math.max(120, Math.min(FIELD_WIDTH, width - frozenWidth.current - END_WIDTH));
       setFieldWidth(nextFieldWidth);
-      const baseWidth = 660 + shownColumns.length * nextFieldWidth + (!slot.length ? nextFieldWidth : 0) + 132;
-      const available = el.clientWidth - frozenWidth.current - 132;
-      setTailWidth(baseWidth > el.clientWidth && slot.length ? Math.max(0, available - nextFieldWidth) : 0);
-      setCanScroll(baseWidth > el.clientWidth + 1 && slot.length > 0);
+      const baseWidth = BASE_WIDTH + shownColumns.length * nextFieldWidth + (!slot.length ? nextFieldWidth : 0) + END_WIDTH;
+      const available = width - frozenWidth.current - END_WIDTH;
+      const nextTail = baseWidth > width && slot.length ? Math.max(0, available - nextFieldWidth) : 0;
+      setTailWidth(nextTail);
+      setCanScroll(baseWidth > width + 1 && slot.length > 0);
       setAtEnd(el.scrollLeft >= el.scrollWidth - el.clientWidth - 1);
-      if (restorePosition.current && slotPath && slot.includes(slotPath)) {
+      // Once per opening or added field, when the widths above have settled; never during a swipe.
+      if (restorePosition.current && slotPath && slot.includes(slotPath) && nextTail === tailWidth && nextFieldWidth === fieldWidth) {
         el.scrollLeft = Math.min(slotOffsets.current[slot.indexOf(slotPath)] ?? 0, el.scrollWidth - el.clientWidth);
         restorePosition.current = false;
       }
@@ -207,39 +220,28 @@ export default function DealTermSheets({ deal, canEdit, canEditField, onOpenAllF
     ro?.observe(el); ro?.observe(head);
     window.addEventListener('resize', measure);
     return () => { ro?.disconnect(); window.removeEventListener('resize', measure); };
-  }, [slot.join('|'), pinned.length, shownColumns.length, slotPath, fieldWidth]);
+  }, [slot.join('|'), pinned.length, shownColumns.length, slotPath, fieldWidth, tailWidth]);
   const scrollFrame = useRef<number>();
   useEffect(() => {
     const el = scrollRef.current; if (!el) return;
     const onScroll = () => {
       cancelAnimationFrame(scrollFrame.current);
       scrollFrame.current = requestAnimationFrame(() => {
+        restorePosition.current = false;
         const max = el.scrollWidth - el.clientWidth;
         const end = el.scrollLeft >= max - 1;
         setAtEnd(end);
         if (slot.length && max > 1) setSlotPath(slot[end ? slot.length - 1 : slotIndexAt(slotOffsets.current, el.scrollLeft)]);
       });
     };
-    // A vertical mouse wheel over the table navigates sideways; touchpads' horizontal deltas stay native.
+    // Sideways swipes stay native. Shift+wheel arrives as a vertical delta from some mice; a plain vertical wheel scrolls the page.
     const onWheel = (e: WheelEvent) => {
-      if (e.ctrlKey || Math.abs(e.deltaX) > 0 || el.scrollWidth <= el.clientWidth) return;
-      const delta = e.deltaY * (e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? el.clientWidth : 1);
-      if ((delta > 0 && el.scrollLeft >= el.scrollWidth - el.clientWidth - 1) || (delta < 0 && el.scrollLeft <= 0)) return;
-      e.preventDefault(); el.scrollLeft += delta;
+      if (!e.shiftKey || e.ctrlKey || e.deltaX !== 0 || el.scrollWidth <= el.clientWidth) return;
+      e.preventDefault(); el.scrollLeft += e.deltaY * (e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? el.clientWidth : 1);
     };
-    const onScrollEnd = () => {
-      if (el.scrollWidth <= el.clientWidth || !slot.length) return;
-      const index = el.scrollLeft >= el.scrollWidth - el.clientWidth - 1 ? slot.length - 1 : slotIndexAt(slotOffsets.current, el.scrollLeft);
-      // Leave the base columns reachable on phones; snap only within the added-field area.
-      const first = slotOffsets.current[0] ?? 0;
-      if (el.scrollLeft < first - 1) return;
-      const target = Math.min(slotOffsets.current[index] ?? 0, el.scrollWidth - el.clientWidth);
-      if (Math.abs(el.scrollLeft - target) > 1) el.scrollLeft = target;
-    };
-    el.addEventListener('scrollend', onScrollEnd);
     el.addEventListener('scroll', onScroll);
     el.addEventListener('wheel', onWheel, { passive: false });
-    return () => { cancelAnimationFrame(scrollFrame.current); el.removeEventListener('scrollend', onScrollEnd); el.removeEventListener('scroll', onScroll); el.removeEventListener('wheel', onWheel); };
+    return () => { cancelAnimationFrame(scrollFrame.current); el.removeEventListener('scroll', onScroll); el.removeEventListener('wheel', onWheel); };
   }, [slot.join('|')]);
   const goField = (dir: -1 | 1) => {
     const index = stepSlot(slotIndex, dir, slot.length);
@@ -248,6 +250,7 @@ export default function DealTermSheets({ deal, canEdit, canEditField, onOpenAllF
     if (el) el.scrollTo?.({ left: Math.min(Math.max(0, slotOffsets.current[index] ?? 0), el.scrollWidth - el.clientWidth), behavior: 'instant' as ScrollBehavior });
   };
   const frozenStyle = (index: number): React.CSSProperties => ({ '--tranche-left': `${lefts[index] ?? 0}px` } as React.CSSProperties);
+  const cellEditable = (c: TrancheColumn) => canEdit && (!canEditField || (c.rights ?? [c.p]).every(canEditField));
   const editColumn = (i: number, path: string, value: string) => { const ed = editCell(draftState, d, i, path, value); setD(ed.ws); setDraftState(ed.state); };
 
   // EDGAR later-tranche proposals: Accept writes to the unsaved table only; Save persists.
@@ -295,11 +298,23 @@ export default function DealTermSheets({ deal, canEdit, canEditField, onOpenAllF
       const synced = syncTrancheDetails(syncedState, syncedWs, t.id, t);
       syncedWs = synced.ws; syncedState = synced.state;
     }
-    const { data: saved, error } = await supabase.from('deals').update({ deal_workspace: syncedWs as never, bdt_state: syncedState as never, ipt: syncedState.f[P.ipt] || null, guidance: syncedState.f[P.guidance] || null }).eq('id', deal.id).select('bdt_state').single();
+    // The deal list and board read these from their own columns; refresh only what this save changed, as All fields does.
+    const before = bdtToDealCache(savedState), after = bdtToDealCache(syncedState);
+    const listed = {
+      ...(JSON.stringify(before.bookrunners) !== JSON.stringify(after.bookrunners) ? { bookrunners: after.bookrunners as never } : {}),
+      ...(savedState.f[P.governingLaw] !== syncedState.f[P.governingLaw] ? { governing_law: after.governingLaw ?? null } : {}),
+      ...(savedState.f[P.listingVenue] !== syncedState.f[P.listingVenue] ? { listing_venue: after.listingVenue ?? null } : {}),
+    };
+    const { data: saved, error } = await supabase.from('deals').update({ ...listed, deal_workspace: syncedWs as never, bdt_state: syncedState as never, ipt: syncedState.f[P.ipt] || null, guidance: syncedState.f[P.guidance] || null }).eq('id', deal.id).select('bdt_state').single();
     if (error) { toast.error(`Could not save deal structure: ${error.message}`); return false; }
     // The save decides each entry's final status; announce the stored record, not the draft.
     setWs(syncedWs); setD(syncedWs); setAggregateText(String(syncedWs.aggregateUsd ?? '')); emitDtsSaved({ dealId: deal.id, ws: syncedWs, state: (saved?.bdt_state as unknown as BdtState | null) ?? syncedState }); window.dispatchEvent(new Event('vdr:copilot-approved')); toast.success('Deal structure saved'); return true;
   };
+
+  const tableWidth = BASE_WIDTH + shownColumns.length * fieldWidth + (!slot.length ? fieldWidth : 0) + END_WIDTH + tailWidth;
+  // The 2px freeze line sits on the right edge of the last frozen column.
+  const edge = (index: number) => index === 5 + pinned.length ? ' tranche-divider' : '';
+  const dealTag = <span className="tranche-deal-tag">Deal</span>;
 
   return (
     <div className="space-y-4">
@@ -365,16 +380,17 @@ export default function DealTermSheets({ deal, canEdit, canEditField, onOpenAllF
         </div>
       )}
 
-      <div ref={scrollRef} className="tranche-scroll" role="region" aria-label="Tranche table fields" tabIndex={0} data-testid="tranche-scroll">
-        <table className="tranche-table" style={{ width: `${660 + shownColumns.length * fieldWidth + (!slot.length ? fieldWidth : 0) + 132 + tailWidth}px` }}>
+      <div ref={scrollRef} className={`tranche-scroll ${viewport.compact ? 'tranche-compact' : ''}`} role="region" aria-label="Tranche table fields" tabIndex={0} data-testid="tranche-scroll">
+        <div className="tranche-canvas" style={{ width: `${tableWidth}px` }}>
+        <table className="tranche-table" style={{ width: `${tableWidth}px` }}>
           <colgroup>{[72, 64, 140, 116, 172, 96, ...shownColumns.map(() => fieldWidth), ...(!slot.length ? [fieldWidth] : []), tailWidth, 48, 84].map((w, i) => <col key={i} style={{ width: w }} />)}</colgroup>
           <thead><tr ref={headRef}>
-            {['Tranche', 'Ccy', 'Amount', 'Type', 'IPT/GX/Final', 'Tenor'].map((label, i) => <th key={label} scope="col" style={frozenStyle(i)} className={`tranche-frozen ${i === 0 ? 'tranche-first' : ''} ${i === 5 ? 'tranche-divider' : ''}`}>{label}</th>)}
-            {pinned.map((c, i) => <th key={c.p} scope="col" style={frozenStyle(6 + i)} className="tranche-frozen">{c.label}</th>)}
+            {['Tranche', 'Ccy', 'Amount', 'Type', 'IPT/GX/Final', 'Tenor'].map((label, i) => <th key={label} scope="col" style={frozenStyle(i)} className={`tranche-frozen ${i === 0 ? 'tranche-first' : ''}${edge(i)}`}>{label}</th>)}
+            {pinned.map((c, i) => <th key={c.p} scope="col" style={frozenStyle(6 + i)} className={`tranche-frozen${edge(6 + i)}`}>{c.label}{c.deal && dealTag}</th>)}
             {slot.map((p, index) => { const c = columnFor(p); return <th key={p} scope="col" data-field-path={p} data-testid={index === slotIndex ? 'scroll-column' : undefined} style={{ '--slot-left': `${frozenWidth.current}px` } as React.CSSProperties} className={index === slotIndex ? "tranche-slot-header tranche-current-header" : "tranche-slot-header"}>
               <div className="flex items-center justify-between">
                 {index === slotIndex && <Button type="button" size="icon" variant="ghost" className="h-9 w-9 shrink-0" aria-label="Previous field" disabled={!canScroll || slotIndex === 0} onClick={() => goField(-1)}><ChevronLeft className="h-4 w-4" /></Button>}
-                <span className="min-w-0 flex-1 text-center">{c.label}</span>
+                <span className="min-w-0 flex-1 text-center">{c.label}{c.deal && dealTag}</span>
                 {index === slotIndex && <Button type="button" size="icon" variant="ghost" className="h-9 w-9 shrink-0" aria-label="Next field" disabled={!canScroll || atEnd || slotIndex >= slot.length - 1} onClick={() => goField(1)}><ChevronRight className="h-4 w-4" /></Button>}
               </div>
             </th>; })}
@@ -400,21 +416,25 @@ export default function DealTermSheets({ deal, canEdit, canEditField, onOpenAllF
                 <td style={frozenStyle(2)} className="tranche-frozen" onClick={stop} onDoubleClick={stop}><AmountUsdTooltip currency={t.currency} value={usd.perTranche[t.id]}><Input key={`${t.id}-${resetKey}`} aria-label={`Tranche ${t.label} Amount`} className="tranche-value h-8 w-full" defaultValue={t.amount ?? ''} onChange={e => upd(i, { amount: parseStructureAmount(e.target.value) })} /></AmountUsdTooltip></td>
                 <td style={frozenStyle(3)} className="tranche-frozen" onClick={stop} onDoubleClick={stop}><RateTypeInput className="tranche-value w-full" label={`Tranche ${t.label} Rate type`} value={t.rateType} onChange={rateType => upd(i, { rateType })} /></td>
                 <td style={frozenStyle(4)} className="tranche-frozen" onClick={stop} onDoubleClick={stop}><Input aria-label={`Tranche ${t.label} IPT/GX/Final`} className="tranche-value h-8 w-full" value={guidanceText(st.f)} disabled={!canEditGuidance} onChange={e => { const ed = editStructureGuidance(draftState, d, i, e.target.value); setD(ed.ws); setDraftState(ed.state); }} /></td>
-                <td style={frozenStyle(5)} className="tranche-frozen tranche-divider" onClick={stop} onDoubleClick={stop}><Input aria-label={`Tranche ${t.label} Tenor`} className="tranche-value h-8 w-full" value={t.tenor ?? ''} onChange={e => upd(i, { tenor: e.target.value })} /></td>
+                <td style={frozenStyle(5)} className={`tranche-frozen${edge(5)}`} onClick={stop} onDoubleClick={stop}><Input aria-label={`Tranche ${t.label} Tenor`} className="tranche-value h-8 w-full" value={t.tenor ?? ''} onChange={e => upd(i, { tenor: e.target.value })} /></td>
                 </> : <>
                 <td style={frozenStyle(1)} className="tranche-frozen"><span className="tranche-value">{t.currency || '—'}</span></td>
                 <td style={frozenStyle(2)} className="tranche-frozen"><AmountUsdTooltip currency={t.currency} value={usd.perTranche[t.id]}><span className="tranche-value" tabIndex={0} aria-label={`Tranche ${t.label} Amount`}>{fmt(t.amount)}</span></AmountUsdTooltip></td>
                 <td style={frozenStyle(3)} className="tranche-frozen"><span className="tranche-value">{TEMPLATE_LABELS[t.rateType]}</span></td>
                 <td style={frozenStyle(4)} className="tranche-frozen"><span className="tranche-value" aria-label={`Tranche ${t.label} IPT/GX/Final`}>{guidanceText(st.f) || '—'}</span></td>
-                <td style={frozenStyle(5)} className="tranche-frozen tranche-divider"><span className="tranche-value">{t.tenor || '—'}</span></td>
+                <td style={frozenStyle(5)} className={`tranche-frozen${edge(5)}`}><span className="tranche-value">{t.tenor || '—'}</span></td>
                 </>}
                 {shownColumns.map((c, index) => {
                   const scrolling = index >= pinned.length;
+                  const label = `Tranche ${t.label} ${c.label}${c.deal ? ', whole deal' : ''}`;
                   return (
                     <td key={c.p} onClick={stop} onDoubleClick={stop} style={scrolling ? undefined : frozenStyle(6 + index)}
-                      className={scrolling ? 'tranche-slot' : 'tranche-frozen'}>
-                      <EntryGuard value={guard.report}><TrancheColumnCell key={resetKey} column={c} label={`Tranche ${t.label} ${c.label}`} value={st.f[c.p] ?? ''} applies={columnApplies(c.p, t.rateType)}
-                        editable={canEdit && (!canEditField || canEditField(c.p))} onChange={v => editColumn(i, c.p, v)} /></EntryGuard>
+                      onFocus={c.deal ? () => setDealFocus(c.p) : undefined} onBlur={c.deal ? () => setDealFocus(null) : undefined}
+                      className={`${scrolling ? 'tranche-slot' : `tranche-frozen${edge(6 + index)}`}${c.deal && dealFocus === c.p ? ' tranche-deal-focus' : ''}`}>
+                      <EntryGuard value={guard.report}>{c.p === BOOKRUNNERS_COLUMN
+                        ? <BookrunnersCell label={label} state={draftState} editable={cellEditable(c)} onChange={setDraftState} />
+                        : <TrancheColumnCell key={resetKey} column={c} label={label} value={cellValue(st, c.p)} applies={columnApplies(c.p, t.rateType)}
+                          editable={cellEditable(c)} onChange={v => editColumn(i, c.p, v)} />}</EntryGuard>
                     </td>
                   );
                 })}
@@ -440,11 +460,15 @@ export default function DealTermSheets({ deal, canEdit, canEditField, onOpenAllF
             })}
           </tbody>
           <tfoot><tr><th scope="row" style={frozenStyle(0)} className="tranche-frozen tranche-first">Total</th><td style={frozenStyle(1)} className="tranche-frozen" /><td style={frozenStyle(2)} className="tranche-frozen tranche-total" data-testid="currency-total">{Object.entries(ccyTotals).map(([c, v]) => `${c} ${fmt(v)}`).join(' · ')}</td>
-            {[3, 4, 5].map(i => <td key={i} style={frozenStyle(i)} className={`tranche-frozen ${i === 5 ? 'tranche-divider' : ''}`} />)}
-            {shownColumns.map((c, i) => <td key={c.p} style={i < pinned.length ? frozenStyle(6 + i) : undefined} className={i < pinned.length ? 'tranche-frozen' : ''} />)}
+            {[3, 4, 5].map(i => <td key={i} style={frozenStyle(i)} className={`tranche-frozen ${edge(i)}`} />)}
+            {shownColumns.map((c, i) => <td key={c.p} style={i < pinned.length ? frozenStyle(6 + i) : undefined} className={i < pinned.length ? `tranche-frozen${edge(6 + i)}` : ''} />)}
             {!slot.length && <td />}<td aria-hidden="true" /><td className="tranche-add-column" /><td className="tranche-actions" />
           </tr></tfoot>
         </table>
+        {canEdit && !viewport.compact && table.columns.length > 0 && <FreezeDivider left={BASE_WIDTH + pinned.length * fieldWidth} frozen={frozen} max={frozenMax} short={!!expanded}
+          lastLabel={pinned[pinned.length - 1]?.label ?? 'Tenor'} getScroller={() => scrollRef.current} onPreview={setFreezePreview}
+          onCommit={n => setD(cur => setFrozen(cur, n))} />}
+        </div>
       </div>
       </div>
       <span className="sr-only" aria-live="polite" data-testid="current-field">{slotColumn ? `${slotColumn.label}, ${slotIndex + 1} of ${slot.length}` : 'No unpinned fields'}</span>

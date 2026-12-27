@@ -238,7 +238,7 @@ export function toISODate(v: unknown): string {
   return `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, '0')}-${String(d.getUTCDate()).padStart(2, '0')}`;
 }
 
-const MANAGER_ROLE_RE = /MANAGER|BOOKRUNNER|COORDINATOR|ARRANGER/;
+export const MANAGER_ROLE_RE = /MANAGER|BOOKRUNNER|COORDINATOR|ARRANGER/;
 
 // ─── 1. Seed / hydrate the authoritative state ────────────────────────────────
 

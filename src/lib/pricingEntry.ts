@@ -1,11 +1,11 @@
 /**
- * Deterministic entry rules for the per-tranche pricing and benchmark fields.
+ * Deterministic entry rules for pricing, benchmark, denomination and settlement-basis fields.
  * Invalid text is never stored; an obvious correction is only offered, never applied.
- * Pure: no arithmetic on the values, no UI, no storage.
+ * Pure: no bond arithmetic, no UI, no storage.
  */
 const I = 'IssuanceDataGroup/Issuance/';
 
-export type EntryKind = 'price' | 'rate' | 'bp' | 'int' | 'text';
+export type EntryKind = 'price' | 'rate' | 'bp' | 'int' | 'text' | 'amount' | 'settle';
 
 export const PRICING_ENTRY: Record<string, EntryKind> = {
   [I + 'ReofferPrice/Value']: 'price',
@@ -19,6 +19,10 @@ export const PRICING_ENTRY: Record<string, EntryKind> = {
   [I + 'Benchmark/Ticker/Ticker']: 'text',
   [I + 'Benchmark/Ticker/Source']: 'text',
   [I + 'MidSwapRate/SwapDescription']: 'text',
+  [I + 'SpecifiedDenomination/Value']: 'amount',
+  [I + 'MinimumDenomination/Value']: 'amount',
+  [I + 'IntegralMultiples/Value']: 'amount',
+  'x:settlementBasis': 'settle',
 };
 
 export const TEXT_MAX = 100;
@@ -36,9 +40,27 @@ function plainNumber(text: string, kind: EntryKind): string | undefined {
   if (digits.startsWith('.')) digits = '0' + digits;
   const n = Number(m[1] + digits);
   if (!Number.isFinite(n)) return;
-  if (kind === 'price' && n <= 0) return;
+  if ((kind === 'price' || kind === 'amount') && n <= 0) return;
   if (kind === 'int' && (!/^\d+$/.test(digits) || n <= 0)) return;
   return kind === 'int' ? String(n) : m[1] + digits;
+}
+
+const SCALE: Record<string, number> = { k: 1e3, m: 1e6, mm: 1e6, bn: 1e9 };
+/** "100k", "1m" and "100,000" are clear; "1,5" is not. */
+function suggestAmount(text: string): string | undefined {
+  const s = text.replace(/\s+/g, '').toLowerCase();
+  if (/^\d{1,3}(,\d{3})+$/.test(s)) return plainNumber(s.replace(/,/g, ''), 'amount');
+  const m = s.match(/^(\d+(?:\.\d+)?)(k|mm?|bn)$/);
+  return m ? plainNumber(String(Math.round(Number(m[1]) * SCALE[m[2]] * 100) / 100), 'amount') : undefined;
+}
+
+/** T+n, optionally followed by delivery wording ("T+5, delivery versus payment"). */
+function checkSettle(text: string): EntryResult {
+  const value = text.trim();
+  if (value.length > TEXT_MAX) return { kind: 'invalid' };
+  if (/^T\+(0|[1-9]\d?)(, \S.*)?$/.test(value)) return { kind: 'valid', value };
+  const m = value.match(/^t?\s*\+\s*0*(\d{1,2})\s*(?:,\s*(\S.*))?$/i);
+  return m ? { kind: 'invalid', suggestion: `T+${m[1]}${m[2] ? `, ${m[2]}` : ''}` } : { kind: 'invalid' };
 }
 
 function suggestNumber(text: string, kind: EntryKind): string | undefined {
@@ -65,8 +87,9 @@ export function checkPricingEntry(path: string, text: string): EntryResult | nul
     const value = text.trim().replace(/\s+/g, ' ');
     return value.length <= TEXT_MAX ? { kind: 'valid', value } : { kind: 'invalid' };
   }
+  if (kind === 'settle') return checkSettle(text);
   const value = plainNumber(text.trim(), kind);
   if (value != null) return { kind: 'valid', value };
-  const suggestion = suggestNumber(text, kind);
+  const suggestion = kind === 'amount' ? suggestAmount(text) : suggestNumber(text, kind);
   return suggestion != null ? { kind: 'invalid', suggestion } : { kind: 'invalid' };
 }
