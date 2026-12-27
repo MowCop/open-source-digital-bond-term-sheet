@@ -29,4 +29,23 @@ describe('Deal Checker bar', () => {
     act(() => openDealChecker('bar-1'));
     expect(bar()).not.toBeVisible();
   });
+
+  it('never scrolls the screen when the top button shows or hides it', () => {
+    const originalScroll = Element.prototype.scrollIntoView;
+    const scroll = vi.fn();
+    Element.prototype.scrollIntoView = scroll;
+    vi.stubGlobal('requestAnimationFrame', (callback: FrameRequestCallback) => { callback(0); return 1; });
+    try {
+      mount();
+      act(() => openDealChecker('bar-1'));
+      expect(bar()).toBeVisible();
+      act(() => openDealChecker('bar-1'));
+      expect(bar()).not.toBeVisible();
+      expect(scroll).not.toHaveBeenCalled();
+    } finally {
+      if (originalScroll) Element.prototype.scrollIntoView = originalScroll;
+      else delete (Element.prototype as { scrollIntoView?: () => void }).scrollIntoView;
+      vi.unstubAllGlobals();
+    }
+  });
 });

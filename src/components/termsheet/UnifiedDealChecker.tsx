@@ -3,7 +3,7 @@ import { analyticsChecks, dedupeUnavailable, getAnalytics, refreshAnalytics, sub
 import { trancheKey } from '@/hooks/useTrancheAnalytics';
 import { trancheBdtState } from '@/lib/trancheState';
 import type { DealWorkspace } from '@/lib/dealWorkspace';
-import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
+import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from 'react';
 import {
   AlertTriangle, Bot, CheckCircle2, ChevronDown, ChevronUp, ExternalLink, Info, Loader2, RefreshCw, Shield, Sparkles, Wand2, X, XCircle,
 } from 'lucide-react';
@@ -82,13 +82,9 @@ export default function UnifiedDealChecker({ state, dealId, onNavigate, onFix, o
   };
   const { dismissed, dismiss } = useCheckDismissals(dealId);
   const [open, setOpen] = useState(false);
-  const rootRef = useRef<HTMLDivElement>(null);
   // The DEAL TERMS bar stays out of view until the top-bar light toggles it; it keeps counting while hidden.
   const [shown, setShown] = useState(!topBar);
-  const toggleShown = useCallback(() => {
-    setShown(v => !v);
-    requestAnimationFrame(() => rootRef.current?.scrollIntoView?.({ block: 'nearest', behavior: 'smooth' }));
-  }, []);
+  const toggleShown = useCallback(() => setShown(v => !v), []);
   const [filter, setFilter] = useState<CheckLevel | 'all'>('all');
   const [refreshTick, setRefreshTick] = useState(0);
   const [spinning, setSpinning] = useState(false);
@@ -303,7 +299,7 @@ export default function UnifiedDealChecker({ state, dealId, onNavigate, onFix, o
       : 'text-emerald-500';
 
   return (
-    <Collapsible ref={rootRef} open={open} onOpenChange={setOpen} hidden={!shown} data-checker-open={shown && open} className={`overflow-hidden rounded-lg border border-border bg-card ${!shown ? 'hidden' : open ? 'order-last w-full basis-full' : 'shrink-0'}`}>
+    <Collapsible open={open} onOpenChange={setOpen} hidden={!shown} data-checker-open={shown && open} className={`overflow-hidden rounded-lg border border-border bg-card ${!shown ? 'hidden' : open ? 'order-last w-full basis-full' : 'shrink-0'}`}>
       <div className="flex h-[38px] items-center gap-2 px-2">
         <CollapsibleTrigger asChild>
           <button type="button" className="flex items-center gap-2 text-left" aria-label={open ? 'Hide check details' : 'Show check details'}>
