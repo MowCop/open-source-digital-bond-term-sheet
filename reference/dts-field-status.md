@@ -1,7 +1,7 @@
 # DTS field certainty workflow
 
 ## Workflow
-Create New Deal is the primary entry point: Document → Review → Template → DTS. PDF/DOCX extraction uses the existing service; each proposed value is editable next to an exact matching source excerpt where available. Missing excerpts are explicitly disclosed; nothing is accepted automatically. Manual entry remains available. GLEIF candidates are selected by a person. Creation still requires issuer and an explicitly named bookrunner.
+Create New Deal is the primary entry point: Load documents → Suggested terms → More terms → DTS. Suggested terms can be opened directly without an upload. PDF/DOCX extraction uses the existing service; each proposed value is editable next to an exact matching source excerpt where available. Missing excerpts are explicitly disclosed; nothing is accepted automatically. More terms presents every other relevant entry field from All Fields in the same BDT sections, filtered by coupon type, alongside the dedicated structure, issue-rating and identifier editors. GLEIF candidates are selected by a person. Creation still requires issuer and an explicitly named bookrunner.
 
 Fixed, Floating and Zero coupon select the BDT field subset via the existing Origin-to-BDT crosswalk. Origin JSON examples are never populated into real deals. BDT labels and scopes remain authoritative. Fixed/FRN/zero selection uses the document and extracted interest type, with a manual template choice. A document containing multiple alternatives must be reviewed; the selected initial template is not an automatic multi-tranche structure extraction.
 
