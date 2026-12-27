@@ -1,12 +1,12 @@
-import InfoTip from '@/components/InfoTip';
+import './DealTermSheets.css';
 import AggregateAmountField from './AggregateAmountField';
 import { EntryGuard, useEntryGuard } from './PricingEntryField';
 import { checkAggregateAmount } from '@/lib/aggregateAmount';
 import { FieldStatusSummary } from './FieldStatusContext';
 import { trancheBdtState, guidanceText, editStructureGuidance } from '@/lib/trancheState';
 import { dealToBdtState, P, type BdtState } from '@/lib/bdt-bridge';
-import { TEMPLATE_LABELS, externalState, selectTemplate } from '@/lib/fieldStatus';
-import { useEffect, useMemo, useState } from 'react';
+import { TEMPLATE_LABELS, selectTemplate } from '@/lib/fieldStatus';
+import { useEffect, useMemo, useState, useRef, useLayoutEffect } from 'react';
 import { supabase } from '@/integrations/supabase/client';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -15,10 +15,10 @@ import { Badge } from '@/components/ui/badge';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from '@/components/ui/dialog';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { toast } from 'sonner';
-import { Copy, Trash2, ArrowUp, ArrowDown, Plus, Settings2, ChevronDown, ChevronLeft, ChevronRight, Check, X, Pin, PinOff } from 'lucide-react';
+import { Trash2, Plus, Settings2, ChevronDown, ChevronLeft, ChevronRight, Check, X } from 'lucide-react';
 import AddFieldPicker from './AddFieldPicker';
 import TrancheColumnCell from './TrancheColumnCell';
-import { addColumn, columnApplies, columnFor, editCell, moveColumn, pinnedColumns, removeColumn, slotColumns, stepSlot, tableSettings, togglePin } from '@/lib/trancheColumns';
+import { addColumn, columnApplies, columnFor, editCell, moveColumn, pinnedColumns, removeColumn, slotColumns, stepSlot, slotIndexAt, tableSettings, togglePin } from '@/lib/trancheColumns';
 import { peekEdgarTrancheProposals, clearEdgarTrancheProposals, EDGAR_TRANCHE_EVENT } from '@/lib/edgarHandoff';
 import { useEdgarRecordsForDeal, storedTrancheGroups } from '@/lib/edgarStored';
 import { matchTrancheTargets, applyTrancheValue, currentTrancheValue, type EdgarTrancheGroup, type TrancheTarget } from '@/lib/edgarTrancheReview';
@@ -36,7 +36,7 @@ import { setMsgDraft, talkDraft } from '@/lib/msgDraft';
 import { bdtToDealCache } from '@/lib/bdt-bridge';
 import type { Deal } from '@/types/bond';
 import {
-  type DealWorkspace, type Tranche, fromLegacy, duplicateTranche, newTrancheId,
+  type DealWorkspace, type Tranche, fromLegacy,
   usdEquivalent,
 } from '@/lib/dealWorkspace';
 
@@ -168,8 +168,86 @@ export default function DealTermSheets({ deal, canEdit, canEditField, onOpenAllF
   const setSlotPath = (p: string) => { setSlotPathState(p); try { sessionStorage.setItem(slotKey, p); } catch { /* viewing position only */ } };
   const slotIndex = Math.max(0, slot.indexOf(slotPath ?? ''));
   const slotColumn = slot.length ? columnFor(slot[slotIndex]) : undefined;
-  const shownColumns = [...pinned, ...(slotColumn ? [slotColumn] : [])];
-  const selectedTint = { backgroundImage: 'linear-gradient(hsl(var(--accent) / 0.4), hsl(var(--accent) / 0.4))' };
+  const shownColumns = [...pinned, ...slot.map(columnFor).filter(Boolean)];
+  const scrollRef = useRef<HTMLDivElement>(null);
+  const headRef = useRef<HTMLTableRowElement>(null);
+  const [lefts, setLefts] = useState<number[]>([]);
+  const [canScroll, setCanScroll] = useState(false);
+  const [atEnd, setAtEnd] = useState(false);
+  const [tailWidth, setTailWidth] = useState(0);
+  const [fieldWidth, setFieldWidth] = useState(176);
+  const slotOffsets = useRef<number[]>([]);
+  const frozenWidth = useRef(0);
+  const restorePosition = useRef(true);
+  useLayoutEffect(() => {
+    const el = scrollRef.current; const head = headRef.current;
+    if (!el || !head) return;
+    const measure = () => {
+      const cells = Array.from(head.cells);
+      let left = 0;
+      const offsets = cells.map(c => { const offset = left; left += c.offsetWidth; return offset; });
+      setLefts(offsets);
+      const desktop = window.matchMedia('(min-width: 640px)').matches;
+      frozenWidth.current = desktop ? (offsets[6 + pinned.length] ?? 0) : (cells[0]?.offsetWidth ?? 0);
+      slotOffsets.current = offsets.slice(6 + pinned.length, 6 + shownColumns.length).map(offset => offset - frozenWidth.current);
+      const nextFieldWidth = desktop ? 176 : Math.max(120, Math.min(176, el.clientWidth - frozenWidth.current - 132));
+      setFieldWidth(nextFieldWidth);
+      const baseWidth = 660 + shownColumns.length * nextFieldWidth + (!slot.length ? nextFieldWidth : 0) + 132;
+      const available = el.clientWidth - frozenWidth.current - 132;
+      setTailWidth(baseWidth > el.clientWidth && slot.length ? Math.max(0, available - nextFieldWidth) : 0);
+      setCanScroll(baseWidth > el.clientWidth + 1 && slot.length > 0);
+      setAtEnd(el.scrollLeft >= el.scrollWidth - el.clientWidth - 1);
+      if (restorePosition.current && slotPath && slot.includes(slotPath)) {
+        el.scrollLeft = Math.min(slotOffsets.current[slot.indexOf(slotPath)] ?? 0, el.scrollWidth - el.clientWidth);
+        restorePosition.current = false;
+      }
+    };
+    measure();
+    const ro = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(measure) : null;
+    ro?.observe(el); ro?.observe(head);
+    window.addEventListener('resize', measure);
+    return () => { ro?.disconnect(); window.removeEventListener('resize', measure); };
+  }, [slot.join('|'), pinned.length, shownColumns.length, slotPath, fieldWidth]);
+  const scrollFrame = useRef<number>();
+  useEffect(() => {
+    const el = scrollRef.current; if (!el) return;
+    const onScroll = () => {
+      cancelAnimationFrame(scrollFrame.current);
+      scrollFrame.current = requestAnimationFrame(() => {
+        const max = el.scrollWidth - el.clientWidth;
+        const end = el.scrollLeft >= max - 1;
+        setAtEnd(end);
+        if (slot.length && max > 1) setSlotPath(slot[end ? slot.length - 1 : slotIndexAt(slotOffsets.current, el.scrollLeft)]);
+      });
+    };
+    // A vertical mouse wheel over the table navigates sideways; touchpads' horizontal deltas stay native.
+    const onWheel = (e: WheelEvent) => {
+      if (e.ctrlKey || Math.abs(e.deltaX) > 0 || el.scrollWidth <= el.clientWidth) return;
+      const delta = e.deltaY * (e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? el.clientWidth : 1);
+      if ((delta > 0 && el.scrollLeft >= el.scrollWidth - el.clientWidth - 1) || (delta < 0 && el.scrollLeft <= 0)) return;
+      e.preventDefault(); el.scrollLeft += delta;
+    };
+    const onScrollEnd = () => {
+      if (el.scrollWidth <= el.clientWidth || !slot.length) return;
+      const index = el.scrollLeft >= el.scrollWidth - el.clientWidth - 1 ? slot.length - 1 : slotIndexAt(slotOffsets.current, el.scrollLeft);
+      // Leave the base columns reachable on phones; snap only within the added-field area.
+      const first = slotOffsets.current[0] ?? 0;
+      if (el.scrollLeft < first - 1) return;
+      const target = Math.min(slotOffsets.current[index] ?? 0, el.scrollWidth - el.clientWidth);
+      if (Math.abs(el.scrollLeft - target) > 1) el.scrollLeft = target;
+    };
+    el.addEventListener('scrollend', onScrollEnd);
+    el.addEventListener('scroll', onScroll);
+    el.addEventListener('wheel', onWheel, { passive: false });
+    return () => { cancelAnimationFrame(scrollFrame.current); el.removeEventListener('scrollend', onScrollEnd); el.removeEventListener('scroll', onScroll); el.removeEventListener('wheel', onWheel); };
+  }, [slot.join('|')]);
+  const goField = (dir: -1 | 1) => {
+    const index = stepSlot(slotIndex, dir, slot.length);
+    setSlotPath(slot[index]);
+    const el = scrollRef.current;
+    if (el) el.scrollTo?.({ left: Math.min(Math.max(0, slotOffsets.current[index] ?? 0), el.scrollWidth - el.clientWidth), behavior: 'instant' as ScrollBehavior });
+  };
+  const frozenStyle = (index: number): React.CSSProperties => ({ '--tranche-left': `${lefts[index] ?? 0}px` } as React.CSSProperties);
   const editColumn = (i: number, path: string, value: string) => { const ed = editCell(draftState, d, i, path, value); setD(ed.ws); setDraftState(ed.state); };
 
   // EDGAR later-tranche proposals: Accept writes to the unsaved table only; Save persists.
@@ -225,17 +303,16 @@ export default function DealTermSheets({ deal, canEdit, canEditField, onOpenAllF
 
   return (
     <div className="space-y-4">
-      <div className="flex flex-wrap items-center gap-2 text-sm">
-        <span className="text-muted-foreground">Totals</span>
-        {Object.entries(ccyTotals).map(([c, v]) => <Badge key={c} variant="outline">{c} {fmt(v)}</Badge>)}
-        {Object.keys(ccyTotals).length === 0 && <span className="text-muted-foreground">Not yet determined</span>}
+      <div className="tranche-card">
+      <div className="tranche-card-header">
+        <h3 className="font-semibold text-sm">Tranches</h3>
         <div className="ml-auto flex flex-wrap items-center gap-3">
         {canEdit && <AggregateAmountField compact text={aggregateText} onChange={(text, result) => {
           setAggregateText(text);
           if (result.kind !== 'invalid') setD(cur => cur.aggregateUsd === result.value ? cur : { ...cur, aggregateUsd: result.value });
         }} />}
-        <span className="text-muted-foreground" data-testid="aggregate-total">
-          · Aggregate Total (USD Equiv.): {manualAggregate != null
+        <span className="text-muted-foreground text-xs" data-testid="aggregate-total">
+          {canEdit ? '' : 'Aggregate Total (USD Equiv.): '}{manualAggregate != null
             ? `USD ${fmt(manualAggregate)} (entered)${allocated != null ? ` · tranches ~USD ${fmt(allocated)}` : ''}`
             : allocated != null ? `~USD ${fmt(allocated)} (indicative)` : '—'}
         </span>
@@ -288,76 +365,71 @@ export default function DealTermSheets({ deal, canEdit, canEditField, onOpenAllF
         </div>
       )}
 
-      <div className="overflow-x-auto">
-        <table className="w-full text-sm">
-          <thead className="text-xs text-muted-foreground border-b border-border">
-            <tr><th className="text-left py-1.5">Tranche</th><th className="text-left">Ccy / Amount</th><th className="text-left">Type</th><th className="text-left">IPT/Spread Guidance</th><th className="text-left">Tenor</th>
-              {pinned.map(c => (
-                <th key={c.p} scope="col" className="text-left pr-2 whitespace-nowrap">
-                  <div className="flex items-center gap-1">
-                    <span>{c.label}</span>
-                    {canEdit && <Button type="button" size="icon" variant="ghost" className="h-10 w-10" aria-pressed aria-label={`Unpin ${c.label}`} onClick={() => setD(cur => togglePin(cur, c.p))}><PinOff className="h-4 w-4" /></Button>}
-                  </div>
-                </th>
-              ))}
-              {slotColumn && (
-                <th scope="col" data-testid="scroll-column" className="text-left whitespace-nowrap border-l-2 border-primary/60 bg-background pl-1 sm:sticky sm:right-24 sm:z-10">
-                  <div className="flex items-center">
-                    <Button type="button" size="icon" variant="ghost" className="h-10 w-10" aria-label="Previous field" disabled={slotIndex === 0} onClick={() => setSlotPath(slot[stepSlot(slotIndex, -1, slot.length)])}><ChevronLeft className="h-4 w-4" /></Button>
-                    <span className="min-w-[7rem] px-1 text-center" aria-live="polite">{slotColumn.label}{slot.length > 1 && <span className="ml-1.5 tabular-nums opacity-70">{slotIndex + 1} / {slot.length}</span>}</span>
-                    <Button type="button" size="icon" variant="ghost" className="h-10 w-10" aria-label="Next field" disabled={slotIndex >= slot.length - 1} onClick={() => setSlotPath(slot[stepSlot(slotIndex, 1, slot.length)])}><ChevronRight className="h-4 w-4" /></Button>
-                    {canEdit && <Button type="button" size="icon" variant="ghost" className="h-10 w-10" aria-pressed={false} aria-label={`Pin ${slotColumn.label}`} onClick={() => setD(cur => togglePin(cur, slotColumn.p))}><Pin className="h-4 w-4" /></Button>}
-                  </div>
-                </th>
-              )}
-              <th className={`text-right ${canEdit || shownColumns.length ? 'w-24' : ''} ${shownColumns.length ? 'sticky right-0 z-10 bg-background' : ''}`}>
-                {canEdit && <AddFieldPicker settings={table}
-                  onAdd={p => { setD(cur => addColumn(cur, p)); setSlotPath(p); }}
-                  onRemove={p => setD(cur => removeColumn(cur, p))}
-                  onMove={(p, dir) => setD(cur => moveColumn(cur, p, dir))}
-                  onPin={p => setD(cur => togglePin(cur, p))} />}
-              </th></tr>
-          </thead>
+      <div ref={scrollRef} className="tranche-scroll" role="region" aria-label="Tranche table fields" tabIndex={0} data-testid="tranche-scroll">
+        <table className="tranche-table" style={{ width: `${660 + shownColumns.length * fieldWidth + (!slot.length ? fieldWidth : 0) + 132 + tailWidth}px` }}>
+          <colgroup>{[72, 64, 140, 116, 172, 96, ...shownColumns.map(() => fieldWidth), ...(!slot.length ? [fieldWidth] : []), tailWidth, 48, 84].map((w, i) => <col key={i} style={{ width: w }} />)}</colgroup>
+          <thead><tr ref={headRef}>
+            {['Tranche', 'Ccy', 'Amount', 'Type', 'IPT/GX/Final', 'Tenor'].map((label, i) => <th key={label} scope="col" style={frozenStyle(i)} className={`tranche-frozen ${i === 0 ? 'tranche-first' : ''} ${i === 5 ? 'tranche-divider' : ''}`}>{label}</th>)}
+            {pinned.map((c, i) => <th key={c.p} scope="col" style={frozenStyle(6 + i)} className="tranche-frozen">{c.label}</th>)}
+            {slot.map((p, index) => { const c = columnFor(p); return <th key={p} scope="col" data-field-path={p} data-testid={index === slotIndex ? 'scroll-column' : undefined} style={{ '--slot-left': `${frozenWidth.current}px` } as React.CSSProperties} className={index === slotIndex ? "tranche-slot-header tranche-current-header" : "tranche-slot-header"}>
+              <div className="flex items-center justify-between">
+                {index === slotIndex && <Button type="button" size="icon" variant="ghost" className="h-9 w-9 shrink-0" aria-label="Previous field" disabled={!canScroll || slotIndex === 0} onClick={() => goField(-1)}><ChevronLeft className="h-4 w-4" /></Button>}
+                <span className="min-w-0 flex-1 text-center">{c.label}</span>
+                {index === slotIndex && <Button type="button" size="icon" variant="ghost" className="h-9 w-9 shrink-0" aria-label="Next field" disabled={!canScroll || atEnd || slotIndex >= slot.length - 1} onClick={() => goField(1)}><ChevronRight className="h-4 w-4" /></Button>}
+              </div>
+            </th>; })}
+            {!slot.length && <th scope="col" data-testid="scroll-column"><div className="flex items-center justify-between"><Button size="icon" variant="ghost" disabled aria-label="Previous field"><ChevronLeft className="h-4 w-4" /></Button><span className="sr-only">No unpinned fields</span><Button size="icon" variant="ghost" disabled aria-label="Next field"><ChevronRight className="h-4 w-4" /></Button></div></th>}
+            <th aria-hidden="true" />
+            <th className="tranche-add-column" scope="col">
+              {canEdit && <AddFieldPicker settings={table}
+                onAdd={p => { setD(cur => addColumn(cur, p)); restorePosition.current = true; setSlotPath(p); }}
+                onRemove={p => setD(cur => removeColumn(cur, p))}
+                onMove={(p, dir) => setD(cur => moveColumn(cur, p, dir))}
+                onPin={p => setD(cur => togglePin(cur, p))} />}
+            </th><th className="tranche-actions" scope="col"><span className="sr-only">Tranche actions</span></th>
+          </tr></thead>
           <tbody>
             {d.tranches.map((t, i) => {
               const st = trancheBdtState(draftState, d, i);
               return (
               <Fragment key={t.id}>
               <tr onClick={() => setSelected(i)} onDoubleClick={() => setExpanded(expanded === t.id ? null : t.id)} className={`cursor-pointer select-none border-b border-border/50 ${sel?.id === t.id ? 'bg-accent/40' : 'hover:bg-accent/20'}`}>
-                <td className="py-1.5 font-medium">{t.label}<FieldStatusSummary state={st}/></td>
+                <td style={frozenStyle(0)} className="tranche-frozen tranche-first"><span className="tranche-value">{t.label}</span><FieldStatusSummary state={st}/></td>
                 {canEdit ? <>
-                <td className="py-1 pr-2" onClick={stop} onDoubleClick={stop}><div className="flex gap-1">
-                  <Input aria-label={`Tranche ${t.label} Currency`} className="h-8 w-16" value={t.currency} maxLength={3} onChange={e => upd(i, { currency: e.target.value.toUpperCase() })} />
-                  <AmountUsdTooltip currency={t.currency} value={usd.perTranche[t.id]}><Input key={`${t.id}-${resetKey}`} aria-label={`Tranche ${t.label} Amount`} className="h-8 w-32" placeholder="e.g. 500m" defaultValue={t.amount ?? ''} onChange={e => upd(i, { amount: parseStructureAmount(e.target.value) })} /></AmountUsdTooltip>
-                </div></td>
-                <td className="pr-2" onClick={stop} onDoubleClick={stop}><div className="w-24"><RateTypeInput label={`Tranche ${t.label} Rate type`} value={t.rateType} onChange={rateType => upd(i, { rateType })} /></div></td>
-                <td className="pr-2" onClick={stop} onDoubleClick={stop}><Input aria-label={`Tranche ${t.label} IPTs/Spread`} className="h-8 w-40" value={guidanceText(st.f)} disabled={!canEditGuidance} onChange={e => { const ed = editStructureGuidance(draftState, d, i, e.target.value); setD(ed.ws); setDraftState(ed.state); }} /></td>
-                <td className="pr-2" onClick={stop} onDoubleClick={stop}><Input aria-label={`Tranche ${t.label} Tenor`} className="h-8 w-20" value={t.tenor ?? ''} onChange={e => upd(i, { tenor: e.target.value })} /></td>
+                <td style={frozenStyle(1)} className="tranche-frozen" onClick={stop} onDoubleClick={stop}><Input aria-label={`Tranche ${t.label} Currency`} className="tranche-value h-8 w-full" value={t.currency} maxLength={3} onChange={e => upd(i, { currency: e.target.value.toUpperCase() })} /></td>
+                <td style={frozenStyle(2)} className="tranche-frozen" onClick={stop} onDoubleClick={stop}><AmountUsdTooltip currency={t.currency} value={usd.perTranche[t.id]}><Input key={`${t.id}-${resetKey}`} aria-label={`Tranche ${t.label} Amount`} className="tranche-value h-8 w-full" defaultValue={t.amount ?? ''} onChange={e => upd(i, { amount: parseStructureAmount(e.target.value) })} /></AmountUsdTooltip></td>
+                <td style={frozenStyle(3)} className="tranche-frozen" onClick={stop} onDoubleClick={stop}><RateTypeInput className="tranche-value w-full" label={`Tranche ${t.label} Rate type`} value={t.rateType} onChange={rateType => upd(i, { rateType })} /></td>
+                <td style={frozenStyle(4)} className="tranche-frozen" onClick={stop} onDoubleClick={stop}><Input aria-label={`Tranche ${t.label} IPT/GX/Final`} className="tranche-value h-8 w-full" value={guidanceText(st.f)} disabled={!canEditGuidance} onChange={e => { const ed = editStructureGuidance(draftState, d, i, e.target.value); setD(ed.ws); setDraftState(ed.state); }} /></td>
+                <td style={frozenStyle(5)} className="tranche-frozen tranche-divider" onClick={stop} onDoubleClick={stop}><Input aria-label={`Tranche ${t.label} Tenor`} className="tranche-value h-8 w-full" value={t.tenor ?? ''} onChange={e => upd(i, { tenor: e.target.value })} /></td>
                 </> : <>
-                <td>{t.currency || '—'} <AmountUsdTooltip currency={t.currency} value={usd.perTranche[t.id]}><span tabIndex={0} aria-label={`Tranche ${t.label} Amount`}>{fmt(t.amount)}</span></AmountUsdTooltip></td>
-                <td>{TEMPLATE_LABELS[t.rateType]}</td>
-                <td className="text-muted-foreground">{guidanceText(st.f) || '—'}</td>
-                <td>{t.tenor || '—'}</td>
+                <td style={frozenStyle(1)} className="tranche-frozen"><span className="tranche-value">{t.currency || '—'}</span></td>
+                <td style={frozenStyle(2)} className="tranche-frozen"><AmountUsdTooltip currency={t.currency} value={usd.perTranche[t.id]}><span className="tranche-value" tabIndex={0} aria-label={`Tranche ${t.label} Amount`}>{fmt(t.amount)}</span></AmountUsdTooltip></td>
+                <td style={frozenStyle(3)} className="tranche-frozen"><span className="tranche-value">{TEMPLATE_LABELS[t.rateType]}</span></td>
+                <td style={frozenStyle(4)} className="tranche-frozen"><span className="tranche-value" aria-label={`Tranche ${t.label} IPT/GX/Final`}>{guidanceText(st.f) || '—'}</span></td>
+                <td style={frozenStyle(5)} className="tranche-frozen tranche-divider"><span className="tranche-value">{t.tenor || '—'}</span></td>
                 </>}
-                {shownColumns.map(c => {
-                  const scrolling = c === slotColumn;
+                {shownColumns.map((c, index) => {
+                  const scrolling = index >= pinned.length;
                   return (
-                    <td key={c.p} onClick={stop} onDoubleClick={stop} style={scrolling && sel?.id === t.id ? selectedTint : undefined}
-                      className={scrolling ? 'border-l-2 border-primary/60 bg-background py-1 pl-2 pr-2 sm:sticky sm:right-24 sm:z-10' : 'py-1 pr-2'}>
+                    <td key={c.p} onClick={stop} onDoubleClick={stop} style={scrolling ? undefined : frozenStyle(6 + index)}
+                      className={scrolling ? 'tranche-slot' : 'tranche-frozen'}>
                       <EntryGuard value={guard.report}><TrancheColumnCell key={resetKey} column={c} label={`Tranche ${t.label} ${c.label}`} value={st.f[c.p] ?? ''} applies={columnApplies(c.p, t.rateType)}
                         editable={canEdit && (!canEditField || canEditField(c.p))} onChange={v => editColumn(i, c.p, v)} /></EntryGuard>
                     </td>
                   );
                 })}
-                <td style={shownColumns.length && sel?.id === t.id ? selectedTint : undefined} className={`text-right whitespace-nowrap ${shownColumns.length ? 'sticky right-0 z-10 bg-background' : ''}`}>
-                  {canEdit && <Button size="icon" variant="ghost" className="h-7 w-7" aria-label={`Delete tranche ${t.label}`} disabled={d.tranches.length <= 1} onClick={e => { e.stopPropagation(); removeRow(i); }}><Trash2 className="h-3.5 w-3.5" /></Button>}
-                  <Button size="icon" variant="ghost" className="h-7 w-7" aria-label={expanded === t.id ? `Collapse tranche ${t.label}` : `Expand tranche ${t.label}`} onClick={e => { e.stopPropagation(); setExpanded(expanded === t.id ? null : t.id); }}>
+                {!slot.length && <td />}
+                <td aria-hidden="true" />
+                <td className="tranche-add-column" />
+                <td className="tranche-actions">
+                  {canEdit && <Button size="icon" variant="ghost" className="h-9 w-9" aria-label={`Delete tranche ${t.label}`} disabled={d.tranches.length <= 1} onClick={e => { e.stopPropagation(); removeRow(i); }}><Trash2 className="h-3.5 w-3.5" /></Button>}
+                  <Button size="icon" variant="ghost" className="h-9 w-9" aria-label={expanded === t.id ? `Collapse tranche ${t.label}` : `Expand tranche ${t.label}`} onClick={e => { e.stopPropagation(); setExpanded(expanded === t.id ? null : t.id); }}>
                     {expanded === t.id ? <ChevronDown className="h-4 w-4" /> : <ChevronRight className="h-4 w-4" />}
                   </Button>
                 </td>
               </tr>
               {expanded === t.id && (
-                <tr className="border-b border-border"><td colSpan={6 + shownColumns.length} className="bg-muted/20">
+                <tr className="border-b border-border"><td colSpan={9 + shownColumns.length + (!slot.length ? 1 : 0)} className="bg-muted/20">
                   <TranchePanel key={t.id + (deal.updatedAt?.toString() ?? '')} tranche={t} isFirst={i === 0} issuer={dealBorrowerName(deal)} main={main} fieldMeta={bdt?.fieldMeta} canEdit={canEdit && !!bdt} canEditField={canEditField}
                     analytics={{ dealId: deal.id, base: trancheBdtState(savedState, ws, ws.tranches.findIndex(x => x.id === t.id)), ws, index: ws.tranches.findIndex(x => x.id === t.id) }}
                     onSave={s => saveTranche(t, i === 0, s)} onPopOut={() => setPopped(t.id)} />
@@ -367,11 +439,18 @@ export default function DealTermSheets({ deal, canEdit, canEditField, onOpenAllF
               );
             })}
           </tbody>
+          <tfoot><tr><th scope="row" style={frozenStyle(0)} className="tranche-frozen tranche-first">Total</th><td style={frozenStyle(1)} className="tranche-frozen" /><td style={frozenStyle(2)} className="tranche-frozen tranche-total" data-testid="currency-total">{Object.entries(ccyTotals).map(([c, v]) => `${c} ${fmt(v)}`).join(' · ')}</td>
+            {[3, 4, 5].map(i => <td key={i} style={frozenStyle(i)} className={`tranche-frozen ${i === 5 ? 'tranche-divider' : ''}`} />)}
+            {shownColumns.map((c, i) => <td key={c.p} style={i < pinned.length ? frozenStyle(6 + i) : undefined} className={i < pinned.length ? 'tranche-frozen' : ''} />)}
+            {!slot.length && <td />}<td aria-hidden="true" /><td className="tranche-add-column" /><td className="tranche-actions" />
+          </tr></tfoot>
         </table>
       </div>
+      </div>
+      <span className="sr-only" aria-live="polite" data-testid="current-field">{slotColumn ? `${slotColumn.label}, ${slotIndex + 1} of ${slot.length}` : 'No unpinned fields'}</span>
       {canEdit && (
         <div className="flex flex-wrap items-center gap-2">
-          <Button type="button" size="sm" variant="outline" disabled={d.tranches.length >= 10} onClick={() => setD(cur => addTranche(cur))}><Plus className="h-3.5 w-3.5 mr-1" />Add tranche</Button>
+          <Button type="button" size="sm" variant="outline" className="border-dashed border-[#3A4A68] text-[#F2C14E] bg-transparent" disabled={d.tranches.length >= 10} onClick={() => setD(cur => addTranche(cur))}><Plus className="h-3.5 w-3.5 mr-1" />Add tranche</Button>
           {dirty && <div className="ml-auto flex items-center gap-2">
             <span className="text-xs text-muted-foreground">Unsaved changes</span>
             <Button size="sm" variant="outline" onClick={discard}>Cancel</Button>
@@ -382,7 +461,6 @@ export default function DealTermSheets({ deal, canEdit, canEditField, onOpenAllF
 
       {sel && <AnalyticsPanel dealId={deal.id} trancheKey={trancheKey(d, d.tranches.indexOf(sel))} label={sel.label} state={trancheBdtState(draftState, d, d.tranches.indexOf(sel))} profile={sel.analyticsProfile} canEdit={canEdit} onProfile={p => upd(d.tranches.indexOf(sel), { analyticsProfile: p })} onTerms={canEditCapital ? changes => editTerms(d.tranches.indexOf(sel), changes) : undefined} />}
 
-      <InfoTip text="Double-click a tranche, or use the arrow at the end of its row, to open its term sheet. Esc closes it." />
 
       {popped && (() => { const i = ws.tranches.findIndex(x => x.id === popped); const t = ws.tranches[i]; if (!t) return null; return (
         <Dialog open onOpenChange={o => { if (!o) setPopped(null); }}>

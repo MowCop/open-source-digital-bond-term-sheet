@@ -1,5 +1,5 @@
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
-import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { beforeAll, beforeEach, afterAll, describe, expect, it, vi } from 'vitest';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import DealTermSheets from '@/components/termsheet/DealTermSheets';
 import { TooltipProvider } from '@/components/ui/tooltip';
@@ -35,7 +35,16 @@ beforeAll(() => {
   (globalThis as any).ResizeObserver ??= class { observe() {} unobserve() {} disconnect() {} };
   Element.prototype.scrollIntoView ??= () => {};
 });
-beforeEach(() => { database.update = null; database.state = null; database.writes = 0; sessionStorage.clear(); });
+const widths = [72, 64, 140, 116, 172, 96];
+const geometry = [
+  vi.spyOn(HTMLElement.prototype, 'offsetLeft', 'get').mockImplementation(function() { const i = (this as HTMLTableCellElement).cellIndex; return i < 6 ? widths.slice(0, i).reduce((a, b) => a + b, 0) : 660 + (i - 6) * 176; }),
+  vi.spyOn(HTMLElement.prototype, 'offsetWidth', 'get').mockImplementation(function() { return widths[(this as HTMLTableCellElement).cellIndex] ?? 176; }),
+  vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(900),
+  vi.spyOn(HTMLElement.prototype, 'scrollWidth', 'get').mockImplementation(function() { return Number.parseInt(this.querySelector('table')?.style.width ?? '0') || 0; }),
+];
+HTMLElement.prototype.scrollTo = function(options: ScrollToOptions | number = {}, _y?: number) { this.scrollLeft = typeof options === 'number' ? options : options.left ?? 0; this.dispatchEvent(new Event('scroll')); };
+afterAll(() => geometry.forEach(mock => mock.mockRestore()));
+beforeEach(() => { vi.spyOn(window, 'matchMedia').mockImplementation(query => ({ matches: query === '(min-width: 640px)', media: query, addListener() {}, removeListener() {}, addEventListener() {}, removeEventListener() {}, dispatchEvent: () => false, onchange: null })); database.update = null; database.state = null; database.writes = 0; sessionStorage.clear(); });
 
 const state = (f: Record<string, string> = {}): BdtState => ({
   stage: 5, deal: 'Acme', ver: '1', seq: 1, contacts: [], parties: [], ratings: [], ids: [], docs: [], releases: [], suggestions: [], files: [],
@@ -59,17 +68,67 @@ const headers = () => screen.getAllByRole('columnheader').map(h => h.textContent
 const THREE = { columns: [P.issuePrice, P.reofferYield, P.maturityDate] };
 
 describe('Deal term sheets added columns', () => {
-  it('a deal without added columns shows today\'s columns and no scrolling column', () => {
+  it('shows Issue price and Reoffer yield defaults without creating a layout or a dirty draft', () => {
+    const ws = workspace(); show(ws);
+    expect(headers().slice(0, 6)).toEqual(['Tranche', 'Ccy', 'Amount', 'Type', 'IPT/GX/Final', 'Tenor']);
+    expect(screen.getByLabelText('Tranche A Issue price')).toBeInTheDocument();
+    expect(screen.getByLabelText('Tranche A Reoffer yield')).toBeInTheDocument();
+    expect(screen.queryByLabelText('Tranche A Spread set')).toBeNull();
+    expect(screen.queryByText('Unsaved changes')).toBeNull();
+    expect(ws.table).toBeUndefined();
+    expect(database.writes).toBe(0);
+  });
+
+  it('does not materialize the default layout when a value is saved', async () => {
     show(workspace());
-    expect(headers().slice(0, 5)).toEqual(['Tranche', 'Ccy / Amount', 'Type', 'IPT/Spread Guidance', 'Tenor']);
-    expect(headers()).toHaveLength(6);
-    expect(screen.queryByTestId('scroll-column')).toBeNull();
-    expect(screen.queryByRole('button', { name: 'Next field' })).toBeNull();
-    expect(screen.getByRole('button', { name: 'Add field' })).toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText('Tranche A Issue price'), { target: { value: '99.5' } });
+    fireEvent.click(screen.getByRole('button', { name: /^Save$/ }));
+    await waitFor(() => expect(database.writes).toBe(1));
+    expect(database.update.deal_workspace.table).toBeUndefined();
+    expect(database.update.bdt_state.f[P.issuePrice]).toBe('99.5');
+  });
+
+  it('saves an added field together with the two display defaults', async () => {
+    show(workspace());
+    fireEvent.click(screen.getByRole('button', { name: 'Add field' }));
+    fireEvent.click(screen.getByRole('option', { name: /^Maturity date$/ }));
+    fireEvent.click(screen.getByRole('button', { name: /^Save$/ }));
+    await waitFor(() => expect(database.writes).toBe(1));
+    expect(database.update.deal_workspace.table.columns).toEqual([P.issuePrice, P.reofferYield, P.maturityDate]);
+  });
+
+  it('saved empty layout wins and keeps the scrolling area present', () => {
+    show(workspace({ columns: [] }));
+    expect(screen.queryByLabelText('Tranche A Issue price')).toBeNull();
+    expect(screen.getByTestId('scroll-column')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Next field' })).toBeDisabled();
+  });
+
+  it('shows totals per currency from the draft amounts without adding unlike currencies', () => {
+    const ws = workspace(); ws.tranches[0].currency = 'EUR'; ws.tranches[0].amount = 600e6;
+    ws.tranches[1].amount = 1075e6;
+    show(ws);
+    expect(screen.getByTestId('currency-total')).toHaveTextContent('EUR 600m · USD 1.375bn');
+    fireEvent.change(screen.getByLabelText('Tranche B Amount'), { target: { value: '1175m' } });
+    expect(screen.getByTestId('currency-total')).toHaveTextContent('EUR 600m · USD 1.475bn');
+  });
+
+  it('leaves Total blank when no tranche has a recorded amount', () => {
+    const ws = workspace(); ws.tranches.forEach(t => t.amount = null); show(ws);
+    expect(screen.getByTestId('currency-total')).toBeEmptyDOMElement();
+  });
+
+  it('keeps the IPT/GX/Final edit logic independent for IPT, guidance and final spread', () => {
+    show(workspace(undefined, { [P.guidance]: 'MS + 95' }), { f: { [P.spreadSet]: 'MS + 82' } });
+    expect(screen.getByLabelText('Tranche A IPT/GX/Final')).toHaveValue('MS + 82');
+    expect(screen.getByLabelText('Tranche B IPT/GX/Final')).toHaveValue('MS + 95');
+    fireEvent.change(screen.getByLabelText('Tranche A IPT/GX/Final'), { target: { value: 'MS + 80' } });
+    expect(screen.getByLabelText('Tranche B IPT/GX/Final')).toHaveValue('MS + 95');
+    expect(screen.getByLabelText('Tranche C IPT/GX/Final')).toHaveValue('');
   });
 
   it('adds a field from the picker, saves its values to the same per-tranche fields and reloads them', async () => {
-    const first = show(workspace());
+    const first = show(workspace({ columns: [] }));
     fireEvent.click(screen.getByRole('button', { name: 'Add field' }));
     fireEvent.change(screen.getByPlaceholderText('Search fields'), { target: { value: 'issue' } });
     expect(screen.queryByRole('option', { name: 'Reoffer yield' })).toBeNull();
@@ -95,36 +154,48 @@ describe('Deal term sheets added columns', () => {
   });
 
   it('Cancel discards an added column and its values', () => {
-    show(workspace());
+    show(workspace({ columns: [] }));
     fireEvent.click(screen.getByRole('button', { name: 'Add field' }));
     fireEvent.click(screen.getByRole('option', { name: 'Reoffer yield' }));
     fireEvent.change(screen.getByLabelText('Tranche A Reoffer yield'), { target: { value: '4.2' } });
     fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
-    expect(screen.queryByTestId('scroll-column')).toBeNull();
+    expect(screen.queryByLabelText('Tranche A Reoffer yield')).toBeNull();
     expect(database.writes).toBe(0);
   });
 
-  it('the scrolling column cycles the added fields one at a time', () => {
+  it('arrows and manual horizontal scrolling both reach every unpinned field', async () => {
     show(workspace(THREE));
-    const slot = () => screen.getByTestId('scroll-column');
-    expect(slot()).toHaveTextContent('Issue price1 / 3');
+    const current = () => screen.getByTestId('current-field');
+    expect(current()).toHaveTextContent('Issue price, 1 of 3');
     expect(screen.getByRole('button', { name: 'Previous field' })).toBeDisabled();
-    expect(screen.queryByLabelText('Tranche A Reoffer yield')).toBeNull();
+    expect(screen.getByLabelText('Tranche A Reoffer yield')).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Next field' }));
-    expect(slot()).toHaveTextContent('Reoffer yield2 / 3');
-    expect(screen.queryByLabelText('Tranche A Issue price')).toBeNull();
+    await waitFor(() => expect(current()).toHaveTextContent('Reoffer yield, 2 of 3'));
     fireEvent.click(screen.getByRole('button', { name: 'Next field' }));
-    expect(slot()).toHaveTextContent('Maturity date3 / 3');
+    await waitFor(() => expect(current()).toHaveTextContent('Maturity date, 3 of 3'));
     expect(screen.getByRole('button', { name: 'Next field' })).toBeDisabled();
-    fireEvent.click(screen.getByRole('button', { name: 'Previous field' }));
-    expect(slot()).toHaveTextContent('Reoffer yield');
-    expect(headers()).toHaveLength(7); // five fixed columns, one scrolling column, icons
+    const region = screen.getByTestId('tranche-scroll');
+    region.scrollLeft = 176; fireEvent.scroll(region);
+    await waitFor(() => expect(current()).toHaveTextContent('Reoffer yield, 2 of 3'));
+    region.scrollLeft = 0; fireEvent.scroll(region);
+    await waitFor(() => expect(current()).toHaveTextContent('Issue price, 1 of 3'));
+    expect(screen.getByRole('button', { name: 'Previous field' })).toBeDisabled();
+    expect(headers()).toHaveLength(11);
+  });
+
+  it('disables both arrows when all unpinned fields fit', () => {
+    const getter = vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(1800);
+    show(workspace(THREE));
+    expect(screen.getByRole('button', { name: 'Next field' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Previous field' })).toBeDisabled();
+    getter.mockRestore();
   });
 
   it('a pin moves the freeze point, and a layout-only save leaves tranche terms alone', async () => {
     show(workspace(THREE));
+    fireEvent.click(screen.getByRole('button', { name: 'Add field' }));
     fireEvent.click(screen.getByRole('button', { name: 'Pin Issue price' }));
-    expect(headers().slice(5, 7)).toEqual(['Issue price', 'Reoffer yield1 / 2']);
+    expect(headers().slice(6, 8)).toEqual(['Issue price', 'Reoffer yield']);
     expect(screen.getByLabelText('Tranche A Issue price')).toBeInTheDocument();
     expect(screen.getByLabelText('Tranche A Reoffer yield')).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: /^Save$/ }));
@@ -133,7 +204,7 @@ describe('Deal term sheets added columns', () => {
     expect(saved.table).toEqual({ columns: THREE.columns, frozen: 1 });
     expect(saved.tranches.map(t => t.values)).toEqual([{}, {}, {}]);
     fireEvent.click(screen.getByRole('button', { name: 'Unpin Issue price' }));
-    expect(screen.getByTestId('scroll-column')).toHaveTextContent('1 / 3');
+    expect(screen.getByTestId('current-field')).toHaveTextContent('1 of 3');
   });
 
   it('removes and reorders columns from the picker', () => {
@@ -143,7 +214,7 @@ describe('Deal term sheets added columns', () => {
     fireEvent.click(list.getByRole('button', { name: 'Move Maturity date up' }));
     fireEvent.click(list.getByRole('button', { name: 'Remove Issue price column' }));
     expect(list.getAllByRole('listitem').map(li => li.textContent)).toEqual(['Maturity date', 'Reoffer yield']);
-    expect(screen.getByTestId('scroll-column')).toHaveTextContent('Maturity date1 / 2');
+    expect(screen.getByTestId('current-field')).toHaveTextContent('Maturity date, 1 of 2');
   });
 
   it('a field of another rate type is not editable on that tranche', () => {

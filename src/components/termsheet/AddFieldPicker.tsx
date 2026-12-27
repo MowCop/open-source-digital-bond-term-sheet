@@ -16,7 +16,7 @@ export default function AddFieldPicker({ settings, onAdd, onRemove, onMove, onPi
   return (
     <Popover open={open} onOpenChange={setOpen}>
       <PopoverTrigger asChild>
-        <Button type="button" size="icon" variant="ghost" className="h-10 w-10" aria-label="Add field" onClick={e => e.stopPropagation()}><Plus className="h-4 w-4" /></Button>
+        <Button type="button" size="icon" variant="ghost" className="h-9 w-9 rounded-md border border-dashed border-[#3A4A68] text-[#F2C14E]" aria-label="Add field" onClick={e => e.stopPropagation()}><Plus className="h-4 w-4" /></Button>
       </PopoverTrigger>
       <PopoverContent align="end" className="w-80 max-w-[calc(100vw-1rem)] p-0">
         {settings.columns.length > 0 && (

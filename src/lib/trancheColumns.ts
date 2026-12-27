@@ -66,9 +66,12 @@ export const columnApplies = (path: string, rate: RateType): boolean => { const 
 
 export interface TableSettings { columns: string[]; frozen: number }
 
-/** Stored layout with safe defaults: unknown or repeated paths are dropped; no settings = no added columns. */
+/** Display-only defaults; never materialize these into a workspace until its layout changes. */
+export const DEFAULT_TABLE_COLUMNS = [I + 'IssuePrice/Value', I + 'ReofferYield/Value'];
+export const hasSavedLayout = (ws: Pick<DealWorkspace, 'table'> | null | undefined): boolean => ws?.table != null;
+/** Stored layouts win (including empty); unknown or repeated paths are dropped. */
 export function tableSettings(ws: Pick<DealWorkspace, 'table'> | null | undefined): TableSettings {
-  const raw = ws?.table;
+  const raw = hasSavedLayout(ws) ? ws!.table! : { columns: DEFAULT_TABLE_COLUMNS };
   const columns = [...new Set(Array.isArray(raw?.columns) ? raw.columns.filter(p => typeof p === 'string' && byPath.has(p)) : [])];
   const n = Number(raw?.frozen);
   return { columns, frozen: Number.isInteger(n) ? Math.min(Math.max(n, 0), columns.length) : 0 };
@@ -76,7 +79,6 @@ export function tableSettings(ws: Pick<DealWorkspace, 'table'> | null | undefine
 
 function withSettings(ws: DealWorkspace, s: TableSettings): DealWorkspace {
   const { table: _old, ...rest } = ws;
-  if (!s.columns.length) return rest; // back to exactly the shape of a deal that never had added columns
   const frozen = Math.min(Math.max(s.frozen, 0), s.columns.length);
   return { ...rest, table: frozen ? { columns: s.columns, frozen } : { columns: s.columns } };
 }
@@ -109,6 +111,13 @@ export const pinnedColumns = (s: TableSettings) => s.columns.slice(0, s.frozen);
 export const slotColumns = (s: TableSettings) => s.columns.slice(s.frozen);
 /** Step the scrolling column one field; it stops at either end. */
 export const stepSlot = (index: number, dir: -1 | 1, count: number) => Math.min(Math.max(index + dir, 0), Math.max(count - 1, 0));
+
+/** First field at or beyond the leading viewport edge, with pixel-rounding tolerance. */
+export function slotIndexAt(offsets: number[], scrollLeft: number): number {
+  if (!offsets.length) return 0;
+  const i = offsets.findIndex(x => x >= scrollLeft - 1);
+  return i < 0 ? offsets.length - 1 : i;
+}
 
 /** The value All fields and the tranche panel show for this tranche. */
 export const readCell = (state: BdtState, ws: DealWorkspace, index: number, path: string): string =>

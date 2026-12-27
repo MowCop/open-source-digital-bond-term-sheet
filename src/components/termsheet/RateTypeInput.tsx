@@ -4,12 +4,12 @@ import type { RateType } from '@/lib/dealWorkspace';
 import { TEMPLATE_LABELS } from '@/lib/fieldStatus';
 import { completeRateType } from '@/lib/rateTypeCompletion';
 
-export default function RateTypeInput({ value, onChange, label }: { value: RateType; onChange: (value: RateType) => void; label: string }) {
+export default function RateTypeInput({ value, onChange, label, className = "" }: { value: RateType; onChange: (value: RateType) => void; label: string; className?: string }) {
   const [text, setText] = useState(TEMPLATE_LABELS[value]);
   const listId = useId();
   useEffect(() => setText(TEMPLATE_LABELS[value]), [value]);
   return <>
-    <Input className="h-8 w-28" aria-label={label} list={listId} autoComplete="off" spellCheck={false} value={text}
+    <Input className={`h-8 w-28 ${className}`} aria-label={label} list={listId} autoComplete="off" spellCheck={false} value={text}
       onFocus={e => e.currentTarget.select()}
       onChange={e => {
         const typed = e.target.value;

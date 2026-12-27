@@ -1,0 +1,27 @@
+.tranche-card { border: 1px solid #1E2A40; border-radius: 12px; background: #111A2C; overflow: hidden; color: #C9D3E3; }
+.tranche-card-header { display: flex; align-items: center; flex-wrap: wrap; gap: 12px; padding: 14px 16px; border-bottom: 1px solid #26344F; }
+.tranche-scroll { width: 100%; overflow-x: auto; position: relative; scroll-padding-inline: 660px 132px; overscroll-behavior-x: contain; }
+.tranche-table { min-width: 100%; table-layout: fixed; border-collapse: separate; border-spacing: 0; font-size: 12.5px; }
+.tranche-table th, .tranche-table td { padding: 10px 8px; background: #111A2C; border-bottom: 1px solid #1E2A40; vertical-align: middle; }
+.tranche-table thead th { height: 54px; font-size: 11px; text-transform: uppercase; letter-spacing: .04em; color: #8A97AD; text-align: left; font-weight: 500; }
+.tranche-table tbody tr:hover > td { background: #162138; }
+.tranche-table tbody tr.bg-accent\/40 > td { background: #1B2941; }
+.tranche-table .tranche-frozen { position: sticky; left: var(--tranche-left); z-index: 2; }
+.tranche-table .tranche-first { z-index: 3; }
+.tranche-table .tranche-divider { border-right: 2px solid #2A3852; }
+.tranche-table .tranche-add-column { position: sticky; right: 84px; z-index: 4; text-align: center; }
+.tranche-table .tranche-actions { position: sticky; right: 0; z-index: 4; white-space: nowrap; text-align: right; }
+.tranche-slot { scroll-snap-align: start; }
+.tranche-card .tranche-value { display: block; background: #0B1120; border: 1px solid #26344F; border-radius: 6px; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12.5px; min-height: 32px; padding: 5px 8px; color: #E4EAF3; }
+.tranche-card .tranche-value[aria-label$="not applicable"] { color: #8A97AD; }
+.tranche-table .tranche-total { white-space: normal; overflow-wrap: anywhere; font-family: ui-monospace, monospace; }
+.tranche-table tfoot th, .tranche-table tfoot td { border-bottom: 0; border-top: 1px solid #26344F; }
+@media(max-width: 639px) {
+  .tranche-table .tranche-frozen:not(.tranche-first) { position: static; }
+  .tranche-scroll { scroll-padding-inline: 72px 132px; }
+  .tranche-card-header { padding: 12px; }
+}
+
+.tranche-table .tranche-current-header { position: sticky; left: var(--slot-left); right: 132px; z-index: 3; }
+
+.tranche-card .tranche-slot .tranche-value, .tranche-card td.tranche-frozen .tranche-value { width: 100%; }

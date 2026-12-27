@@ -4,7 +4,7 @@ import type { DealWorkspace } from '@/lib/dealWorkspace';
 import { FIELDS } from '@/lib/termsheet/index.js';
 import { scopeOf } from '@/lib/trancheFields';
 import {
-  addColumn, columnApplies, editCell, eligibleColumns, moveColumn, pinnedColumns, readCell, removeColumn, setFrozen, slotColumns, stepSlot, tableSettings, togglePin,
+  addColumn, columnApplies, editCell, eligibleColumns, moveColumn, pinnedColumns, readCell, removeColumn, setFrozen, slotColumns, stepSlot, slotIndexAt, DEFAULT_TABLE_COLUMNS, hasSavedLayout, tableSettings, togglePin,
 } from '@/lib/trancheColumns';
 
 const COUPON = P.coupon;
@@ -34,11 +34,26 @@ describe('added table columns', () => {
     for (const p of [P.reofferPrice, P.spreadToBenchmark, P.spreadToMS, P.benchmarkTicker, P.midSwapRate]) expect(cols.some(c => c.p === p)).toBe(true);
   });
 
-  it('a deal without settings has no added columns and stays untouched', () => {
+  it('shows two display-only defaults without changing a deal with no layout', () => {
     const old = ws();
-    expect(tableSettings(old)).toEqual({ columns: [], frozen: 0 });
-    expect(removeColumn(old, P.issuePrice)).toBe(old);
+    expect(tableSettings(old)).toEqual({ columns: [P.issuePrice, P.reofferYield], frozen: 0 });
+    expect(old.table).toBeUndefined();
+    expect(hasSavedLayout(old)).toBe(false);
+    expect(DEFAULT_TABLE_COLUMNS).not.toContain(P.spreadSet);
     expect(addColumn(old, 'x:notAField')).toBe(old);
+    expect(addColumn(old, P.maturityDate).table?.columns).toEqual([...DEFAULT_TABLE_COLUMNS, P.maturityDate]);
+  });
+
+  it('honours saved empty and custom layouts rather than restoring defaults', () => {
+    expect(tableSettings(ws({ columns: [] }))).toEqual({ columns: [], frozen: 0 });
+    expect(hasSavedLayout(ws({ columns: [] }))).toBe(true);
+    expect(tableSettings(ws({ columns: [P.spreadSet] })).columns).toEqual([P.spreadSet]);
+  });
+
+  it('maps sideways scroll offsets to every field with rounding tolerance', () => {
+    const offsets = [0, 176, 352];
+    expect([0, 90, 176, 177, 352, 900].map(x => slotIndexAt(offsets, x))).toEqual([0, 1, 1, 1, 2, 2]);
+    expect(slotIndexAt([], 0)).toBe(0);
   });
 
   it('adds, reorders and removes columns, and drops unknown stored paths', () => {
@@ -51,7 +66,7 @@ describe('added table columns', () => {
     d = removeColumn(d, P.issuePrice);
     expect(tableSettings(JSON.parse(JSON.stringify(d))).columns).toEqual([P.maturityDate, P.reofferYield]); // survives a reload
     expect(tableSettings(ws({ columns: ['x:free text', P.issuePrice, P.issuePrice, P.currency], frozen: 9 }))).toEqual({ columns: [P.issuePrice], frozen: 1 });
-    expect('table' in removeColumn(removeColumn(d, P.maturityDate), P.reofferYield)).toBe(false);
+    expect(removeColumn(removeColumn(d, P.maturityDate), P.reofferYield).table).toEqual({ columns: [] });
   });
 
   it('freezes all but the last by default and moves the freeze point with a pin', () => {

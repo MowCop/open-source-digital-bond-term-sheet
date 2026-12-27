@@ -129,7 +129,7 @@ describe('pricing and benchmark fields are held per tranche', () => {
       expect(c?.group).toBe('Pricing');
       expect(c?.rate).toBeUndefined();
       for (const rate of ['fixed', 'floating', 'zero'] as const) expect(columnApplies(p, rate)).toBe(true);
-      expect(addColumn(ws(), p).table?.columns).toEqual([p]);
+      expect(addColumn(ws(), p).table?.columns).toEqual([P.issuePrice, P.reofferYield, p]);
     }
   });
 
