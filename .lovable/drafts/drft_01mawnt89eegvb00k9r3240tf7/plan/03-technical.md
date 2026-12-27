@@ -1,19 +1,19 @@
 ## Technical details
 
-| File | Change |
-|---|---|
-| `src/components/termsheet/DealTermSheets.tsx` | Freeze line, scroll handling, whole-deal cells, save of deal lists |
-| `src/components/termsheet/DealTermSheets.css` | Line at the last frozen column, drag handle, whole-deal outline; remove scroll snapping |
-| `src/components/termsheet/FreezeDivider.tsx` (new) | Drag, snapping, keyboard |
-| `src/lib/trancheColumns.ts` | New columns, scope, `frozenFromPosition`, `maxFrozen`, nearest-field `slotIndexAt` |
-| `src/lib/trancheDealCells.ts` (new) | Read/write ratings, registration and bookrunners as cells |
-| `src/lib/trancheFields.ts` | Scopes for the new paths; new rows stay outside completeness counts |
-| `src/lib/pricingEntry.ts` | Denomination and T+n rules |
-| `src/components/termsheet/TrancheColumnCell.tsx` | Yes/No, labelled selects, rating and registration cells |
-| `src/components/termsheet/BookrunnersCell.tsx` (new) | Bookrunner editor |
-| `src/components/termsheet/AddFieldPicker.tsx` | "Whole deal" group and search by your wording |
-| One database migration | Preserve later-tranche values, as above |
-| Tests, `AGENTS.md`, `roadmap.md`, deals memory | Update to match |
+Files in `src/components/termsheet/`:
+
+- `DealTermSheets.tsx`, `DealTermSheets.css`: freeze line, scrolling, whole-deal cells, save
+- `FreezeDivider.tsx`, `BookrunnersCell.tsx` (new)
+- `TrancheColumnCell.tsx`, `AddFieldPicker.tsx`: new inputs, "Whole deal" group, search wording
+
+Files in `src/lib/`:
+
+- `trancheColumns.ts`: new columns, freeze limits, nearest field
+- `trancheDealCells.ts` (new): ratings, registration and bookrunners as cells
+- `trancheFields.ts`: scopes; new rows stay outside completeness counts
+- `pricingEntry.ts`: denomination and T+n rules
+
+Also one database migration, tests, `AGENTS.md`, `roadmap.md` and the deals memory.
 
 - Ratings, registration and bookrunners are stored in the layout as column keys, not paths, because each covers a list or several paths. Rating outlooks and other agencies are kept.
 - The migration covers `x:firstCallDate`, the three denomination values, `RegSCode`, `RULE144A` and `SEC_Registered`. It fills a later tranche only where the key is absent and copies the matching field status, so an unconfirmed value is not promoted. An explicit blank stays blank.
