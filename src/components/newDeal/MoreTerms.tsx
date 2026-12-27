@@ -1,4 +1,5 @@
-import { useState, type ReactNode } from 'react';
+import { useMemo, useState, type ReactNode } from 'react';
+import { ChevronDown, ChevronRight, Search } from 'lucide-react';
 import TermSheetField from '@/components/termsheet/TermSheetField';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -11,7 +12,7 @@ const AGENCIES: [string, string][] = [['MOODYS', "Moody's"], ['SNPG', 'S&P'], ['
 const OTHER: [string, string][] = [['DBRS', 'DBRS'], ['SCOPE', 'Scope']];
 const IDS: [keyof WizardIds, string][] = [['ISIN', 'ISIN'], ['COMMON_CODE', 'Common code'], ['FIGI', 'FIGI']];
 
-/** Optional terms of the Create New Deal builder; every field is optional and comes from the term sheet dictionary. */
+/** All other entry fields from All Fields, with document values shown in their normal term-sheet sections. */
 export default function MoreTerms({ rate, fields, onField, sources, ratings, onRatings, ids, onIds }: {
   rate: RateType;
   fields: Record<string, string>; onField: (path: string, value: string) => void;
@@ -20,6 +21,13 @@ export default function MoreTerms({ rate, fields, onField, sources, ratings, onR
   ids: WizardIds; onIds: (i: WizardIds) => void;
 }) {
   const [other, setOther] = useState(() => OTHER.find(([a]) => ratings[a])?.[0] ?? 'DBRS');
+  const [query, setQuery] = useState('');
+  const [open, setOpen] = useState<Record<string, boolean>>({});
+  const q = query.trim().toLowerCase();
+  const groups = useMemo(() => moreTermGroups(rate).map(g => ({
+    ...g,
+    fields: g.fields.filter(fd => !q || fd.l.toLowerCase().includes(q) || fd.p.toLowerCase().includes(q)),
+  })).filter(g => g.fields.length), [rate, q]);
   const cell = (fd: WizardField) => (
     <SuggestedTerm key={fd.p} label={fd.l} source={sources[fd.p]}>
       <TermSheetField fd={fd} value={fields[fd.p] ?? ''} onChange={v => onField(fd.p, v)} />
@@ -35,7 +43,26 @@ export default function MoreTerms({ rate, fields, onField, sources, ratings, onR
   const extra = otherDocumentPaths(fields, rate).map(wizardField).filter(Boolean);
   return (
     <div className="space-y-4">
-      {moreTermGroups(rate).map(g => section(g.title, g.fields.map(cell), g.note))}
+      <div className="relative">
+        <Search className="absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground" />
+        <Input aria-label="Search more terms" value={query} onChange={e => setQuery(e.target.value)} placeholder="Search all other term sheet fields…" className="h-9 pl-8 text-sm" />
+      </div>
+      {groups.map(g => {
+        const expanded = !!q || (open[g.id] ?? g.fields.some(fd => !!fields[fd.p]));
+        return (
+          <section key={g.id} className="rounded-lg border border-border/60 bg-card/40" aria-label={g.title}>
+            <button type="button" aria-expanded={expanded} onClick={() => setOpen(v => ({ ...v, [g.id]: !expanded }))} className="flex w-full items-center gap-2 px-4 py-3 text-left">
+              {expanded ? <ChevronDown className="h-4 w-4 text-muted-foreground" /> : <ChevronRight className="h-4 w-4 text-muted-foreground" />}
+              <span className="flex-1 text-sm font-medium">{g.title}</span>
+              <span className="text-[11px] text-muted-foreground/60">{g.fields.length}</span>
+            </button>
+            {expanded && <div className="space-y-3 px-4 pb-4">
+              <p className="text-[11px] leading-snug text-muted-foreground/70">{g.note}</p>
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">{g.fields.map(cell)}</div>
+            </div>}
+          </section>
+        );
+      })}
       {section('Expected issue ratings', <>
         {AGENCIES.map(([code, name]) => (
           <SuggestedTerm key={code} label={`${name} issue rating`} source={sources[`rating:${code}`]}>

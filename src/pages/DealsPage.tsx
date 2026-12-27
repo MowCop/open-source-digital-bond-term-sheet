@@ -599,11 +599,11 @@ export default function DealsPage() {
             <DialogContent className="max-w-3xl w-[calc(100%-2rem)] max-h-[85vh] overflow-y-auto border-2 border-active-panel">
               <DialogHeader><DialogTitle className="flex items-center gap-2">Create New Deal<span className="ml-auto mr-6"><AiModelPicker compact /></span></DialogTitle></DialogHeader>
               <ol aria-label="Create deal steps" className="flex flex-wrap items-center gap-2 border-b border-border pb-3">
-                {WIZARD_STEPS.map((label, i) => { const n = i + 1; return (
+                {WIZARD_STEPS.map((label, i) => { const n = i + 1; const available = n <= createStep || n === 2; return (
                   <li key={label} className="flex items-center gap-2">
                     {i > 0 && <span className="h-px w-5 bg-border" />}
-                    <button type="button" disabled={n >= createStep} aria-current={n === createStep ? 'step' : undefined} onClick={() => setCreateStep(n)}
-                      className={`flex items-center gap-2 rounded-md px-2 py-1 text-sm ${n === createStep ? 'bg-secondary font-semibold text-secondary-foreground' : n < createStep ? 'text-foreground hover:bg-secondary/60' : 'text-muted-foreground'}`}>
+                    <button type="button" disabled={!available || n === createStep} aria-current={n === createStep ? 'step' : undefined} onClick={() => setCreateStep(n)}
+                      className={`flex items-center gap-2 rounded-md px-2 py-1 text-sm ${n === createStep ? 'bg-secondary font-semibold text-secondary-foreground' : available ? 'text-foreground hover:bg-secondary/60' : 'text-muted-foreground'}`}>
                       <span className={`flex h-5 w-5 items-center justify-center rounded-full border text-[11px] ${n <= createStep ? 'border-primary text-primary' : 'border-border'}`}>{n}</span>{label}
                     </button>
                   </li>

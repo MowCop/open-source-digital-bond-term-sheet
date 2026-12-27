@@ -6,12 +6,13 @@
 import { P, fieldByPath, parseAmount } from '@/lib/bdt-bridge';
 import { rateFamily, type DealWorkspace, type RateType } from '@/lib/dealWorkspace';
 import { addTranche, removeTranche } from '@/lib/trancheRows';
-import { EXTENDED_MATURITY_FIELD } from '@/lib/issuerSegments';
+import { EXTENDED_MATURITY_FIELD, SEGMENT_FIELD } from '@/lib/issuerSegments';
 import { REG_CAP_FIELDS } from '@/lib/analytics/regulatoryCapital';
+import { FRN_FIELDS } from '@/lib/conventionChecks';
+import { FIELDS, SECTIONS } from '@/lib/termsheet/index.js';
 
 export const WIZARD_STEPS = ['Load documents', 'Suggested terms', 'More terms'] as const;
 
-const I = 'IssuanceDataGroup/Issuance/';
 const PR = 'IssuanceDataGroup/Product/';
 const FLOATING = PR + 'InterestPayment/FloatingRatePayment/';
 
@@ -23,30 +24,32 @@ export const FORM_OWNED_PATHS: string[] = [
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 export type WizardField = any;
-export interface WizardGroup { title: string; note?: string; fields: WizardField[] }
+export interface WizardGroup { id: string; title: string; note?: string; fields: WizardField[] }
 
-const EXTRA: WizardField[] = [EXTENDED_MATURITY_FIELD, ...REG_CAP_FIELDS];
+const EXTRA: WizardField[] = [SEGMENT_FIELD, EXTENDED_MATURITY_FIELD, ...REG_CAP_FIELDS, ...FRN_FIELDS];
 const field = (p: string): WizardField | undefined => fieldByPath(p) ?? EXTRA.find(f => f.p === p);
 
-/** Optional terms offered on the last step, grouped; the coupon fields follow the chosen coupon type. */
+const SECTION_NOTES: Record<string, string> = {
+  status: 'Regulatory capital label covers Tier 1 (AT1), Tier 2 and covered bonds.',
+  listing: 'New York is not in the ICMA venue list — enter its market code (XNYS) under Listing venue MIC.',
+};
+
+/** Every other entry field from All Fields, in the same sections; only fields owned by earlier steps are omitted. */
 export function moreTermGroups(rate: RateType): WizardGroup[] {
   const family = rateFamily(rate);
-  const coupon = family === 'floating'
-    ? [FLOATING + 'InterestPayments/InterestPaymentFrequency', FLOATING + 'Benchmark/BenchmarkCode']
-    : family === 'zero' ? [] : [P.couponFreq];
-  const groups: [string, string[], string?][] = [
-    ['Coupon and dates', [...coupon, P.settlementDate, P.maturityDate, EXTENDED_MATURITY_FIELD.p, REG_CAP_FIELDS[0].p]],
-    ['Ranking', [P.seniority, P.subordinated, P.secured, PR + 'StatusOfNote/AdditionalStatusOfNote'],
-      'Regulatory capital label covers Tier 1 (AT1), Tier 2 and covered bonds.'],
-    ['Covenants', [I + 'NegativePledge', I + 'CrossDefault']],
-    ['Pricing', [P.benchmarkTicker, P.spreadToBenchmark, P.spreadToMS, P.reofferYield, P.issuePrice, P.reofferPrice]],
-    ['Offering format', [I + 'SellingRestrictions/SEC_Registered', I + 'SellingRestrictions/RULE144A', I + 'SellingRestrictions/REGS/RegSCode', I + 'Programme/ProgrammeDescription']],
-    ['Listing and denominations', [P.listed, P.listingVenue, I + 'Listing/ListingVenue/MIC', P.denomination],
-      'New York is not in the ICMA venue list — enter its market code (XNYS) under Listing venue MIC.'],
-  ];
-  return groups
-    .map(([title, paths, note]) => ({ title, note, fields: paths.map(field).filter(Boolean) }))
-    .filter(g => g.fields.length);
+  const all = [...FIELDS as WizardField[], ...EXTRA];
+  const relevant = (fd: WizardField) => {
+    if (fd.t === 'group' || FORM_OWNED_PATHS.includes(fd.p)) return false;
+    if (fd.p.startsWith(FLOATING) || FRN_FIELDS.some(f => f.p === fd.p)) return family === 'floating';
+    if (fd.p.includes('/FixedRatePayment/')) return family === 'fixed';
+    return true;
+  };
+  return SECTIONS.map((sec: { id: string; t: string; n: string }) => ({
+    id: sec.id,
+    title: sec.t,
+    note: [sec.n, SECTION_NOTES[sec.id]].filter(Boolean).join(' '),
+    fields: all.filter(fd => fd.sec === sec.id && relevant(fd)),
+  })).filter((g: WizardGroup) => g.fields.length);
 }
 
 /** Document readings that belong to none of the groups; shown so nothing unseen is saved. */
