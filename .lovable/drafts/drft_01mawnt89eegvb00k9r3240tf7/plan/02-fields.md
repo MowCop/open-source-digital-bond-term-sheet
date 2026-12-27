@@ -24,18 +24,18 @@ Paths are shortened: `I/` = `IssuanceDataGroup/Issuance/`, `PR/` = `IssuanceData
 | Benchmark rate | `I/Benchmark/Price/Yield/Value` (already offered as Benchmark yield) | Tranche | Number | Existing yield rule |
 | Bookrunners | `@parties`, bookrunner and manager roles | Deal | List editor | Name, active/passive, Global Coordinator; at least one must remain |
 
-Every field can also be blank. A recorded value outside a list stays visible and is not changed until someone edits it. The four fields already offered keep their current headings, and searching for your wording finds them.
+Every field can also be blank. A recorded value outside a list stays visible. The four fields already offered keep their current headings, and searching for your wording finds them.
 
 ### Not a straight match in BDT
 
-- **Rank (Pari Passu / Force Majeure): not added.** BDT has no value for either. Pari passu is wording in the status clause; force majeure is a subscription agreement termination event, not a ranking.
-- **First Call Date** has no single BDT field. BDT only has a repeatable list of redemption dates, which this app does not use, so I keep the app's existing first call field.
+- **Rank (Pari Passu / Force Majeure): not added.** BDT has no value for either. Pari passu is status clause wording; force majeure is a termination event, not a ranking.
+- **First Call Date** has no single BDT field. BDT only has a repeatable list of redemption dates, so I keep the app's existing first call field.
 - **Settle** has no BDT path either and uses the app's existing Settlement basis field. A new issue longer than T+1 is never flagged. Changing it also updates the settlement assumption in Analytics.
 - **Reg S needs a category,** so the choices include Cat 1, 2 or 3 rather than guessing one. An incomplete existing combination is shown as recorded.
 - **Bearer "No"** has to say which other form applies.
-- **Listing:** New York is not in the BDT venue list. It stays a market code (XNYS) in All fields.
+- **Listing:** New York is not in the BDT venue list. It stays XNYS in All fields.
 - **Governing Law:** BDT stores a country code, so New York law is stored as US.
-- **Ratings** are one list per deal in this app. A senior and a Tier 2 tranche on the same deal cannot hold different ratings yet; that would be separate work.
+- **Ratings** are one list per deal in this app. A senior and a Tier 2 tranche on the same deal cannot hold different ratings yet.
 
 ### Editing a whole-deal field
 

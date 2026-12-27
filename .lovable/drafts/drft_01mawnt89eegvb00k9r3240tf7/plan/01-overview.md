@@ -22,7 +22,7 @@ Reproduced at 1440px in this draft with unsaved columns. There are two causes:
    - Swiping right by 8px jumped a whole field.
    - The code that snaps to a field when scrolling stops always rounds to the right.
 
-The fixed columns and the surrounding containers are not the cause.
+Fixed columns and surrounding containers are not the cause.
 
 Fix:
 
