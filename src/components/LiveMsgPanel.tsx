@@ -24,10 +24,8 @@ export default function LiveMsgPanel({ deal, onSend, canSend }: { deal: Deal; on
   const event = eventForStage(live.stage);
   const args = shown ? { state: shown.state, ws: shown.ws, borrower, event, notes: live.notes.terms, legalNotices: live.notes.legal ? [live.notes.legal] : [] } : null;
   const generatedText = args ? buildMsgText(args) : null;
-  useEffect(() => {
-    if (generatedText === null) return;
-    setEditor(e => e.dealId !== deal.id ? { dealId: deal.id, mode: 'manual', text: generatedText } : e.text === null ? { ...e, text: generatedText } : e);
-  }, [deal.id, generatedText]);
+  // Null means untouched: use the complete live message as tranche data loads.
+  // Only typing captures a manual draft (including an intentionally empty one).
   const [status, setStatus] = useState<AlertStatus | null>(null);
   const [addresses, setAddresses] = useState<string[]>([]);
   useEffect(() => {
@@ -67,7 +65,7 @@ export default function LiveMsgPanel({ deal, onSend, canSend }: { deal: Deal; on
   const manual = activeEditor.mode === 'manual';
   return <div className="space-y-2">
     {envelope}
-    <MsgPreview editing={{ mode: activeEditor.mode, text: manualText, onText: text => setEditor({ ...activeEditor, text }), onMode: mode => setEditor({ ...activeEditor, text: manualText, mode }) }}
+    <MsgPreview editing={{ mode: activeEditor.mode, text: manualText, onText: text => setEditor({ ...activeEditor, text }), onMode: mode => setEditor({ ...activeEditor, mode }) }}
       text={manual ? manualText : generatedText} lines={manual ? manualText.split('\n').map(text => ({ text })) : buildMsgLines(args)} changed={manual ? new Set() : changedMsgLines(args, live.lastSent?.terms_snapshot ?? null, previousMsgText(live.lastSent))}
       subject={buildSubject(live.state, event, '', live.ws?.tranches[0]?.tenor ?? '')} sender={status?.sender ?? { name: '', org: '' }}
       distributionCount={bccList(addresses, status?.syndicateMailbox ?? '').length} updatedAt={live.updatedAt} connected={live.connected} ready={live.loaded && !live.refreshing && !live.error} pending={shown.pending} />

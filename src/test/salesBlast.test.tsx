@@ -4,9 +4,9 @@ import LiveMsgPanel from '@/components/LiveMsgPanel';
 import MsgPreview from '@/components/MsgPreview';
 import type { Deal } from '@/types/bond';
 
-const preview = vi.hoisted(() => ({ pending: false, text: 'Message' }));
+const preview = vi.hoisted(() => ({ pending: false, text: 'Message', loaded: true }));
 vi.mock('@/hooks/useLiveMessage', () => ({
-  useLiveMessage: () => ({ state: { f: {}, parties: [], ids: [], ratings: [], docs: [], stage: 1 }, ws: null, stage: 'Mandate', notes: { terms: '', legal: '' }, lastSent: null, updatedAt: '2026-12-28T07:52:00Z', loaded: true, refreshing: false, connected: true, error: '' }),
+  useLiveMessage: () => ({ state: { f: {}, parties: [], ids: [], ratings: [], docs: [], stage: 1 }, ws: null, stage: 'Mandate', notes: { terms: '', legal: '' }, lastSent: null, updatedAt: '2026-12-28T07:52:00Z', loaded: preview.loaded, refreshing: !preview.loaded, connected: true, error: '' }),
   previousMsgText: () => undefined,
 }));
 vi.mock('@/lib/distribution', () => ({ loadAlertStatus: async () => null, loadDistribution: async () => [] }));
@@ -14,7 +14,7 @@ vi.mock('@/lib/msgDraft', () => ({ subscribeMsgDraft: () => () => {}, getMsgDraf
 vi.mock('@/lib/msgFormat', () => ({ buildMsgText: () => preview.text, buildMsgLines: () => preview.text.split('\n').map(text => ({ text })), changedMsgLines: () => new Set() }));
 const deal = { id: 'sales-blast-test', issuerName: 'Example', stage: 'Mandate' } as Deal;
 const panel = async () => { let view!: ReturnType<typeof render>; await act(async () => { view = render(<LiveMsgPanel deal={deal} canSend={false} onSend={() => {}} />); }); return view; };
-beforeEach(() => { localStorage.clear(); preview.pending = false; preview.text = 'Message'; });
+beforeEach(() => { localStorage.clear(); preview.pending = false; preview.text = 'Message'; preview.loaded = true; });
 afterEach(cleanup);
 
 describe('Sales Blast optional recipients', () => {
@@ -52,6 +52,31 @@ describe('Sales Blast optional recipients', () => {
 });
 
 describe('Sales Blast manual editing', () => {
+  it('initialises with all five tranches after loading, not the initial main-only message', async () => {
+    preview.loaded = false;
+    preview.text = 'SASOL USD 600m IPTS';
+    const view = await panel();
+    expect(screen.queryByRole('textbox', { name: 'Manual message' })).toBeNull();
+    preview.loaded = true;
+    preview.text = ['SASOL 5 TRANCHES IPTS', ...['A', 'B', 'C', 'D', 'E'].map(label => `TRANCHE ${label}`)].join('\n');
+    view.rerender(<LiveMsgPanel deal={deal} canSend={false} onSend={() => {}} />);
+    expect(screen.getByRole('textbox', { name: 'Manual message' })).toHaveValue(preview.text);
+    for (const label of ['A', 'B', 'C', 'D', 'E']) expect(screen.getByLabelText('Message text')).toHaveTextContent(`TRANCHE ${label}`);
+  });
+  it('keeps an untouched draft complete across updates and mode switches, then copies every tranche exactly', async () => {
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText } });
+    const view = await panel();
+    fireEvent.click(screen.getByRole('radio', { name: 'Listening for Updates' }));
+    fireEvent.click(screen.getByRole('radio', { name: 'Manual Edit' }));
+    preview.text = ['SASOL 5 TRANCHES IPTS', ...['A', 'B', 'C', 'D', 'E'].map(label => `TRANCHE ${label}`)].join('\n');
+    view.rerender(<LiveMsgPanel deal={deal} canSend={false} onSend={() => {}} />);
+    expect(screen.getByRole('textbox', { name: 'Manual message' })).toHaveValue(preview.text);
+    const edited = preview.text.replace('TRANCHE E', 'TRANCHE E\nMy E edit');
+    fireEvent.change(screen.getByRole('textbox', { name: 'Manual message' }), { target: { value: edited } });
+    await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Copy text' })));
+    expect(writeText).toHaveBeenCalledWith(edited);
+  });
   it('defaults to the generated full message, not old instructions', async () => {
     preview.text = 'Issuer\nSIZE : USD 600m\n\nLegal notice';
     localStorage.setItem(`dealMsgDraft:${deal.id}`, JSON.stringify({ notes: 'Old instructions' }));
