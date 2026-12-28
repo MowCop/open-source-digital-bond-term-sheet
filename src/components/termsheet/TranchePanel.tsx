@@ -2,6 +2,8 @@ import { useAuth } from '@/context/AuthContext';
 import { FieldStatusProvider, FieldStatusSummary, FieldStatusMark } from './FieldStatusContext';
 import { confirmExpected, fieldRecord, transitionField, withExpected, metadataKey, TEMPLATE_LABELS, type FieldMetadata } from '@/lib/fieldStatus';
 import type { BdtState } from '@/lib/bdt-bridge';
+import { DeferredEntryReview, useDealAutoSave } from '@/hooks/useDealAutoSave';
+import SaveModeControl from './SaveModeControl';
 import { useEffect, useMemo, useState } from 'react';
 import { useAnalyticsResult, requestTrancheAnalytics, trancheKey } from '@/hooks/useTrancheAnalytics';
 import { analyticsOverlay, withCalculated } from '@/lib/analytics';
@@ -63,7 +65,7 @@ export default function TranchePanel({ tranche, isFirst, issuer, main, fieldMeta
   const changeSeniority = (s: Seniority) => { setSeniority(s); setEdits(e => ({ ...e, ...SENIORITY_PRESET[s] })); };
 
   const save = async () => {
-    if (guard.blocked) return;
+    if (!canEdit || guard.blocked) return false;
     const nextMain = { ...main }; const nextOwn = { ...tranche.values };
     for (const r of fields) {
       const v = value(r.p);
@@ -74,10 +76,14 @@ export default function TranchePanel({ tranche, isFirst, issuer, main, fieldMeta
     try { const output={...fieldMeta};for(const [p,r] of Object.entries({...contextState.fieldMeta,...metadata})) {const row=fields.find(f=>f.p===p);if(!row)continue;output[!isFirst&&row.scope!=='deal'?metadataKey(p,tranche.id):p]=r;}
       await onSave({ main: nextMain, own: nextOwn, seniority, details, fieldMeta:output }); setMetadata({}); setEdits({}); setDetailsDirty(false); } finally { setSaving(false); }
   };
+  const autosave = useDealAutoSave({ dealId: analytics?.dealId ?? tranche.id, dirty,
+    fingerprint: JSON.stringify([edits, metadata, seniority, details]), canEdit: canEdit && !guard.blocked, save });
 
   return (
+    <DeferredEntryReview.Provider value={true}>
     <FieldStatusProvider state={contextState} analytics={analytics?analyticsOverlay(contextState,result):undefined} confirm={p=>{if(!canEdit||!canEditField(p))return;const next=confirmExpected(contextState,p,authUser?.id??'');update(p,next.f[p]);}}>
     <EntryGuard value={guard.report}>
+    <fieldset disabled={saving || autosave.saving} className="min-w-0">
     <div className="space-y-4 p-3 text-sm">
       <FieldStatusSummary state={contextState} paths={fields.filter(r=>!r.ref).map(r=>r.p)}/>
       {issuer && !hideIssuer && <div className="text-2xl font-bold uppercase tracking-wide text-foreground">{issuer}</div>}
@@ -91,7 +97,7 @@ export default function TranchePanel({ tranche, isFirst, issuer, main, fieldMeta
         </div>
         <div className="ml-auto flex gap-2">
           {onPopOut && <Button size="sm" variant="ghost" onClick={onPopOut}><Maximize2 className="h-3.5 w-3.5 mr-1" />Pop out</Button>}
-          {canEdit && <Button size="sm" disabled={!dirty || saving || guard.blocked} onClick={save}>{saving ? 'Saving…' : 'Save tranche'}</Button>}
+          {canEdit && <SaveModeControl control={autosave} dirty={dirty} />}
         </div>
       </div>
       {(['own', 'deal', 'copied'] as Scope[]).map(scope => {
@@ -105,13 +111,13 @@ export default function TranchePanel({ tranche, isFirst, issuer, main, fieldMeta
             {scope === 'own' && <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
               <label className="space-y-1 text-xs text-muted-foreground">Ccy <FieldStatusMark path={CURRENCY_PATH} disabled={!canEdit}/>
                 <Input aria-label="Tranche currency" className="h-9 text-foreground" value={details.currency} maxLength={3} disabled={!canEdit} onChange={e => {
-                  const currency = e.target.value.toUpperCase(); if(fieldRecord(contextState,CURRENCY_PATH).status==='set'&&!window.confirm('Change confirmed currency? The saved change will be audited.'))return; changeDetails({ currency }); update(CURRENCY_PATH,currency);
+                  const currency = e.target.value.toUpperCase(); changeDetails({ currency }); update(CURRENCY_PATH,currency);
                 }} />
               </label>
               <label className="space-y-1 text-xs text-muted-foreground">Amount <FieldStatusMark path={AMOUNT_PATH} disabled={!canEdit}/>
                 <Input aria-label="Tranche amount" type="number" min="0" className="h-9 text-foreground" value={details.amount ?? ''} disabled={!canEdit} onChange={e => {
                   const raw = e.target.value; const amount = raw === '' ? null : Number(raw);
-                  if(fieldRecord(contextState,AMOUNT_PATH).status==='set'&&!window.confirm('Change confirmed amount? The saved change will be audited.'))return; changeDetails({ amount }); update(AMOUNT_PATH,amount==null?'':String(amount));
+                  changeDetails({ amount }); update(AMOUNT_PATH,amount==null?'':String(amount));
                 }} />
               </label>
               <label className="space-y-1 text-xs text-muted-foreground">Tenor <FieldStatusMark path="tenor" disabled={!canEdit}/>
@@ -135,7 +141,9 @@ export default function TranchePanel({ tranche, isFirst, issuer, main, fieldMeta
         );
       })}
     </div>
+    </fieldset>
     </EntryGuard>
     </FieldStatusProvider>
+    </DeferredEntryReview.Provider>
   );
 }

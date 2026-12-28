@@ -2,6 +2,7 @@ import { createContext, useCallback, useContext, useEffect, useId, useRef, useSt
 import { Input } from '@/components/ui/input';
 import { Button } from '@/components/ui/button';
 import { checkPricingEntry } from '@/lib/pricingEntry';
+import { DeferredEntryReview } from '@/hooks/useDealAutoSave';
 
 /** Editors that hold these inputs block Save while one of them shows text that was rejected. */
 const Guard = createContext<((id: string, bad: boolean) => void) | null>(null);
@@ -22,11 +23,12 @@ export default function PricingEntryInput({ path, value, onChange, disabled, id,
   path: string; value: string; onChange: (v: string) => boolean | void; disabled?: boolean; id?: string; label?: string; className?: string;
 }) {
   const own = useId();
+  const deferred = useContext(DeferredEntryReview);
   const report = useContext(Guard);
   const [text, setText] = useState(value);
   const result = checkPricingEntry(path, text);
-  const invalid = result?.kind === 'invalid';
-  const suggestion = result?.kind === 'invalid' ? result.suggestion : undefined;
+  const invalid = !deferred && result?.kind === 'invalid';
+  const suggestion = !deferred && result?.kind === 'invalid' ? result.suggestion : undefined;
   // A value changed elsewhere (discard, save, another editor) replaces what is shown here.
   const last = useRef(value);
   useEffect(() => {
@@ -41,6 +43,7 @@ export default function PricingEntryInput({ path, value, onChange, disabled, id,
   useEffect(() => { report?.(own, blocking); }, [report, own, blocking]);
   useEffect(() => () => report?.(own, false), [report, own]);
   const change = (next: string) => {
+    if (deferred) { if (onChange(next) !== false) setText(next); return; }
     const r = checkPricingEntry(path, next);
     if (r && r.kind !== 'invalid' && onChange(r.value) === false) return;
     setText(next);

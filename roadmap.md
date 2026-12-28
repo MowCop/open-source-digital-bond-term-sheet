@@ -9,7 +9,7 @@
 - This iteration is fixed-rate single tranche only. No coupon-type switcher.
 
 ## Tasks
-- [ ] Default Auto Save with Manual Save alternative and deferred entry checks — confirmed for tranche table, All fields and individual tranche editors; waiting on Karl’s Save-button interaction choice; preserve permissions, audit and publication approvals.
+- [x] Default Auto Save across tranche table, All fields, individual tranche editors and structure dialog; green/yellow mode toggle, separate Save now in manual mode, deferred pricing entry review and visible failure/retry. 752 tests passed; signed-in desktop/1111px checks with intercepted writes verified mode switching, saving, reload and on-demand Deal Checker. No real Sasol terms changed or messages sent; permissions and publication approvals preserved.
 - [x] Co-Pilot Escape closes only the top-bar panel, retaining Sasol’s active Bookbuilding screen and draft. Nested draft closes first; 5 tests and signed-in desktop/1065px checks passed.
 - [x] Deleted Sasol’s 28 Co-Pilot conversation messages at Karl’s request; retained its proposals, commands, execution history and deal terms.
 - [x] Manual Sales Blast includes Sasol tranches A–E after loading; untouched drafts follow incoming data, typed/empty drafts remain preserved. 32 relevant tests and signed-in desktop/931px editing, exact copy, mode switching, Bookbuilding and separate Send update checks passed; no terms saved or messages sent.

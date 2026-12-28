@@ -1,4 +1,6 @@
 import { FieldStatusProvider, FieldStatusSummary } from './FieldStatusContext';
+import { DeferredEntryReview, useDealAutoSave } from '@/hooks/useDealAutoSave';
+import SaveModeControl from './SaveModeControl';
 import { useAnalyticsResult } from '@/hooks/useTrancheAnalytics';
 import { analyticsOverlay, withCalculated } from '@/lib/analytics';
 import { fieldRecord, transitionField, confirmExpected, withExpected, type FieldStatus } from '@/lib/fieldStatus';
@@ -26,7 +28,7 @@ import { useEdgarRecordsForDeal, storedFillProposals } from '@/lib/edgarStored';
  */
 import { uploadDealDocument } from '@/lib/dealDocuments';
 import { readDocumentTerms, documentProposals } from '@/lib/documentIntake';
-import { useEffect, useImperativeHandle, useMemo, useRef, useState, type RefObject } from 'react';
+import { useContext, useEffect, useImperativeHandle, useMemo, useRef, useState, type RefObject } from 'react';
 import {
   Check, ChevronDown, ChevronRight,
   Plus, Save, Search, Trash2, X,
@@ -424,12 +426,11 @@ export default function TermSheetFill({
   // ── save ────────────────────────────────────────────────────────────────────
 
   const save = async () => {
-    if (guard.blocked) return;
-    if (!canEdit) return;
+    if (guard.blocked || !canEdit) return false;
     const next = clone(wx(state));
     refreshAuto(next);
     try { await onSave({ ...bdtToDealCache(next), bdtState: next }); }
-    catch(e) { toast.error(`Could not save DTS: ${(e as Error).message}`); return; }
+    catch(e) { toast.error(`Could not save DTS: ${(e as Error).message}`); return false; }
     setState(next);
     // Immutable per-stage history row, so earlier stages can be revisited.
     (async () => {
@@ -445,8 +446,11 @@ export default function TermSheetFill({
       if (!error) loadSnaps();
     })();
     setDirty(false);
-    toast.success('Digital Term Sheet saved');
+    if (!autosave.automatic) toast.success('Digital Term Sheet saved');
+    return true;
   };
+  const autosave = useDealAutoSave({ dealId: deal.id, dirty, fingerprint: JSON.stringify(liveState),
+    canEdit: canEdit && !guard.blocked, save });
 
   // ── field filtering ─────────────────────────────────────────────────────────
 
@@ -472,7 +476,9 @@ export default function TermSheetFill({
 
   return (
     <FieldStatusProvider state={displayed(state)} analytics={viewSnap ? undefined : analyticsOverlay(state, analytics)} confirm={p => { if (!canEdit || !canEditField(p)) return; setState(s=>confirmExpected(wx(s),p,actor)); setDirty(true); }}>
+    <DeferredEntryReview.Provider value={true}>
     <EntryGuard value={guard.report}>
+    <fieldset disabled={autosave.saving} className="min-w-0">
     <div className="space-y-5">
       {requestedStage && snapsLoaded && viewStage !== null && !viewSnap && (
         <p role="status" className="text-xs text-primary">No saved record for {stageLabel(requestedStage)}. Showing current terms; no historical values have been created.</p>
@@ -529,9 +535,7 @@ export default function TermSheetFill({
         )}
         <div className="flex flex-wrap items-center justify-end gap-4">
           {canEdit && (
-            <Button size="sm" onClick={save} disabled={!dirty || guard.blocked}>
-              <Save className="h-4 w-4 mr-1" /> {dirty ? 'Save term sheet' : 'Saved'}
-            </Button>
+            <SaveModeControl control={autosave} dirty={dirty} />
           )}
         </div>
 
@@ -547,6 +551,7 @@ export default function TermSheetFill({
             value={query}
             onChange={e => setQuery(e.target.value)}
             placeholder="Search all term sheet fields..."
+            aria-label="Search term sheet fields"
             className="h-9 pl-8 text-sm"
           />
         </div>
@@ -744,7 +749,9 @@ export default function TermSheetFill({
       </div>
 
     </div>
+    </fieldset>
     </EntryGuard>
+    </DeferredEntryReview.Provider>
     </FieldStatusProvider>
   );
 }
@@ -761,12 +768,13 @@ interface GroupProps {
 }
 
 function GroupEditor({ g, rows, canEdit, onChange }: GroupProps) {
+  const deferred = useContext(DeferredEntryReview);
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const def = (GROUPS as any)[g];
   if (!def) return null;
 
   const setCell = (i: number, key: string, v: unknown) => {
-    if(rows[i]?.[key] && rows[i][key] !== v && !window.confirm(`Change confirmed ${key}? This change will be logged when saved.`))return;
+    if(!deferred && rows[i]?.[key] && rows[i][key] !== v && !window.confirm(`Change confirmed ${key}? This change will be logged when saved.`))return;
     onChange(list => list.map((r, n) => (n === i ? { ...r, [key]: v } : r)));
   };
 

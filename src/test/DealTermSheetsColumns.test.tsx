@@ -60,9 +60,13 @@ const workspace = (table?: DealWorkspace['table'], bValues: Record<string, unkno
 const show = (ws: DealWorkspace, props: { canEdit?: boolean; canEditField?: (p: string) => boolean; f?: Record<string, string> } = {}) => {
   database.workspace = ws;
   const deal = { id: 'deal-columns', stage: 'Priced', bdtState: state(props.f), dealWorkspace: ws, issuerName: 'Acme SA', currency: 'USD', size: '500m', tenor: '5Y', interestType: 'FIXED' } as unknown as Deal;
-  return render(<QueryClientProvider client={new QueryClient()}><TooltipProvider delayDuration={0}>
+  const view = render(<QueryClientProvider client={new QueryClient()}><TooltipProvider delayDuration={0}>
     <DealTermSheets deal={deal} canEdit={props.canEdit ?? true} canEditField={props.canEditField} selected={0} onSelect={() => {}} onOpenAllFields={() => {}} />
   </TooltipProvider></QueryClientProvider>);
+  // These tests exercise explicit saves/cancellation; automatic mode has its own coverage.
+  const auto = screen.queryByRole('button', { name: 'Auto Save' });
+  if (auto) fireEvent.click(auto);
+  return view;
 };
 const headers = () => screen.getAllByRole('columnheader').map(h => h.textContent);
 const THREE = { columns: [P.issuePrice, P.reofferYield, P.maturityDate] };
@@ -82,7 +86,7 @@ describe('Deal term sheets added columns', () => {
   it('does not materialize the default layout when a value is saved', async () => {
     show(workspace());
     fireEvent.change(screen.getByLabelText('Tranche A Issue price'), { target: { value: '99.5' } });
-    fireEvent.click(screen.getByRole('button', { name: /^Save$/ }));
+    fireEvent.click(screen.getByRole('button', { name: 'Save now' }));
     await waitFor(() => expect(database.writes).toBe(1));
     expect(database.update.deal_workspace.table).toBeUndefined();
     expect(database.update.bdt_state.f[P.issuePrice]).toBe('99.5');
@@ -92,7 +96,7 @@ describe('Deal term sheets added columns', () => {
     show(workspace());
     fireEvent.click(screen.getByRole('button', { name: 'Add field' }));
     fireEvent.click(screen.getByRole('option', { name: /^Maturity date$/ }));
-    fireEvent.click(screen.getByRole('button', { name: /^Save$/ }));
+    fireEvent.click(screen.getByRole('button', { name: 'Save now' }));
     await waitFor(() => expect(database.writes).toBe(1));
     expect(database.update.deal_workspace.table.columns).toEqual([P.issuePrice, P.reofferYield, P.maturityDate]);
   });
@@ -137,7 +141,7 @@ describe('Deal term sheets added columns', () => {
     fireEvent.change(screen.getByLabelText('Tranche A Issue price'), { target: { value: '99.5' } });
     fireEvent.change(screen.getByLabelText('Tranche B Issue price'), { target: { value: '99.1' } });
     expect(screen.getByLabelText('Tranche C Issue price')).toHaveValue(null); // typing in A or B never fills C
-    fireEvent.click(screen.getByRole('button', { name: /^Save$/ }));
+    fireEvent.click(screen.getByRole('button', { name: 'Save now' }));
     await waitFor(() => expect(database.writes).toBe(1));
 
     expect(database.update.bdt_state.f[P.issuePrice]).toBe('99.5');             // Tranche A: the main term sheet, as in All fields
@@ -198,7 +202,7 @@ describe('Deal term sheets added columns', () => {
     expect(headers().slice(6, 8)).toEqual(['Issue price', 'Reoffer yield']);
     expect(screen.getByLabelText('Tranche A Issue price')).toBeInTheDocument();
     expect(screen.getByLabelText('Tranche A Reoffer yield')).toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { name: /^Save$/ }));
+    fireEvent.click(screen.getByRole('button', { name: 'Save now' }));
     await waitFor(() => expect(database.writes).toBe(1));
     const saved = database.update.deal_workspace as DealWorkspace;
     expect(saved.table).toEqual({ columns: THREE.columns, frozen: 1 });
@@ -254,7 +258,7 @@ describe('Deal term sheets added columns', () => {
       for (let i = 0; i < 4; i++) fireEvent.keyDown(line(), { key: 'ArrowRight' });
       expect(line()).toHaveAttribute('aria-valuenow', '2'); // one full field still scrolls at this width
       expect(line()).toHaveAttribute('aria-valuetext', 'Frozen up to Reoffer yield');
-      fireEvent.click(screen.getByRole('button', { name: /^Save$/ }));
+      fireEvent.click(screen.getByRole('button', { name: 'Save now' }));
       await waitFor(() => expect(database.writes).toBe(1));
       expect(database.update.deal_workspace.table).toEqual({ ...FIVE, frozen: 2 });
       w.mockRestore();
@@ -285,7 +289,7 @@ describe('Deal term sheets added columns', () => {
       const w = wide(); show(workspace({ ...FIVE, frozen: 4 }));
       expect(frozenHeads()).toBe(2);
       fireEvent.change(screen.getByLabelText('Tranche B Tenor'), { target: { value: '8Y' } });
-      fireEvent.click(screen.getByRole('button', { name: /^Save$/ }));
+      fireEvent.click(screen.getByRole('button', { name: 'Save now' }));
       await waitFor(() => expect(database.writes).toBe(1));
       expect(database.update.deal_workspace.table.frozen).toBe(4);
       w.mockRestore();
@@ -310,15 +314,14 @@ describe('Deal term sheets added columns', () => {
     const law = () => ['A', 'B', 'C'].map(l => screen.getByLabelText(`Tranche ${l} Governing law, whole deal`).textContent);
     expect(law()).toEqual(['English', 'English', 'English']);
     fireEvent.change(screen.getByLabelText('Tranche B Settle, whole deal'), { target: { value: 't+5' } });
-    expect(screen.getByLabelText('Tranche A Settle, whole deal')).toHaveValue('');
-    fireEvent.click(screen.getByRole('button', { name: 'Use T+5' }));
-    for (const l of ['A', 'B', 'C']) expect(screen.getByLabelText(`Tranche ${l} Settle, whole deal`)).toHaveValue('T+5');
+    for (const l of ['A', 'B', 'C']) expect(screen.getByLabelText(`Tranche ${l} Settle, whole deal`)).toHaveValue('t+5');
+    expect(screen.queryByRole('button', { name: 'Use T+5' })).toBeNull();
     fireEvent.keyDown(screen.getByLabelText('Tranche C Governing law, whole deal'), { key: 'Enter' });
     fireEvent.click(screen.getByRole('option', { name: 'German' }));
     expect(law()).toEqual(['German', 'German', 'German']);
-    fireEvent.click(screen.getByRole('button', { name: /^Save$/ }));
+    fireEvent.click(screen.getByRole('button', { name: 'Save now' }));
     await waitFor(() => expect(database.writes).toBe(1));
-    expect(database.update.bdt_state.f).toMatchObject({ [P.governingLaw]: 'DE', 'x:settlementBasis': 'T+5' });
+    expect(database.update.bdt_state.f).toMatchObject({ [P.governingLaw]: 'DE', 'x:settlementBasis': 't+5' });
     expect(database.update.governing_law).toBe('GERMAN_LAW');
     expect('bookrunners' in database.update).toBe(false);
     expect(database.update.deal_workspace.tranches.every((t: { values: object }) => !(P.governingLaw in t.values))).toBe(true);
@@ -332,7 +335,7 @@ describe('Deal term sheets added columns', () => {
     expect(screen.getByRole('button', { name: 'Remove Bank A' })).toBeDisabled(); // at least one remains
     fireEvent.keyDown(document.activeElement ?? document.body, { key: 'Escape' });
     for (const l of ['A', 'B', 'C']) expect(screen.getByLabelText(`Tranche ${l} Bookrunners, whole deal`)).toHaveTextContent('Bank A');
-    fireEvent.click(await screen.findByRole('button', { name: /^Save$/ }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Save now' }));
     await waitFor(() => expect(database.writes).toBe(1));
     expect(database.update.bookrunners).toEqual([{ name: 'Bank A', role: 'active', isGlobalCoordinator: false }]);
   });

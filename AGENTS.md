@@ -40,3 +40,4 @@
 - Old calendar/tenor/yield checks, suggestMaturity, checkCalendar run until the one switch ANALYTICS_AUTHORITATIVE (_shared/analytics-switch.ts, default off) is on.
 - Tranche rows and one amount/currency/rate sync for table, structure, panel and EDGAR: src/lib/trancheRows.ts.
 - Regulatory capital ticks: deal_regcap_confirmations via set_regcap_confirmation only (who/when/audit server-side), never deal_workspace — table Save must not overwrite them.
+- Deal-term editors share useDealAutoSave and SaveModeControl: one per-deal session mode, serialized debounced writes and visible failure/retry; DeferredEntryReview keeps pricing text for Deal Checker without bypassing permissions or publication approval.

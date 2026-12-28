@@ -63,11 +63,12 @@ describe('Deal term sheets table save', () => {
     const onSaved = (event: Event) => { saved = (event as CustomEvent<DtsSavedDetail>).detail; };
     window.addEventListener(DTS_SAVED_EVENT, onSaved);
     render(<QueryClientProvider client={new QueryClient()}><TooltipProvider delayDuration={0}><DealTermSheets deal={deal} canEdit selected={0} onSelect={() => {}} onOpenAllFields={() => {}} /></TooltipProvider></QueryClientProvider>);
+    fireEvent.click(screen.getByRole('button', { name: 'Auto Save' }));
 
     fireEvent.change(screen.getByLabelText('Tranche A Amount'), { target: { value: '650m' } });
     fireEvent.change(screen.getByLabelText('Tranche A Rate type'), { target: { value: 'FRN' } });
     fireEvent.change(screen.getByLabelText('Tranche C Amount'), { target: { value: '350m' } });
-    fireEvent.click(screen.getByRole('button', { name: /^Save$/ }));
+    fireEvent.click(screen.getByRole('button', { name: 'Save now' }));
 
     await waitFor(() => expect(saved).toBeDefined());
     expect(database.update).toMatchObject({
@@ -156,6 +157,8 @@ describe('shared Aggregate Total editor', () => {
     const deal = { id: 'aggregate-test', stage: 'Priced', bdtState: state(), dealWorkspace: ws, issuerName: 'Acme SA', currency: 'USD', size: '500m', tenor: '5Y', interestType: 'FIXED' } as unknown as Deal;
     const view = render(<QueryClientProvider client={new QueryClient()}><TooltipProvider><DealTermSheets deal={deal} canEdit={canEdit} selected={0} onSelect={() => {}} onOpenAllFields={() => {}} /></TooltipProvider></QueryClientProvider>);
     if (canEdit) await waitFor(() => expect(screen.getByLabelText('Aggregate Total (USD Equiv.)')).toHaveValue(String(ws.aggregateUsd ?? '')));
+    const auto = screen.queryByRole('button', { name: 'Auto Save' });
+    if (auto) fireEvent.click(auto);
     return { ...view, ws };
   };
   const header = () => screen.getByLabelText('Aggregate Total (USD Equiv.)');
@@ -170,7 +173,7 @@ describe('shared Aggregate Total editor', () => {
     type(header(), '2bn');
     expect(database.writes).toBe(0);
     expect(screen.getByTestId('aggregate-total')).toHaveTextContent('tranches ~USD 1bn');
-    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Save now' }));
     await waitFor(() => expect(database.workspace).toEqual({ ...ws, aggregateUsd: 2e9 }));
     expect((database.update as any).bdt_state).toEqual(state());
     expect((database.update as any).ipt).toBeNull();
@@ -186,7 +189,7 @@ describe('shared Aggregate Total editor', () => {
     const dialog = openDialog();
     type(dialog.getByLabelText('Aggregate Total (USD Equiv.)'), '750m');
     expect(database.writes).toBe(0);
-    fireEvent.click(dialog.getByRole('button', { name: 'Save structure' }));
+    fireEvent.click(dialog.getByRole('button', { name: 'Save now' }));
     await waitFor(() => expect(header()).toHaveValue('750000000'));
     unmount();
     await mount(true, database.workspace as DealWorkspace);
@@ -196,7 +199,7 @@ describe('shared Aggregate Total editor', () => {
   it('Cancel restores the saved amount and discards invalid text', async () => {
     await mount();
     type(header(), '2billion');
-    expect(screen.getByRole('button', { name: 'Save' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Save now' })).toBeDisabled();
     fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
     expect(header()).toHaveValue('1500000000');
     expect(screen.queryByText(/Did you mean/)).not.toBeInTheDocument();
@@ -205,7 +208,7 @@ describe('shared Aggregate Total editor', () => {
 
   it('clearing saves null and leaves only the calculated aggregate', async () => {
     await mount(); type(header(), '');
-    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Save now' }));
     await waitFor(() => expect((database.workspace as DealWorkspace).aggregateUsd).toBeNull());
     expect(screen.getByTestId('aggregate-total')).toHaveTextContent('~USD 1bn (indicative)');
     expect(screen.getByTestId('aggregate-total')).not.toHaveTextContent('(entered)');
@@ -216,7 +219,7 @@ describe('shared Aggregate Total editor', () => {
     await mount();
     const scope = place === 'dialog' ? openDialog() : screen;
     const field = scope.getByLabelText('Aggregate Total (USD Equiv.)');
-    const saveName = place === 'dialog' ? 'Save structure' : 'Save';
+    const saveName = 'Save now';
     type(field, '2billion');
     expect(field).toHaveValue('2billion');
     expect(scope.getByText('Did you mean 2bn (USD 2,000,000,000)?')).toBeInTheDocument();
@@ -236,7 +239,7 @@ describe('shared Aggregate Total editor', () => {
   it.each(['header', 'dialog'])('%s keeps tidy-up non-blocking and stores the identical value with or without clicking', async place => {
     await mount(); const scope = place === 'dialog' ? openDialog() : screen;
     const field = scope.getByLabelText('Aggregate Total (USD Equiv.)');
-    const saveName = place === 'dialog' ? 'Save structure' : 'Save';
+    const saveName = 'Save now';
     type(field, '2b n');
     expect(scope.getByText('Saving as 2bn (USD 2,000,000,000)')).toBeInTheDocument();
     expect(scope.getByRole('button', { name: saveName })).toBeEnabled();
@@ -254,12 +257,12 @@ describe('shared Aggregate Total editor', () => {
     await mount(); type(header(), '1.2.3bn');
     expect(screen.getByText('Not a valid amount')).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /^Use / })).not.toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Save' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Save now' })).toBeDisabled();
     type(header(), '2bn'); database.fail = true;
-    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Save now' }));
     await waitFor(() => expect(header()).toHaveValue('2bn'));
     expect(database.writes).toBe(0);
-    expect(screen.getByText('Unsaved changes')).toBeInTheDocument();
+    await waitFor(() => expect(screen.getByText('Not saved — retry')).toBeInTheDocument());
   });
 
   it('preserves legacy dialog initialization without inventing a header amount', async () => {
@@ -271,7 +274,7 @@ describe('shared Aggregate Total editor', () => {
   it('Save clears the unsaved bar for shorthand with an unchanged numeric value', async () => {
     await mount(true, { ...workspace(), aggregateUsd: 2e9 });
     type(header(), '2b n');
-    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Save now' }));
     await waitFor(() => expect(header()).toHaveValue('2000000000'));
     expect(screen.queryByText('Unsaved changes')).not.toBeInTheDocument();
     expect((database.workspace as DealWorkspace).aggregateUsd).toBe(2e9);

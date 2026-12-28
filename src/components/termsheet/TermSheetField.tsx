@@ -13,6 +13,7 @@ import { Switch } from '@/components/ui/switch';
 import { E } from '@/lib/termsheet/index.js';
 import PricingEntryInput from './PricingEntryField';
 import { PRICING_ENTRY } from '@/lib/pricingEntry';
+import { DeferredEntryReview } from '@/hooks/useDealAutoSave';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 export type FieldDef = any;
@@ -39,10 +40,12 @@ interface Props {
 }
 
 export default function TermSheetField({ fd, value, onChange, disabled, required, invalid, proposed }: Props) {
+  const deferred = useContext(DeferredEntryReview);
+  if (deferred) invalid = null;
   const unlocked = useRef(false);
   const context = useContext(FieldStatusContext);
   const record = context ? fieldRecord(context.state, fd.p, context.tranche) : null;
-  const update = (v: string) => { if (record?.status === 'set' && value && v !== value && !unlocked.current && !window.confirm(`Change confirmed ${fd.l}? This change will be logged when saved.`)) return false; unlocked.current=true; onChange(v); return true; };
+  const update = (v: string) => { if (!deferred && record?.status === 'set' && value && v !== value && !unlocked.current && !window.confirm(`Change confirmed ${fd.l}? This change will be logged when saved.`)) return false; unlocked.current=true; onChange(v); return true; };
   const id = `f-${fd.p}`;
   const auto = !!fd.auto || !!fd.fixed;
   const ro = disabled || auto;

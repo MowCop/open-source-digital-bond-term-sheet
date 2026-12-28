@@ -1,4 +1,6 @@
 import './DealTermSheets.css';
+import { DeferredEntryReview, useDealAutoSave } from '@/hooks/useDealAutoSave';
+import SaveModeControl from './SaveModeControl';
 import AggregateAmountField from './AggregateAmountField';
 import { EntryGuard, useEntryGuard } from './PricingEntryField';
 import { checkAggregateAmount } from '@/lib/aggregateAmount';
@@ -125,7 +127,7 @@ export default function DealTermSheets({ deal, canEdit, canEditField, onOpenAllF
   const discard = () => { setD(ws); setDraftState(savedState); setAggregateText(String(ws.aggregateUsd ?? '')); setResetKey(k => k + 1); };
   useEffect(() => { setD(ws); setAggregateText(String(ws.aggregateUsd ?? '')); setResetKey(k => k + 1); }, [ws]);
   useEffect(() => { setDraftState(savedState); }, [savedState]);
-  const dirty = d !== ws || draftState !== savedState || aggregateText !== String(ws.aggregateUsd ?? '') || guard.blocked; // a rejected entry still offers Cancel
+  const dirty = JSON.stringify(d) !== JSON.stringify(ws) || JSON.stringify(draftState) !== JSON.stringify(savedState) || aggregateText !== String(ws.aggregateUsd ?? '') || guard.blocked;
   const canEditGuidance = canEdit && (!canEditField || [P.ipt, P.guidance, P.spreadSet].every(canEditField));
   // Typed IPT / guidance shows in the live Message straight away, each on its own tranche.
   useEffect(() => { setMsgDraft(deal.id, 'structure', dirty ? talkDraft(savedState, ws, draftState, d) : null); }, [deal.id, dirty, savedState, ws, draftState, d]);
@@ -282,7 +284,7 @@ export default function DealTermSheets({ deal, canEdit, canEditField, onOpenAllF
     dropItem(gi, ii);
   };
 
-  const save = async (next: DealWorkspace, state: BdtState) => {
+  const save = async (next: DealWorkspace, state: BdtState, quiet = false) => {
     let syncedWs = next;
     let syncedState = state;
     // An aggregate-only edit must not normalize unrelated tranche terms.
@@ -308,8 +310,10 @@ export default function DealTermSheets({ deal, canEdit, canEditField, onOpenAllF
     const { data: saved, error } = await supabase.from('deals').update({ ...listed, deal_workspace: syncedWs as never, bdt_state: syncedState as never, ipt: syncedState.f[P.ipt] || null, guidance: syncedState.f[P.guidance] || null }).eq('id', deal.id).select('bdt_state').single();
     if (error) { toast.error(`Could not save deal structure: ${error.message}`); return false; }
     // The save decides each entry's final status; announce the stored record, not the draft.
-    setWs(syncedWs); setD(syncedWs); setAggregateText(String(syncedWs.aggregateUsd ?? '')); emitDtsSaved({ dealId: deal.id, ws: syncedWs, state: (saved?.bdt_state as unknown as BdtState | null) ?? syncedState }); window.dispatchEvent(new Event('vdr:copilot-approved')); toast.success('Deal structure saved'); return true;
+    setWs(syncedWs); setD(syncedWs); setDraftState(savedState); setAggregateText(String(syncedWs.aggregateUsd ?? '')); emitDtsSaved({ dealId: deal.id, ws: syncedWs, state: (saved?.bdt_state as unknown as BdtState | null) ?? syncedState }); window.dispatchEvent(new Event('vdr:copilot-approved')); if (!quiet) toast.success('Deal structure saved'); return true;
   };
+  const autosave = useDealAutoSave({ dealId: deal.id, dirty, fingerprint: JSON.stringify([d, draftState, aggregateText]),
+    canEdit: canEdit && !aggregateInvalid && !editing && !expanded && !popped, save: () => save(d, draftState, autosave.automatic) });
 
   const tableWidth = BASE_WIDTH + shownColumns.length * fieldWidth + (!slot.length ? fieldWidth : 0) + END_WIDTH + tailWidth;
   // The 2px freeze line sits on the right edge of the last frozen column.
@@ -317,6 +321,8 @@ export default function DealTermSheets({ deal, canEdit, canEditField, onOpenAllF
   const dealTag = <span className="tranche-deal-tag">Deal</span>;
 
   return (
+    <DeferredEntryReview.Provider value={true}>
+    <fieldset disabled={autosave.saving} className="min-w-0">
     <div className="space-y-4">
       <div className="tranche-card">
       <div className="tranche-card-header">
@@ -475,11 +481,10 @@ export default function DealTermSheets({ deal, canEdit, canEditField, onOpenAllF
       {canEdit && (
         <div className="flex flex-wrap items-center gap-2">
           <Button type="button" size="sm" variant="outline" className="border-dashed border-[#3A4A68] text-[#F2C14E] bg-transparent" disabled={d.tranches.length >= 10} onClick={() => setD(cur => addTranche(cur))}><Plus className="h-3.5 w-3.5 mr-1" />Add tranche</Button>
-          {dirty && <div className="ml-auto flex items-center gap-2">
-            <span className="text-xs text-muted-foreground">Unsaved changes</span>
-            <Button size="sm" variant="outline" onClick={discard}>Cancel</Button>
-            <Button size="sm" disabled={aggregateInvalid} onClick={() => { if (!aggregateInvalid) void save(d, draftState); }}>Save</Button>
-          </div>}
+          <div className="ml-auto flex items-center gap-2">
+            {dirty && !autosave.automatic && <Button size="sm" variant="outline" onClick={discard}>Cancel</Button>}
+            <SaveModeControl control={autosave} dirty={dirty} />
+          </div>
         </div>
       )}
 
@@ -498,12 +503,14 @@ export default function DealTermSheets({ deal, canEdit, canEditField, onOpenAllF
         </Dialog>
       ); })()}
 
-      {editing && <StructureDialog dealId={deal.id} ws={d} state={draftState} canEditGuidance={canEditGuidance} onClose={() => setEditing(false)} onSave={async (n, state) => { if (await save(n, state)) setEditing(false); }} />}
+      {editing && <StructureDialog dealId={deal.id} ws={d} state={draftState} canEditGuidance={canEditGuidance} onClose={() => setEditing(false)} onSave={(n, s) => save(n, s, true)} />}
     </div>
+    </fieldset>
+    </DeferredEntryReview.Provider>
   );
 }
 
-function StructureDialog({ dealId, ws, state, canEditGuidance, onClose, onSave }: { dealId: string; ws: DealWorkspace; state: BdtState; canEditGuidance: boolean; onClose: () => void; onSave: (w: DealWorkspace, state: BdtState) => void }) {
+function StructureDialog({ dealId, ws, state, canEditGuidance, onClose, onSave }: { dealId: string; ws: DealWorkspace; state: BdtState; canEditGuidance: boolean; onClose: () => void; onSave: (w: DealWorkspace, state: BdtState) => Promise<boolean> }) {
   const [draftState, setDraftState] = useState(state);
   const [d, setD] = useState<DealWorkspace>(() => {
     const draft = structuredClone(ws);
@@ -517,10 +524,15 @@ function StructureDialog({ dealId, ws, state, canEditGuidance, onClose, onSave }
   useEffect(() => () => setMsgDraft(dealId, 'structure-dialog', null), [dealId]);
   const ccys = [...new Set(d.tranches.map(t => t.currency).filter(Boolean))];
   const usd = usdEquivalent(d);
+  const fingerprint = JSON.stringify([d, draftState, aggregateText]);
+  const [savedFingerprint, setSavedFingerprint] = useState(fingerprint);
+  const autosave = useDealAutoSave({ dealId, dirty: fingerprint !== savedFingerprint, fingerprint,
+    canEdit: !aggregateInvalid, save: async () => { if (!await onSave(d, draftState)) return false; setSavedFingerprint(fingerprint); if (!autosave.automatic) onClose(); return true; } });
 
   return (
     <Dialog open onOpenChange={o => !o && onClose()}>
       <DialogContent className="max-w-5xl max-h-[85vh] overflow-y-auto">
+        <fieldset disabled={autosave.saving} className="min-w-0 space-y-4">
         <DialogHeader className="sm:flex-row sm:items-center sm:justify-between gap-3 sm:space-y-0 pr-6">
           <DialogTitle>Deal structure</DialogTitle>
           <AggregateAmountField text={aggregateText} onChange={(text, result) => {
@@ -562,8 +574,9 @@ function StructureDialog({ dealId, ws, state, canEditGuidance, onClose, onSave }
         </div>
         <DialogFooter>
           <Button variant="outline" onClick={onClose}>Cancel</Button>
-          <Button disabled={aggregateInvalid} onClick={() => { if (!aggregateInvalid) onSave(d, draftState); }}>Save structure</Button>
+          <SaveModeControl control={autosave} dirty={fingerprint !== savedFingerprint} />
         </DialogFooter>
+        </fieldset>
       </DialogContent>
     </Dialog>
   );
