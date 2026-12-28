@@ -20,9 +20,14 @@ import LiveMsgPanel from './LiveMsgPanel';
 import AiModelPicker from './AiModelPicker';
 import { toast } from 'sonner';
 import { useNavigate } from 'react-router-dom';
+import { createPortal } from 'react-dom';
+import { useCopilotFocus } from '@/lib/copilot/focus';
 
 export default function DealPhaseWorkspace({deal,phase,children,intake,ws,dirty,onSend,canSend,onEditorOpen,documents,documentDrop}: {documents?:ReactNode;documentDrop?:ReactNode;deal:Deal;phase:DealPhase;children:ReactNode;intake:ReactNode;ws:DealWorkspace|null;dirty:boolean;onSend:()=>void;canSend:boolean;onEditorOpen:(tab?:string)=>void}) {
   const {authUser,roles,isAdmin}=useAuth(),{currentUser}=useApp(),navigate=useNavigate();
+  const focus = useCopilotFocus();
+  const [actionsSlot, setActionsSlot] = useState<HTMLElement | null>(null);
+  useEffect(() => { setActionsSlot(document.getElementById('deal-actions-slot')); }, []);
   const {team,error,reload}=useDealTeam(deal.id);
   const {sends,loading:sendsLoading}=useDealSends(deal.id);
   const [full,setFull]=useState(false),[message,setMessage]=useState(true),[mobile,setMobile]=useState<WorkspaceTab>(()=>defaultWorkspaceTab(phase)),[active,setActive]=useState<WorkspaceTab>(()=>defaultWorkspaceTab(phase)),[assign,setAssign]=useState(false),[people,setPeople]=useState<{user_id:string;name:string}[]>([]),[person,setPerson]=useState(''),[actor,setActor]=useState<ActorRole>('dcm'),[busy,setBusy]=useState(false);
@@ -37,10 +42,10 @@ export default function DealPhaseWorkspace({deal,phase,children,intake,ws,dirty,
   return <section className="space-y-3 min-w-0" aria-label="Deal phase workspace">
     {error&&<p role="alert" className="text-destructive text-sm">{error}</p>}
     {phase==='setup'&&<div className="flex items-center gap-2 text-xs text-muted-foreground">{dirty&&<span className="text-warning">Unsaved terms</span>}</div>}
-    <header className="flex flex-wrap items-center gap-2 border-b border-border pb-2"><FieldStatusSummary state={st}/><div id={`checker-slot-${deal.id}`} className="flex min-w-0 flex-1 justify-center has-[[data-checker-open=true]]:order-last has-[[data-checker-open=true]]:basis-full"/><div className="ml-auto flex flex-wrap gap-2">{canSend&&phase!=='closed'&&<Button size="sm" onClick={onSend}>Send update</Button>}
+    {actionsSlot && focus?.kind === 'deal' && focus.dealId === deal.id && createPortal(<>{canSend&&phase!=='closed'&&<Button size="sm" onClick={onSend}>Send update</Button>}
         <DropdownMenu><DropdownMenuTrigger asChild><Button size="sm" variant="ghost" aria-label="More deal tools"><MoreHorizontal className="h-4 w-4"/>More</Button></DropdownMenuTrigger><DropdownMenuContent align="end"><DropdownMenuItem onSelect={()=>navigate('/bond-console')}>Bond Console</DropdownMenuItem><DropdownMenuItem onSelect={()=>navigate('/audit-log')}>Audit log</DropdownMenuItem><DropdownMenuItem onSelect={()=>openEditor()}>Full DTS & exports</DropdownMenuItem>{isAdmin&&<DropdownMenuItem onSelect={()=>setAssign(true)}>Manage deal team</DropdownMenuItem>}<div className="p-2"><AiModelPicker/></div></DropdownMenuContent></DropdownMenu>
-      </div>
-    </header>
+      </>, actionsSlot)}
+    <header className="flex flex-wrap items-center gap-2 border-b border-border pb-2"><FieldStatusSummary state={st}/><div id={`checker-slot-${deal.id}`} className="flex min-w-0 flex-1 justify-center has-[[data-checker-open=true]]:order-last has-[[data-checker-open=true]]:basis-full"/></header>
     <nav className="grid grid-cols-1 overflow-hidden rounded-xl border border-[#1E2A40] bg-[#111A2C] sm:grid-cols-3" aria-label="Workspace tabs">{WORKSPACE_TABS.map((t,i)=><button type="button" key={t} aria-pressed={active===t} onClick={()=>{setActive(t);setMobile(t);if(t==='dts')onEditorOpen('sheets');}} className={`min-h-11 border-[#1E2A40] px-5 py-4 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#F2C14E] ${i<WORKSPACE_TABS.length-1?'border-b sm:border-b-0 sm:border-r':''} ${active===t?'bg-[#16213A] shadow-[inset_0_-2px_0_#F2C14E]':'bg-transparent hover:bg-[#16213A]/50'}`}>
       <span className="block text-xs font-bold uppercase tracking-[0.06em] text-[#8A97AD]">{t==='docs'?'DOCUMENTS / SET UP':t==='dts'?'BOOKBUILDING':'SALES BLASTS / UPDATES'}</span>
       <span className="mt-1 block text-[15px] font-semibold text-[#E8EDF5]">{t==='docs'?'Pre-Deal Announcement':t==='dts'?'Post Deal Announcement – Live Terms':sendsLoading?<span className="text-muted-foreground" aria-label="Loading last sent time">…</span>:lastSentText(sends)}</span>

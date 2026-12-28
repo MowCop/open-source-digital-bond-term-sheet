@@ -1,5 +1,5 @@
 import { Link, useLocation, useNavigate } from 'react-router-dom';
-import { FileText, Bell as BellIcon, Shield, ClipboardList, Bell, ChevronDown, Users, PenSquare, Inbox, LogOut, Settings, Menu, Sparkles, Bot, PanelLeftClose, PanelLeftOpen } from 'lucide-react';
+import { FileText, Bell as BellIcon, Shield, ClipboardList, Bell, ChevronDown, User, Users, PenSquare, Inbox, LogOut, Settings, Menu, Sparkles, Bot, PanelLeftClose, PanelLeftOpen } from 'lucide-react';
 import { useState } from 'react';
 import { useApp, resetDemoData } from '@/context/AppContext';
 import CopilotFocusHost from '@/components/CopilotFocusHost';
@@ -131,7 +131,7 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
       </aside>
       {/* Main */}
       <div className="min-w-0 flex-1 flex flex-col overflow-hidden">
-        <header className={`relative z-40 h-16 border-b border-[#1E2A40] grid grid-cols-[minmax(0,1fr)_minmax(0,2fr)_minmax(0,1fr)] items-center gap-2 px-2 sm:px-4 bg-[#0E1626] shrink-0 ${navOpen ? '' : 'md:pl-12'}`}>
+        <header aria-label="App toolbar" className={`relative z-40 min-h-16 border-b border-[#1E2A40] grid grid-cols-[minmax(0,1fr)_auto] sm:grid-cols-[minmax(0,1fr)_minmax(0,2fr)_auto] items-center gap-2 px-2 sm:px-4 bg-[#0E1626] shrink-0 ${navOpen ? '' : 'md:pl-12'}`}>
           <div className="flex min-w-0 items-center gap-2">
           <Sheet open={mobileMenuOpen} onOpenChange={setMobileMenuOpen}>
             <SheetTrigger asChild>
@@ -180,7 +180,13 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
           </Sheet>
             <GlobalSearch />
           </div>
-          <div className="min-w-0 flex items-center justify-center gap-3">
+          <div className="min-w-0 flex items-center justify-center gap-1 sm:gap-2">
+            <button type="button" onClick={handleBellClick}
+              className="relative inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-md hover:bg-accent/50 transition-colors"
+              title={hasChatInvite ? 'Pending chat invite — open My Deal Chats' : 'Notifications'} aria-label="Notifications">
+              <Bell className={`h-5 w-5 ${hasChatInvite ? 'text-primary animate-pulse' : 'text-[#8A97AD]'}`} />
+              {unreadCount > 0 && <Badge className="absolute top-1 right-1 h-4 w-4 p-0 flex items-center justify-center text-[10px] bg-destructive">{unreadCount}</Badge>}
+            </button>
             <CopilotLauncher focus={copilotFocusLabel} align="center">
               <div id="copilot-slot" className="peer min-w-0 empty:hidden"><CopilotFocusHost /></div>
               {/* General mode whenever nothing is focused (slot empty). */}
@@ -189,20 +195,11 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
             <DealCheckerIndicator />
             <ReminderWatcher />
           </div>
-          <div className="flex min-w-0 items-center justify-end gap-2 sm:gap-3">
-            <button
-              type="button"
-              onClick={handleBellClick}
-              className="relative inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-md hover:bg-accent/50 transition-colors"
-              title={hasChatInvite ? 'Pending chat invite — open My Deal Chats' : 'Notifications'}
-              aria-label="Notifications"
-            >
-              <Bell className={`h-5 w-5 ${hasChatInvite ? 'text-primary animate-pulse' : 'text-[#8A97AD]'}`} />
-              {unreadCount > 0 && (
-                <Badge className="absolute top-1 right-1 h-4 w-4 p-0 flex items-center justify-center text-[10px] bg-destructive">{unreadCount}</Badge>
-              )}
-            </button>
-            <Badge variant="outline" className="hidden lg:inline-flex h-9 items-center truncate rounded-full border-[#26344F] px-3.5 text-xs font-medium text-[#C9D3E3]">{currentUser.organization}</Badge>
+          <div className="col-span-2 sm:col-span-1 flex min-w-0 items-center justify-end gap-1 sm:gap-2">
+            <Button asChild variant="ghost" size="icon" className="h-11 w-11 shrink-0 text-[#8A97AD]">
+              <Link to="/settings" aria-label="Personal Profile settings" title="Personal Profile settings"><User className="h-5 w-5" /></Link>
+            </Button>
+            <div id="deal-actions-slot" className="flex shrink-0 items-center gap-2 empty:hidden" />
           </div>
         </header>
         <main className="min-w-0 flex-1 overflow-auto p-3 sm:p-6">{children}</main>
