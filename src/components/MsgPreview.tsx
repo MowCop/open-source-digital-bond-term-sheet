@@ -1,5 +1,5 @@
 import { Copy, Check } from 'lucide-react';
-import { useId, useState } from 'react';
+import { useId, useRef, useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group';
 import { toast } from 'sonner';
@@ -14,6 +14,30 @@ interface Props {
 export default function MsgPreview({ text, lines, changed, subject, sender, distributionCount, updatedAt, connected, ready = false, pending = false, editing }: Props) {
   const id = useId();
   const [copied, setCopied] = useState(false);
+  const panelRef = useRef<HTMLElement>(null);
+  const drag = useRef<{ y: number; height: number; edge: 'top' | 'bottom' } | null>(null);
+  const [panelHeight, setPanelHeight] = useState<number | undefined>();
+  const resizeEdge = (edge: 'top' | 'bottom') => <button type="button" aria-label={`Resize Manual Edit panel from ${edge}`} title="Hold and drag up or down to resize"
+    className={`absolute inset-x-0 z-10 h-2 cursor-ns-resize touch-none select-none focus-visible:outline focus-visible:outline-2 focus-visible:outline-current ${edge === 'top' ? 'top-0' : 'bottom-0'}`}
+    onPointerDown={e => {
+      if (e.button !== 0) return;
+      e.preventDefault();
+      drag.current = { y: e.clientY, height: panelRef.current!.getBoundingClientRect().height, edge };
+      e.currentTarget.setPointerCapture(e.pointerId);
+    }}
+    onPointerMove={e => {
+      if (!drag.current) return;
+      const d = drag.current;
+      setPanelHeight(Math.max(200, Math.min(Math.max(300, window.innerHeight * .85), d.height + (e.clientY - d.y) * (d.edge === 'top' ? -1 : 1))));
+    }}
+    onPointerUp={e => { drag.current = null; if (e.currentTarget.hasPointerCapture(e.pointerId)) e.currentTarget.releasePointerCapture(e.pointerId); }}
+    onPointerCancel={() => { drag.current = null; }} onLostPointerCapture={() => { drag.current = null; }}
+    onKeyDown={e => {
+      if (e.key !== 'ArrowUp' && e.key !== 'ArrowDown') return;
+      e.preventDefault();
+      const delta = (e.key === 'ArrowDown' ? 24 : -24) * (edge === 'top' ? -1 : 1);
+      setPanelHeight(Math.max(200, Math.min(Math.max(300, window.innerHeight * .85), panelRef.current!.getBoundingClientRect().height + delta)));
+    }} />;
   const copy = async () => {
     try { await navigator.clipboard.writeText(text); setCopied(true); }
     catch { toast.error('Could not copy message text.'); }
@@ -24,7 +48,8 @@ export default function MsgPreview({ text, lines, changed, subject, sender, dist
   const date = new Date(updatedAt);
   const time = Number.isNaN(date.getTime()) ? '—' : date.toISOString().slice(11, 19);
   return <section className="msg-window" aria-label="MSG message preview">
-    <header className="msg-header">
+    <header ref={panelRef} className={`msg-header relative ${manual ? 'flex flex-col' : ''}`} style={manual && panelHeight ? { height: panelHeight } : undefined}>
+      {manual && resizeEdge('top')}
       <div className="flex flex-wrap items-center justify-between gap-2">
         <span className="font-semibold">MESSAGE</span>
         <Button variant="ghost" size="sm" className="msg-copy h-7 gap-1" onClick={copy} onBlur={() => setCopied(false)} title="Copy exact message text">
@@ -33,7 +58,7 @@ export default function MsgPreview({ text, lines, changed, subject, sender, dist
       </div>
       {editing ? manual && <>
         <textarea id={`${id}-editor`} value={editing.text} onChange={e => editing.onText(e.target.value)} rows={6}
-          aria-label="Manual message" aria-describedby={`${id}-help`} className="msg-instructions" />
+          aria-label="Manual message" aria-describedby={`${id}-help`} className="msg-instructions min-h-0 flex-1 !resize-none" />
         <p id={`${id}-help`} className="mt-1 text-[11px]">Manual edits apply to this preview and Copy text only. Send update uses saved deal terms.</p>
       </> : <dl className="msg-envelope">
         <dt>From:</dt><dd>{[sender.name, sender.org].filter(Boolean).join(' / ') || '—'}</dd>
@@ -50,6 +75,7 @@ export default function MsgPreview({ text, lines, changed, subject, sender, dist
           <span role="status">{manual ? 'Manual Edit · automatic updates paused' : `${syncStatus ? `${syncStatus} · ` : ''}updated ${time}`}</span>
         </div> : <span role="status" className="flex items-center gap-1.5"><span aria-hidden="true" className={current ? 'msg-pulse' : 'msg-disconnected'} />Listening for Updates{syncStatus ? ` · ${syncStatus}` : ''} · updated {time}</span>}
       </div>
+      {manual && resizeEdge('bottom')}
     </header>
     <div className="msg-body" tabIndex={0} aria-label="Message text">
       {lines.map((line, i) => {
