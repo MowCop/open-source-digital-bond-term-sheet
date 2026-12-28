@@ -9,6 +9,7 @@
 - This iteration is fixed-rate single tranche only. No coupon-type switcher.
 
 ## Tasks
+- [x] Sales Blast manual message editor: default prefilled text, preserved manual draft, automatic-update radio/collapse; preview and Copy text only, Send update unchanged. 740 tests passed; desktop and 931px browser editing/copy/switching checks passed, no email or deal save.
 - [x] Sales Blast: Outlook-style independent Cc/Bcc toggles preserve entered recipients; readiness-aware green Listening for Updates indicator shared with Send update. Desktop and 931px browser checks passed; no emails sent.
 - [x] Tranche table follow-ups (27 Dec 2026): draggable/keyboard freeze line, free sideways scrolling, 15 further Add field columns (tranche and whole-deal), first call/denominations/registration separate per tranche with a one-time value-preserving step.
 - [x] Approved Bookbuilding tranche table restyle: IPT/GX/Final label, display-only Issue price/Reoffer yield defaults, saved-empty layout, boxed cells, scroll/freeze, per-currency footer totals. 710 tests passed; build clean; 1440px/390px browser arrows, wheel, touch, pinning and all five view tabs verified with a mocked example, no deal saved.

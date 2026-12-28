@@ -18,6 +18,16 @@ export default function LiveMsgPanel({ deal, onSend, canSend }: { deal: Deal; on
   // Unsaved IPT / guidance entries appear at once in this preview; sending still uses saved terms.
   const draftTalk = useSyncExternalStore(subscribeMsgDraft, () => getMsgDraft(deal.id));
   const shown = useMemo(() => live.state?.f ? applyMsgDraft(live.state, live.ws, draftTalk) : null, [live.state, live.ws, draftTalk]);
+  const [editor, setEditor] = useState<{ dealId: string; mode: 'manual' | 'automatic'; text: string | null }>({ dealId: deal.id, mode: 'manual', text: null });
+  const activeEditor = editor.dealId === deal.id ? editor : { dealId: deal.id, mode: 'manual' as const, text: null };
+  const borrower = dealBorrowerName({ ...deal, bdtState: live.state });
+  const event = eventForStage(live.stage);
+  const args = shown ? { state: shown.state, ws: shown.ws, borrower, event, notes: live.notes.terms, legalNotices: live.notes.legal ? [live.notes.legal] : [] } : null;
+  const generatedText = args ? buildMsgText(args) : null;
+  useEffect(() => {
+    if (generatedText === null) return;
+    setEditor(e => e.dealId !== deal.id ? { dealId: deal.id, mode: 'manual', text: generatedText } : e.text === null ? { ...e, text: generatedText } : e);
+  }, [deal.id, generatedText]);
   const [status, setStatus] = useState<AlertStatus | null>(null);
   const [addresses, setAddresses] = useState<string[]>([]);
   useEffect(() => {
@@ -53,12 +63,12 @@ export default function LiveMsgPanel({ deal, onSend, canSend }: { deal: Deal; on
   if (live.error) return <p role="alert" className="text-sm text-destructive">Message unavailable: {live.error}</p>;
   if (!live.loaded) return <p role="status" className="text-sm text-muted-foreground">Loading message…</p>;
   if (!live.state?.f || !shown) return <p className="text-sm text-muted-foreground">No saved Deal Terms.</p>;
-  const borrower = dealBorrowerName({ ...deal, bdtState: live.state });
-  const event = eventForStage(live.stage);
-  const args = { state: shown.state, ws: shown.ws, borrower, event, notes: live.notes.terms, legalNotices: live.notes.legal ? [live.notes.legal] : [] };
+  const manualText = activeEditor.text ?? generatedText;
+  const manual = activeEditor.mode === 'manual';
   return <div className="space-y-2">
     {envelope}
-    <MsgPreview instructions={draft.notes} onInstructions={v => update('notes', v)} text={buildMsgText(args)} lines={buildMsgLines(args)} changed={changedMsgLines(args, live.lastSent?.terms_snapshot ?? null, previousMsgText(live.lastSent))}
+    <MsgPreview editing={{ mode: activeEditor.mode, text: manualText, onText: text => setEditor({ ...activeEditor, text }), onMode: mode => setEditor({ ...activeEditor, text: manualText, mode }) }}
+      text={manual ? manualText : generatedText} lines={manual ? manualText.split('\n').map(text => ({ text })) : buildMsgLines(args)} changed={manual ? new Set() : changedMsgLines(args, live.lastSent?.terms_snapshot ?? null, previousMsgText(live.lastSent))}
       subject={buildSubject(live.state, event, '', live.ws?.tranches[0]?.tenor ?? '')} sender={status?.sender ?? { name: '', org: '' }}
       distributionCount={bccList(addresses, status?.syndicateMailbox ?? '').length} updatedAt={live.updatedAt} connected={live.connected} ready={live.loaded && !live.refreshing && !live.error} pending={shown.pending} />
     {shown.pending && <p role="status" className="text-xs text-warning">Showing unsaved IPT / guidance entries — save them before sending.</p>}
