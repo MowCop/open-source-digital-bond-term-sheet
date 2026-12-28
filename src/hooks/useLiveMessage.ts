@@ -26,32 +26,45 @@ export function useLiveMessage(deal: Deal) {
   const [lastSent, setLastSent] = useState<LastMsgSend | null>(null);
   const [updatedAt, setUpdatedAt] = useState(new Date().toISOString());
   const [connected, setConnected] = useState(false);
+  const [refreshing, setRefreshing] = useState(true);
   const [loaded, setLoaded] = useState(false);
   const [error, setError] = useState('');
 
   useEffect(() => {
     let active = true;
     let revision = 0;
+    let activeLoads = 0;
+    setConnected(false);
+    setError('');
     setLoaded(false);
     const load = async () => {
-      const current = revision;
-      const [d, n, h] = await Promise.all([
-        supabase.from('deals').select('bdt_state,deal_workspace,stage,updated_at').eq('id', deal.id).maybeSingle(),
-        supabase.from('deal_bulletin_notes').select('intro,notes').eq('deal_id', deal.id).maybeSingle(),
-        supabase.from('alert_sends').select('terms_snapshot,body_html,created_at,alert_send_chunks(status)').eq('deal_id', deal.id).order('created_at', { ascending: false }).limit(50),
-      ]);
-      if (!active) return;
-      if (current !== revision) { void load(); return; }
-      setError(d.error?.message || n.error?.message || h.error?.message || '');
-      if (d.data) {
-        setState(d.data.bdt_state as unknown as BdtState | null);
-        setWs(workspace(d.data.deal_workspace));
-        setStage(d.data.stage as Deal['stage']);
-        setUpdatedAt(d.data.updated_at);
+      activeLoads++;
+      setRefreshing(true);
+      try {
+        const current = revision;
+        const [d, n, h] = await Promise.all([
+          supabase.from('deals').select('bdt_state,deal_workspace,stage,updated_at').eq('id', deal.id).maybeSingle(),
+          supabase.from('deal_bulletin_notes').select('intro,notes').eq('deal_id', deal.id).maybeSingle(),
+          supabase.from('alert_sends').select('terms_snapshot,body_html,created_at,alert_send_chunks(status)').eq('deal_id', deal.id).order('created_at', { ascending: false }).limit(50),
+        ]);
+        if (!active) return;
+        if (current !== revision) { void load(); return; }
+        setError(d.error?.message || n.error?.message || h.error?.message || '');
+        if (d.data) {
+          setState(d.data.bdt_state as unknown as BdtState | null);
+          setWs(workspace(d.data.deal_workspace));
+          setStage(d.data.stage as Deal['stage']);
+          setUpdatedAt(d.data.updated_at);
+        }
+        setNotes(n.data ? unpackNotes(n.data.notes, n.data.intro) : { terms: '', hash: '', legal: '' });
+        setLastSent((h.data?.find(s => s.alert_send_chunks.some(c => c.status === 'sent')) ?? null) as unknown as LastMsgSend | null);
+        setLoaded(true);
+      } catch (e) {
+        if (active) { setError(e instanceof Error ? e.message : 'Could not refresh message'); setLoaded(true); }
+      } finally {
+        activeLoads--;
+        if (active) setRefreshing(activeLoads > 0);
       }
-      setNotes(n.data ? unpackNotes(n.data.notes, n.data.intro) : { terms: '', hash: '', legal: '' });
-      setLastSent((h.data?.find(s => s.alert_send_chunks.some(c => c.status === 'sent')) ?? null) as unknown as LastMsgSend | null);
-      setLoaded(true);
     };
     const channel = supabase.channel(`msg:${deal.id}:${Math.random().toString(36).slice(2)}`)
       .on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'deals', filter: `id=eq.${deal.id}` }, ({ new: row }) => {
@@ -86,5 +99,5 @@ export function useLiveMessage(deal: Deal) {
     void load();
     return () => { active = false; window.removeEventListener(DTS_SAVED_EVENT, saved); void supabase.removeChannel(channel); };
   }, [deal.id]);
-  return { state, ws, stage, notes, lastSent, updatedAt, connected, loaded, error };
+  return { state, ws, stage, notes, lastSent, updatedAt, connected, loaded, refreshing, error };
 }

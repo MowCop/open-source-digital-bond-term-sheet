@@ -31,12 +31,24 @@ export default function LiveMsgPanel({ deal, onSend, canSend }: { deal: Deal; on
     try { return { to: '', cc: '', bcc: '', subject: '', notes: '', ...JSON.parse(localStorage.getItem(key) ?? '{}') }; } catch { return { to: '', cc: '', bcc: '', subject: '', notes: '' }; }
   });
   const update = (k: keyof typeof draft, v: string) => setDraft(d => { const n = { ...d, [k]: v }; try { localStorage.setItem(key, JSON.stringify(n)); } catch { /* ignore */ } return n; });
+  const [showCc, setShowCc] = useState(() => !!draft.cc.trim());
+  const [showBcc, setShowBcc] = useState(() => !!draft.bcc.trim());
   const defaultBcc = bccList(addresses, status?.syndicateMailbox ?? '');
   const autoSubject = live.state ? buildSubject(live.state, eventForStage(live.stage), '', live.ws?.tranches[0]?.tenor ?? '') : '';
+  const recipientField = (k: 'to' | 'cc' | 'bcc' | 'subject', label: string, ph: string) =>
+    <label key={k} className="flex min-w-0 flex-1 items-center gap-2"><span className="w-16 shrink-0 font-medium text-muted-foreground">{label}</span>
+      <Input id={`msg-${k}-${deal.id}`} value={draft[k]} onChange={e => update(k, e.target.value)} placeholder={ph} aria-label={label.replace(':', '')} className="h-8 min-w-0" /></label>;
   const envelope = <div className="rounded-md border bg-card p-2 space-y-1.5 text-sm" aria-label="Message recipients">
-    {([['to', 'To:', status?.sender.email || 'Recipient addresses'], ['cc', 'Cc:', 'Optional'], ['bcc', 'Bcc:', defaultBcc.length ? `${defaultBcc.length} distribution address${defaultBcc.length === 1 ? '' : 'es'} (default)` : 'Optional'], ['subject', 'Subject:', autoSubject || 'Subject generated from saved terms']] as const).map(([k, label, ph]) =>
-      <label key={k} className="flex items-center gap-2"><span className="w-16 shrink-0 font-medium text-muted-foreground">{label}</span>
-        <Input value={draft[k]} onChange={e => update(k, e.target.value)} placeholder={ph} aria-label={label.replace(':', '')} className="h-8" /></label>)}
+    <div className="flex flex-wrap items-center gap-2">
+      {recipientField('to', 'To:', status?.sender.email || 'Recipient addresses')}
+      <div className="flex shrink-0 gap-2">
+        <button type="button" aria-expanded={showCc} aria-controls={`msg-cc-${deal.id}`} className="rounded px-1 text-xs text-primary underline underline-offset-2 focus-visible:outline focus-visible:outline-2" onClick={() => setShowCc(v => !v)}>Cc</button>
+        <button type="button" aria-expanded={showBcc} aria-controls={`msg-bcc-${deal.id}`} className="rounded px-1 text-xs text-primary underline underline-offset-2 focus-visible:outline focus-visible:outline-2" onClick={() => setShowBcc(v => !v)}>Bcc</button>
+      </div>
+    </div>
+    {showCc && recipientField('cc', 'Cc:', 'Optional')}
+    {showBcc && recipientField('bcc', 'Bcc:', defaultBcc.length ? `${defaultBcc.length} distribution address${defaultBcc.length === 1 ? '' : 'es'} (default)` : 'Optional')}
+    {recipientField('subject', 'Subject:', autoSubject || 'Subject generated from saved terms')}
   </div>;
   if (live.error) return <p role="alert" className="text-sm text-destructive">Message unavailable: {live.error}</p>;
   if (!live.loaded) return <p role="status" className="text-sm text-muted-foreground">Loading message…</p>;
@@ -48,7 +60,7 @@ export default function LiveMsgPanel({ deal, onSend, canSend }: { deal: Deal; on
     {envelope}
     <MsgPreview instructions={draft.notes} onInstructions={v => update('notes', v)} text={buildMsgText(args)} lines={buildMsgLines(args)} changed={changedMsgLines(args, live.lastSent?.terms_snapshot ?? null, previousMsgText(live.lastSent))}
       subject={buildSubject(live.state, event, '', live.ws?.tranches[0]?.tenor ?? '')} sender={status?.sender ?? { name: '', org: '' }}
-      distributionCount={bccList(addresses, status?.syndicateMailbox ?? '').length} updatedAt={live.updatedAt} connected={live.connected} />
+      distributionCount={bccList(addresses, status?.syndicateMailbox ?? '').length} updatedAt={live.updatedAt} connected={live.connected} ready={live.loaded && !live.refreshing && !live.error} pending={shown.pending} />
     {shown.pending && <p role="status" className="text-xs text-warning">Showing unsaved IPT / guidance entries — save them before sending.</p>}
     {canSend && <Button variant="outline" size="sm" className="gap-1" onClick={onSend}><Send className="h-4 w-4" />Send update</Button>}
   </div>;

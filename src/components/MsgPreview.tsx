@@ -7,16 +7,18 @@ import type { MsgLine } from '@/lib/msgFormat';
 interface Props {
   text: string; lines: MsgLine[]; changed: Set<number>; subject: string;
   sender: { name: string; org: string }; distributionCount: number;
-  updatedAt: string; connected: boolean;
+  updatedAt: string; connected: boolean; ready?: boolean; pending?: boolean;
   /** When provided, the envelope is hidden and the header becomes a free-text instructions box. */
   instructions?: string; onInstructions?: (v: string) => void;
 }
-export default function MsgPreview({ text, lines, changed, subject, sender, distributionCount, updatedAt, connected, instructions, onInstructions }: Props) {
+export default function MsgPreview({ text, lines, changed, subject, sender, distributionCount, updatedAt, connected, ready = false, pending = false, instructions, onInstructions }: Props) {
   const [copied, setCopied] = useState(false);
   const copy = async () => {
     try { await navigator.clipboard.writeText(text); setCopied(true); }
     catch { toast.error('Could not copy message text.'); }
   };
+  const current = connected && ready && !pending;
+  const syncStatus = !connected ? 'Connecting' : pending ? 'Unsaved changes' : !ready ? 'Refreshing' : '';
   const date = new Date(updatedAt);
   const time = Number.isNaN(date.getTime()) ? '—' : date.toISOString().slice(11, 19);
   return <section className="msg-window" aria-label="MSG message preview">
@@ -37,7 +39,7 @@ export default function MsgPreview({ text, lines, changed, subject, sender, dist
       </dl>}
       <div className="flex flex-wrap items-center justify-between gap-1 mt-2 text-[11px]">
         <span>{Number.isNaN(date.getTime()) ? '' : date.toISOString().slice(0, 10)} {time} UTC</span>
-        <span role="status" className="flex items-center gap-1.5"><span className={connected ? 'msg-pulse' : 'msg-disconnected'} />{connected ? 'Live' : 'Connecting'} · updated {time}</span>
+        <span role="status" className="flex items-center gap-1.5"><span aria-hidden="true" className={current ? 'msg-pulse' : 'msg-disconnected'} />Listening for Updates{syncStatus ? ` · ${syncStatus}` : ''} · updated {time}</span>
       </div>
     </header>
     <div className="msg-body" tabIndex={0} aria-label="Message text">

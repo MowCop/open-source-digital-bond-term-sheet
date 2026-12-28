@@ -8,7 +8,7 @@ import { buildMsgText } from '@/lib/msgFormat';
 import { syncTrancheDetails, updateTranche } from '@/lib/trancheRows';
 import type { Deal } from '@/types/bond';
 
-const database = vi.hoisted(() => ({ deal: null as unknown }));
+const database = vi.hoisted(() => ({ deal: null as unknown, error: null as null | { message: string }, wait: null as Promise<void> | null, subscribe: null as null | ((status: string) => void) }));
 vi.mock('@/integrations/supabase/client', () => ({
   supabase: {
     from: (table: string) => {
@@ -21,12 +21,12 @@ vi.mock('@/integrations/supabase/client', () => ({
       }
       const chain = {
         select: () => chain, eq: () => chain,
-        maybeSingle: async () => ({ data: table === 'deals' ? database.deal : null, error: null }),
+        maybeSingle: async () => { if (database.wait) await database.wait; return { data: table === 'deals' ? database.deal : null, error: table === 'deals' ? database.error : null }; },
       };
       return chain;
     },
     channel: () => {
-      const chain = { on: () => chain, subscribe: () => chain };
+      const chain = { on: () => chain, subscribe: (callback: (status: string) => void) => { database.subscribe = callback; return chain; } };
       return chain;
     },
     removeChannel: vi.fn(),
@@ -46,6 +46,24 @@ const savedWorkspace = (): DealWorkspace => ({
 });
 
 describe('live Standard Text after a tranche save', () => {
+  it('reports refresh readiness during reconnects and surfaces failed refreshes', async () => {
+    database.deal = { bdt_state: savedState(), stage: 'Priced', updated_at: '2026-12-28T07:52:00Z' };
+    database.error = null;
+    const { result, unmount } = renderHook(() => useLiveMessage({ id: 'refresh-test', stage: 'Priced' } as Deal));
+    await waitFor(() => expect(result.current.refreshing).toBe(false));
+    let finish!: () => void;
+    database.wait = new Promise<void>(resolve => { finish = resolve; });
+    act(() => database.subscribe!('SUBSCRIBED'));
+    expect(result.current.connected).toBe(true);
+    expect(result.current.refreshing).toBe(true);
+    database.error = { message: 'Refresh failed' };
+    await act(async () => { finish(); });
+    await waitFor(() => expect(result.current.refreshing).toBe(false));
+    expect(result.current.error).toBe('Refresh failed');
+    act(() => database.subscribe!('CLOSED'));
+    expect(result.current.connected).toBe(false);
+    database.wait = null; database.error = null; unmount();
+  });
   it('consumes the synced state and workspace emitted only after persistence', async () => {
     const initialState = savedState();
     const initialWs = savedWorkspace();

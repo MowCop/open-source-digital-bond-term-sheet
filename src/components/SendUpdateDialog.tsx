@@ -177,7 +177,7 @@ export default function SendUpdateDialog({ deal, onClose }: { deal: Deal; onClos
 
             <div className="space-y-1.5">
               <Label>Preview</Label>
-              {msgArgs && <MsgPreview text={msgText} lines={buildMsgLines(msgArgs)} changed={changedMsgLines(msgArgs, live.lastSent?.terms_snapshot ?? null, previousMsgText(live.lastSent))} subject={subject} sender={status?.sender ?? { name: '', org: '' }} distributionCount={bcc.length} updatedAt={live.updatedAt} connected={live.connected} />}
+              {msgArgs && <MsgPreview text={msgText} lines={buildMsgLines(msgArgs)} changed={changedMsgLines(msgArgs, live.lastSent?.terms_snapshot ?? null, previousMsgText(live.lastSent))} subject={subject} sender={status?.sender ?? { name: '', org: '' }} distributionCount={bcc.length} updatedAt={live.updatedAt} connected={live.connected} ready={live.loaded && !live.refreshing && !live.error} />}
               <p className="text-xs text-muted-foreground">Attachment: {deal.id}-v{release?.version ?? '?'}.xml (BDT 2.0, saved snapshot)</p>
             </div>
 

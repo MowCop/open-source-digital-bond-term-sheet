@@ -86,7 +86,7 @@
 .msg-label { color: hsl(var(--msg-accent)); }
 .msg-changed { background: hsl(var(--msg-accent) / .14); }
 .msg-pulse, .msg-disconnected { width: 6px; height: 6px; border-radius: 50%; background: hsl(var(--msg-header-foreground)); }
-.msg-pulse { animation: msg-live 2s ease-in-out infinite; }
+.msg-pulse { background: hsl(var(--success)); box-shadow: 0 0 0 1px hsl(var(--msg-header-foreground) / .35); animation: msg-live 2s ease-in-out infinite; }
 @keyframes msg-live { 50% { opacity: .35; } }
 @media (prefers-reduced-motion: reduce) { .msg-pulse { animation: none; } }
 .dts-message-layout { display: grid; grid-template-columns: minmax(0, 1fr); gap: 1rem; }
