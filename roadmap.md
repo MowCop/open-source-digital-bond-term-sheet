@@ -9,6 +9,8 @@
 - This iteration is fixed-rate single tranche only. No coupon-type switcher.
 
 ## Tasks
+- [x] Co-Pilot Escape closes only the top-bar panel, retaining Sasol’s active Bookbuilding screen and draft. Nested draft closes first; 5 tests and signed-in desktop/1065px checks passed.
+- [x] Deleted Sasol’s 28 Co-Pilot conversation messages at Karl’s request; retained its proposals, commands, execution history and deal terms.
 - [x] Manual Sales Blast includes Sasol tranches A–E after loading; untouched drafts follow incoming data, typed/empty drafts remain preserved. 32 relevant tests and signed-in desktop/931px editing, exact copy, mode switching, Bookbuilding and separate Send update checks passed; no terms saved or messages sent.
 - [x] Removed the obsolete toolbar line and blank row above workspace tabs; checker display and top-right actions preserved. Desktop/931px browser checks and 9 relevant tests passed; build clean.
 - [x] Header controls: Notifications left of Co-Pilot, person icon opens existing Settings, selected-deal Send update/More at top right. Desktop and 931px same-row positioning and Notifications/Settings/Send/More actions checked; no email sent.

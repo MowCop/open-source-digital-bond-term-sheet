@@ -18,13 +18,24 @@ export default function CopilotLauncher({ focus, children, align = "left" }: { f
   }, []);
   useEffect(() => {
     if (!open) return;
+    const escape = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape' || document.querySelector('[role="dialog"]')) return;
+      e.preventDefault();
+      e.stopImmediatePropagation();
+      setOpen(false);
+      ref.current?.querySelector<HTMLButtonElement>('button')?.focus();
+    };
     const away = (e: PointerEvent) => {
       const t = e.target as Element;
       if (ref.current?.contains(t) || t.closest?.('[role="dialog"]')) return;
       setOpen(false);
     };
     document.addEventListener("pointerdown", away);
-    return () => document.removeEventListener("pointerdown", away);
+    window.addEventListener('keydown', escape, true);
+    return () => {
+      document.removeEventListener("pointerdown", away);
+      window.removeEventListener('keydown', escape, true);
+    };
   }, [open]);
   return (
     <div ref={ref} className="relative min-w-0">
