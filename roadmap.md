@@ -9,6 +9,7 @@
 - This iteration is fixed-rate single tranche only. No coupon-type switcher.
 
 ## Tasks
+- [x] Removed the obsolete toolbar line and blank row above workspace tabs; checker display and top-right actions preserved. Desktop/931px browser checks and 9 relevant tests passed; build clean.
 - [x] Header controls: Notifications left of Co-Pilot, person icon opens existing Settings, selected-deal Send update/More at top right. Desktop and 931px same-row positioning and Notifications/Settings/Send/More actions checked; no email sent.
 - [x] Sales Blast manual message editor: default prefilled text, preserved manual draft, automatic-update radio/collapse; preview and Copy text only, Send update unchanged. 740 tests passed; desktop and 931px browser editing/copy/switching checks passed, no email or deal save.
 - [x] Sales Blast: Outlook-style independent Cc/Bcc toggles preserve entered recipients; readiness-aware green Listening for Updates indicator shared with Send update. Desktop and 931px browser checks passed; no emails sent.
