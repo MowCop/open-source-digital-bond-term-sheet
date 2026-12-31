@@ -1,7 +1,7 @@
 import { oauthReturnPath } from './oauth-return-path';
 
-// Release only after the owner has configured their own Azure credentials.
-export const MICROSOFT_RELEASED = false;
+// Released: own Azure credentials (tenant `organizations`) and the 0030–0032 safeguards are live. Set to false to withdraw.
+export const MICROSOFT_RELEASED: boolean = true;
 const RETURN_KEY = 'issueport.microsoft.return';
 export function microsoftAvailable(released: boolean, settings: unknown): boolean {
   return released && (settings as { external?: { azure?: boolean } })?.external?.azure === true;

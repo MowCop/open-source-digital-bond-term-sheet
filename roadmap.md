@@ -10,7 +10,7 @@
 
 ## Tasks
 - [x] Microsoft sign-in draft: hidden release switch, completion step, protected once-only alerts, identity anti-linking safeguard and guarded bootstrap removal (0030–0032). All 774 tests passed; desktop/mobile completion and pending reload, hidden button, signup preview removal and cancellation verified with intercepted emails. Real Microsoft OAuth waits on owner credentials in the main project.
-- [ ] Microsoft go-live — waiting on Karl: accept/publish safeguards, configure own Azure credentials (`organizations`), then verify real OAuth in main preview before revealing live button.
+- [ ] Microsoft go-live — release switch opened 31 Dec 2026 (provider on, tenant `organizations`, safeguards live). Waiting on Karl: test with real work accounts in preview (new, returning, cancelled, personal, existing-password address), then publish.
 - [x] Default Auto Save across tranche table, All fields, individual tranche editors and structure dialog; green/yellow mode toggle, separate Save now in manual mode, deferred pricing entry review and visible failure/retry. 752 tests passed; signed-in desktop/1111px checks with intercepted writes verified mode switching, saving, reload and on-demand Deal Checker. No real Sasol terms changed or messages sent; permissions and publication approvals preserved.
 - [x] Co-Pilot Escape closes only the top-bar panel, retaining Sasol’s active Bookbuilding screen and draft. Nested draft closes first; 5 tests and signed-in desktop/1065px checks passed.
 - [x] Deleted Sasol’s 28 Co-Pilot conversation messages at Karl’s request; retained its proposals, commands, execution history and deal terms.

@@ -4,7 +4,6 @@ import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { AuthProvider, useAuth } from '@/context/AuthContext';
 import RequireAuth from '@/components/RequireAuth';
-import { MICROSOFT_RELEASED } from '@/lib/microsoftSignIn';
 
 type Account = { status: string; name: string; organization: string | null; roles: string[]; needsDetails?: boolean };
 const m = vi.hoisted(() => ({
@@ -274,7 +273,6 @@ describe('first load', () => {
 });
 
 it('a new Microsoft user goes from loading to the details step without protected content', async () => {
-  expect(MICROSOFT_RELEASED).toBe(false);
   await openApp();
   await emit('SIGNED_OUT', null);
   protectedRenders = [];
