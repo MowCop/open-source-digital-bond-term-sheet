@@ -29,5 +29,4 @@ Trigger permission on `auth.identities` is present on both the draft and the liv
 ### Behaviour
 
 - The validated `next` path is kept in `sessionStorage` during the round trip; Microsoft returns people to `/auth`, which finishes sign-in or shows the error.
-- The Microsoft check uses server-controlled provider data, not user-editable metadata.
 - The alert function claims the row atomically before sending, releases it on failure, and keeps the existing per-user email idempotency keys. The pending screen retries an unsent alert.

@@ -14,7 +14,7 @@
 | Published site | `https://bond-beacon-workspace.lovable.app/~oauth/callback` |
 | Main custom domain | `https://issueport.com/~oauth/callback` |
 
-- `www.issueport.com`, `eurobondmarkets.com` and `www.eurobondmarkets.com` all forward to `issueport.com`, so sign-in starts there. If the Microsoft settings page lists them, leave them unticked unless you also register them in the same `/~oauth/callback` form.
+- `www.issueport.com`, `eurobondmarkets.com` and `www.eurobondmarkets.com` all forward to `issueport.com`. If the settings page lists them, leave them unticked unless you also register them.
 - I cannot see that settings page from here. Its **Redirect URL(s)** list is the final authority: compare it exactly before saving, and tick only URLs registered in Azure.
 
 ## Release order
@@ -27,7 +27,7 @@
 
 Please do not enable Microsoft before step 2 is complete.
 
-**To withdraw it:** close the release switch and publish. Turning Microsoft off in settings also clears the stored credentials.
+**To withdraw it:** close the release switch and publish.
 
 ## Testing
 
@@ -45,6 +45,6 @@ Please do not enable Microsoft before step 2 is complete.
 
 ## Decisions needed
 
-1. **Same email address:** refuse Microsoft and keep the password login (recommended and assumed), or allow linking? Linking would first require email confirmation and a clean-up of existing unproven accounts.
+1. **Same email address:** refuse Microsoft and keep the password login (recommended and assumed), or allow linking?
 2. **Email confirmation for password sign-ups:** it is effectively off on the live site, so admins approve addresses nobody has proven they own. I recommend turning it on as a separate change, because you asked for Sign up to stay exactly as now. Agreed?
 3. **Second `master_admin`:** who should it be? The live app has only one. This does not block the build.

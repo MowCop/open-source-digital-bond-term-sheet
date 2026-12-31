@@ -2,7 +2,7 @@
 
 ## Three findings that shape the plan
 
-1. **There is an account takeover risk to close first.** The live site currently confirms new email addresses automatically, without checking that the person owns them. With that setting on, the sign-in service treats every Microsoft email as verified and joins it to an existing account with the same address. The plan blocks this first.
+1. **There is an account takeover risk to close first.** The live site currently confirms new email addresses automatically. With that setting on, the sign-in service treats every Microsoft email as verified and joins it to an existing account with the same address. The plan blocks this first.
 2. **Nobody is locked out by removing the hard-coded admin rule.** Checked on the live app today: one `master_admin` exists, approved, with a working login.
 3. **Hiding the button is not enough protection.** Once credentials are saved, the Microsoft route is reachable even if the button is hidden. The safeguards must therefore be live before you enter them.
 
