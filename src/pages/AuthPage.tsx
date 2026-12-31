@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
@@ -10,8 +10,9 @@ import { Label } from '@/components/ui/label';
 import { Card, CardContent } from '@/components/ui/card';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { useToast } from '@/hooks/use-toast';
-import { Loader2, KeyRound, Shield, Link2, Building2, LineChart, LifeBuoy } from 'lucide-react';
-import { Separator } from '@/components/ui/separator';
+import { Loader2, KeyRound, Shield, LifeBuoy } from 'lucide-react';
+import { useQuery } from '@tanstack/react-query';
+import { MICROSOFT_RELEASED, microsoftAvailable, microsoftError, microsoftReturnPending, takeMicrosoftReturn } from '@/lib/microsoftSignIn';
 import {
   Dialog,
   DialogContent,
@@ -33,10 +34,34 @@ const supportSchema = z.object({
 type SupportValues = z.infer<typeof supportSchema>;
 
 export default function AuthPage() {
-  const { signIn, signUp, loginAsGuest } = useAuth();
+  const { signIn, signUp, loginAsGuest, signInWithMicrosoft, loading, session, clearGuestSession } = useAuth();
   const { toast } = useToast();
   const navigate = useNavigate();
   const nextPath = oauthReturnPath(new URLSearchParams(window.location.search).get('next'));
+
+  const [microsoftBusy, setMicrosoftBusy] = useState(false);
+  const [oauthError, setOauthError] = useState('');
+  const { data: providerSettings } = useQuery({ queryKey: ['microsoft-provider-settings'], enabled: MICROSOFT_RELEASED, retry: false, queryFn: async () => {
+    const response = await fetch(`${import.meta.env.VITE_SUPABASE_URL}/auth/v1/settings`, { headers: { apikey: import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY } });
+    if (!response.ok) throw new Error('Could not check sign-in');
+    return response.json();
+  }});
+  useEffect(() => {
+    const query = new URLSearchParams(window.location.search);
+    const hash = new URLSearchParams(window.location.hash.slice(1));
+    const error = query.get('error') || hash.get('error');
+    if (error) {
+      setOauthError(microsoftError(error));
+      takeMicrosoftReturn();
+      navigate(`/auth${query.has('next') ? '?next=' + encodeURIComponent(nextPath) : ''}`, { replace: true });
+      return;
+    }
+    if (!loading && session && microsoftReturnPending()) {
+      // The restored session was validated by AuthProvider before loading ends.
+      clearGuestSession();
+      navigate(takeMicrosoftReturn(), { replace: true });
+    }
+  }, [loading, session, navigate, nextPath, clearGuestSession]);
 
   const [mode, setMode] = useState<'login' | 'signup' | 'guest'>('login');
   const [email, setEmail] = useState('');
@@ -152,6 +177,17 @@ export default function AuthPage() {
                     Log in
                   </Button>
                 </form>
+                {microsoftAvailable(MICROSOFT_RELEASED, providerSettings) && <Button type="button" variant="outline" className="w-full mt-4" disabled={microsoftBusy || busy} onClick={async () => {
+                  setMicrosoftBusy(true); setOauthError('');
+                  const result = await signInWithMicrosoft(nextPath);
+                  if (!result.redirected) setMicrosoftBusy(false);
+                  if (result.error) setOauthError(result.error);
+                  else if (result.next) navigate(result.next, { replace: true });
+                }}>
+                  {microsoftBusy ? <Loader2 className="h-4 w-4 mr-2 animate-spin" /> : <svg viewBox="0 0 21 21" className="h-4 w-4 mr-2" aria-hidden="true"><path fill="#f25022" d="M0 0h10v10H0z"/><path fill="#7fba00" d="M11 0h10v10H11z"/><path fill="#00a4ef" d="M0 11h10v10H0z"/><path fill="#ffb900" d="M11 11h10v10H11z"/></svg>}
+                  Continue with Microsoft
+                </Button>}
+                {oauthError && <p role="alert" className="mt-3 text-sm text-destructive">{oauthError}</p>}
               </TabsContent>
 
               <TabsContent value="signup" className="mt-5">
@@ -193,39 +229,6 @@ export default function AuthPage() {
                     Create account
                   </Button>
 
-                  <div className="pt-2">
-                    <Separator />
-                  </div>
-
-                  <div className="space-y-3">
-                    <div className="flex items-center gap-2">
-                      <Link2 className="h-4 w-4 text-primary" />
-                      <h3 className="font-semibold text-sm">Link accounts</h3>
-                      <span className="ml-auto text-[10px] uppercase tracking-wide text-muted-foreground border border-border rounded px-1.5 py-0.5">
-                        Preview
-                      </span>
-                    </div>
-                    <p className="text-xs text-muted-foreground">
-                      Optionally link your corporate identity for single sign-on and richer market data. These integrations are display-only in this prototype.
-                    </p>
-                    <div className="grid gap-2">
-                      <Button type="button" variant="outline" className="w-full justify-start" disabled aria-disabled="true">
-                        <Building2 className="h-4 w-4 mr-2" />
-                        Link Microsoft corporate account
-                      </Button>
-                      <Button type="button" variant="outline" className="w-full justify-start" disabled aria-disabled="true">
-                        <LineChart className="h-4 w-4 mr-2" />
-                        Link Bloomberg account
-                      </Button>
-                      <Button type="button" variant="outline" className="w-full justify-start" disabled aria-disabled="true">
-                        <Shield className="h-4 w-4 mr-2" />
-                        Internal corporate authentication (SSO / SAML)
-                      </Button>
-                    </div>
-                    <p className="text-[11px] text-muted-foreground italic">
-                      Coming soon — not active in this demo.
-                    </p>
-                  </div>
                 </form>
               </TabsContent>
 

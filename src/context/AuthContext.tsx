@@ -1,5 +1,7 @@
 import React, { createContext, useContext, useEffect, useState, useCallback } from 'react';
 import { supabase } from '@/integrations/supabase/client';
+import { lovableAuth } from '@/integrations/lovable';
+import { MICROSOFT_RELEASED, rememberMicrosoftReturn, takeMicrosoftReturn, microsoftError } from '@/lib/microsoftSignIn';
 import type { Session, User as AuthUser } from '@supabase/supabase-js';
 
 export type GuestSession = {
@@ -13,6 +15,10 @@ export type GuestSession = {
 export type ProfileStatus = 'pending' | 'approved' | 'rejected';
 
 interface AuthContextType {
+  clearGuestSession: () => void;
+  microsoftSignupRequired: boolean;
+  signInWithMicrosoft: (next: string) => Promise<{ error?: string; redirected?: boolean; next?: string }>;
+  completeMicrosoftSignup: (name: string, organization: string) => Promise<{ error?: string }>;
   session: Session | null;
   authUser: AuthUser | null;
   profileStatus: ProfileStatus | null;
@@ -50,13 +56,17 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       return raw ? JSON.parse(raw) : null;
     } catch { return null; }
   });
+  const [microsoftSignupRequired, setMicrosoftSignupRequired] = useState(false);
   const [loading, setLoading] = useState(true);
 
   const loadProfile = useCallback(async (uid: string) => {
-    const [{ data: profile }, { data: roleRows }] = await Promise.all([
+    const [{ data: profile, error: profileError }, { data: roleRows, error: roleError }, { data: needsDetails, error: detailsError }] = await Promise.all([
       supabase.from('profiles').select('status, name, organization').eq('user_id', uid).maybeSingle(),
       supabase.from('user_roles').select('role').eq('user_id', uid),
+      supabase.rpc('own_microsoft_signup_required'),
     ]);
+    if (profileError || roleError || detailsError) throw profileError || roleError || detailsError;
+    setMicrosoftSignupRequired(needsDetails === true);
     setProfileStatus((profile?.status as ProfileStatus) ?? 'pending');
     setProfileName(profile?.name ?? null);
     setProfileOrg(profile?.organization ?? null);
@@ -70,22 +80,32 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       setAuthUser(sess?.user ?? null);
       if (sess?.user) {
         // defer to avoid deadlock
-        setTimeout(() => { loadProfile(sess.user.id); }, 0);
+        setLoading(true);
+        setTimeout(() => { void (async () => {
+          const { data, error } = await supabase.auth.getUser();
+          if (error || !data.user || data.user.id !== sess.user.id) { setSession(null); setAuthUser(null); return; }
+          await loadProfile(data.user.id);
+        })().catch(() => { setProfileStatus('pending'); setRoles([]); setMicrosoftSignupRequired(false); }).finally(() => setLoading(false)); }, 0);
       } else {
         setProfileStatus(null);
         setRoles([]);
+        setMicrosoftSignupRequired(false);
       }
     });
 
-    supabase.auth.getSession().then(({ data: { session: sess } }) => {
+    supabase.auth.getUser().then(async ({ data: { user } }) => {
+      const { data } = await supabase.auth.getSession();
+      const sess = user ? data.session : null;
       setSession(sess);
       setAuthUser(sess?.user ?? null);
-      if (sess?.user) loadProfile(sess.user.id).finally(() => setLoading(false));
+      if (sess?.user) loadProfile(sess.user.id).catch(() => { setProfileStatus('pending'); setRoles([]); }).finally(() => setLoading(false));
       else setLoading(false);
     });
 
     return () => sub.subscription.unsubscribe();
   }, [loadProfile]);
+
+  const clearGuestSession = useCallback(() => { localStorage.removeItem(GUEST_KEY); setGuest(null); }, []);
 
   const signIn = useCallback(async (email: string, password: string) => {
     const { error } = await supabase.auth.signInWithPassword({ email, password });
@@ -105,14 +125,54 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     if (error) return { error: error.message };
     // Notify project author (best effort; ignore failure)
     try {
-      await supabase.functions.invoke('notify-author-on-signup', {
-        body: { email, name, organization, userId: data.user?.id },
-      });
+      if (data.session) await supabase.functions.invoke('notify-author-on-signup', { body: {} });
     } catch (e) {
       console.warn('[auth] notify-author-on-signup failed', e);
     }
     return {};
   }, []);
+
+  const signInWithMicrosoft = useCallback(async (next: string) => {
+    if (!MICROSOFT_RELEASED) return { error: microsoftError('Not released') };
+    rememberMicrosoftReturn(next);
+    try {
+      const result = await lovableAuth.signInWithOAuth('microsoft', { redirect_uri: `${window.location.origin}/auth` });
+      if (result.redirected) return { redirected: true };
+      if (result.error) throw result.error;
+      const { error } = await supabase.auth.setSession(result.tokens);
+      if (error) throw error;
+      const verified = await supabase.auth.getUser();
+      if (verified.error || !verified.data.user) throw verified.error ?? new Error('No user');
+      await loadProfile(verified.data.user.id);
+      localStorage.removeItem(GUEST_KEY);
+      setGuest(null);
+      return { next: takeMicrosoftReturn() };
+    } catch (error) {
+      takeMicrosoftReturn();
+      return { error: microsoftError(error) };
+    }
+  }, [loadProfile]);
+
+  const completeMicrosoftSignup = useCallback(async (name: string, organization: string) => {
+    try {
+      const { error } = await supabase.rpc('complete_own_microsoft_signup', { full_name: name, organization_name: organization });
+      if (error) return { error: error.message };
+      await refreshProfileAfterCompletion();
+      return {};
+    } catch (error) { return { error: error instanceof Error ? error.message : 'Could not save your profile.' }; }
+    async function refreshProfileAfterCompletion() {
+      const { data, error } = await supabase.auth.getUser();
+      if (error || !data.user) throw error ?? new Error('Sign in required');
+      await loadProfile(data.user.id);
+    }
+  }, [loadProfile]);
+
+  // A completed pending signup retries the same server-owned alert, never a new one.
+  useEffect(() => {
+    if (!loading && authUser && profileStatus === 'pending' && !microsoftSignupRequired && profileOrg?.trim()) {
+      void supabase.functions.invoke('notify-author-on-signup', { body: {} });
+    }
+  }, [loading, authUser?.id, profileStatus, microsoftSignupRequired, profileOrg]);
 
   const signOut = useCallback(async () => {
     await supabase.auth.signOut();
@@ -151,6 +211,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       session, authUser, profileStatus, profileName, profileOrg,
       roles, isAdmin, isMaster, isSyndicateAdmin, guest, loading,
       signIn, signUp, signOut, loginAsGuest, refreshProfile,
+      signInWithMicrosoft, completeMicrosoftSignup, microsoftSignupRequired, clearGuestSession,
     }}>
       {children}
     </AuthContext.Provider>

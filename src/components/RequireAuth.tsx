@@ -1,3 +1,4 @@
+import CompleteSignup from '@/components/CompleteSignup';
 import { Navigate, useLocation } from 'react-router-dom';
 import { useAuth } from '@/context/AuthContext';
 import { Card, CardContent } from '@/components/ui/card';
@@ -5,7 +6,7 @@ import { Button } from '@/components/ui/button';
 import { Loader2 } from 'lucide-react';
 
 export default function RequireAuth({ children }: { children: React.ReactNode }) {
-  const { session, guest, loading, profileStatus, signOut } = useAuth();
+  const { session, guest, loading, profileStatus, signOut, microsoftSignupRequired } = useAuth();
   const location = useLocation();
 
   if (loading) {
@@ -19,6 +20,8 @@ export default function RequireAuth({ children }: { children: React.ReactNode })
   if (!session && !guest) {
     return <Navigate to="/auth" replace state={{ from: location }} />;
   }
+
+  if (session && microsoftSignupRequired) return <CompleteSignup />;
 
   // Authenticated but pending approval
   if (session && profileStatus === 'pending') {
