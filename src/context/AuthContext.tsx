@@ -12,7 +12,7 @@ export type GuestSession = {
   expiresAt?: string;
 };
 
-export type ProfileStatus = 'pending' | 'approved' | 'rejected';
+export type ProfileStatus = 'pending' | 'approved' | 'rejected' | 'disabled';
 
 interface AuthContextType {
   clearGuestSession: () => void;

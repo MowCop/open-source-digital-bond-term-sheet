@@ -37,15 +37,13 @@ Deno.serve(async (req) => {
     );
 
     // Verify caller is an admin (master_admin or syndicate_admin)
-    const { data: roleRows, error: roleErr } = await admin
-      .from('user_roles').select('role').eq('user_id', callerId);
+    const { data: isAdmin, error: roleErr } = await userClient.rpc('is_admin', { _user_id: callerId });
     if (roleErr) {
       return new Response(JSON.stringify({ ok: false, error: roleErr.message }), {
         status: 500, headers: { ...corsHeaders, 'Content-Type': 'application/json' },
       });
     }
-    const roles = (roleRows ?? []).map((r: { role: string }) => r.role);
-    if (!roles.includes('master_admin') && !roles.includes('syndicate_admin')) {
+    if (!isAdmin) {
       return new Response(JSON.stringify({ ok: false, error: 'Forbidden' }), {
         status: 403, headers: { ...corsHeaders, 'Content-Type': 'application/json' },
       });
@@ -53,7 +51,6 @@ Deno.serve(async (req) => {
 
     const body = await req.json().catch(() => ({}));
     const userId = typeof body?.userId === 'string' ? body.userId : '';
-    const role = typeof body?.role === 'string' ? body.role : undefined;
     if (!userId) {
       return new Response(JSON.stringify({ ok: false, error: 'userId required' }), {
         status: 400, headers: { ...corsHeaders, 'Content-Type': 'application/json' },
@@ -62,12 +59,15 @@ Deno.serve(async (req) => {
 
     // Look up the approved user's profile
     const { data: profile, error: profErr } = await admin
-      .from('profiles').select('email, name').eq('user_id', userId).maybeSingle();
+      .from('profiles').select('email, name').eq('user_id', userId).eq('status', 'approved').maybeSingle();
     if (profErr || !profile?.email) {
-      return new Response(JSON.stringify({ ok: false, error: 'Profile not found' }), {
+      return new Response(JSON.stringify({ ok: false, error: 'Approved profile not found' }), {
         status: 404, headers: { ...corsHeaders, 'Content-Type': 'application/json' },
       });
     }
+
+    const { data: saved } = await admin.from('user_roles').select('role').eq('user_id', userId).limit(1).maybeSingle();
+    const role = saved?.role as string | undefined;
 
     const loginUrl = 'https://issueport.com/auth';
 

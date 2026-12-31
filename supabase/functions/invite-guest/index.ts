@@ -45,8 +45,7 @@ Deno.serve(async (req) => {
     const supabase = createClient(supabaseUrl, serviceKey);
 
     // Verify caller is an admin
-    const { data: roleRows } = await supabase.from('user_roles').select('role').eq('user_id', user.id);
-    const isAdmin = (roleRows ?? []).some((r: any) => r.role === 'master_admin' || r.role === 'syndicate_admin');
+    const { data: isAdmin } = await supabaseUser.rpc('is_admin', { _user_id: user.id });
     if (!isAdmin) {
       return new Response(JSON.stringify({ error: 'Admin access required' }), {
         status: 403, headers: { ...corsHeaders, 'Content-Type': 'application/json' },
@@ -57,7 +56,7 @@ Deno.serve(async (req) => {
 
     if (regeneratePasscodeId) {
       // Ownership check: syndicate admins can only regenerate their own passcodes
-      const isMaster = (roleRows ?? []).some((r: any) => r.role === 'master_admin');
+      const { data: isMaster } = await supabaseUser.rpc('has_role', { _user_id: user.id, _role: 'master_admin' });
       const { data: existing, error: existingErr } = await supabase
         .from('guest_passcodes')
         .select('created_by')

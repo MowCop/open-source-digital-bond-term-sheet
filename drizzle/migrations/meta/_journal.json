@@ -232,6 +232,13 @@
       "when": 1798744137273,
       "tag": "0032_remove_bootstrap_master_admin",
       "breakpoints": true
+    },
+    {
+      "idx": 33,
+      "version": "7",
+      "when": 1798749667357,
+      "tag": "0033_lock_role_management",
+      "breakpoints": true
     }
   ]
 }

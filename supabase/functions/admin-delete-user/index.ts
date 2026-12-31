@@ -1,55 +1,39 @@
-import { createClient } from "https://esm.sh/@supabase/supabase-js@2.45.0";
+import { corsHeaders } from 'npm:@supabase/supabase-js@2/cors';
+import { createClient } from 'npm:@supabase/supabase-js@2';
+import { z } from 'npm:zod@3';
 
-const corsHeaders = {
-  "Access-Control-Allow-Origin": "*",
-  "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
-  "Access-Control-Allow-Methods": "POST, OPTIONS",
-};
+const Body = z.object({ user_id: z.string().uuid() });
+const json = (b: unknown, status = 200) => new Response(JSON.stringify(b), { status, headers: { ...corsHeaders, 'Content-Type': 'application/json' } });
 
 Deno.serve(async (req) => {
-  if (req.method === "OPTIONS") return new Response(null, { headers: corsHeaders });
-
+  if (req.method === 'OPTIONS') return new Response('ok', { headers: corsHeaders });
   try {
-    const SUPABASE_URL = Deno.env.get("SUPABASE_URL")!;
-    const ANON = Deno.env.get("SUPABASE_ANON_KEY")!;
-    const SERVICE = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
+    const authorization = req.headers.get('Authorization') ?? '';
+    if (!authorization.startsWith('Bearer ')) return json({ error: 'Missing auth' }, 401);
+    const url = Deno.env.get('SUPABASE_URL')!;
+    const caller = createClient(url, Deno.env.get('SUPABASE_ANON_KEY')!, { global: { headers: { Authorization: authorization } } });
+    const { data: auth, error: authError } = await caller.auth.getUser(authorization.slice(7));
+    if (authError || !auth.user) return json({ error: 'Invalid auth' }, 401);
 
-    const authHeader = req.headers.get("Authorization") ?? "";
-    const token = authHeader.replace("Bearer ", "");
-    if (!token) return new Response(JSON.stringify({ error: "Missing auth" }), { status: 401, headers: { ...corsHeaders, "content-type": "application/json" } });
+    const parsed = Body.safeParse(await req.json().catch(() => null));
+    if (!parsed.success) return json({ error: 'user_id required', details: parsed.error.flatten().fieldErrors }, 400);
+    const { user_id } = parsed.data;
 
-    const userClient = createClient(SUPABASE_URL, ANON, { global: { headers: { Authorization: authHeader } } });
-    const { data: userData, error: userErr } = await userClient.auth.getUser(token);
-    const callerId = userData?.user?.id;
-    if (userErr || !callerId) return new Response(JSON.stringify({ error: "Invalid auth" }), { status: 401, headers: { ...corsHeaders, "content-type": "application/json" } });
+    // The database checks the caller, protects the last master admin, removes access and records who did it.
+    const { data: email, error } = await caller.rpc('admin_prepare_user_deletion', { _user: user_id });
+    if (error) return json({ error: error.message }, error.code === '42501' ? 403 : 400);
 
-    const admin = createClient(SUPABASE_URL, SERVICE);
+    const admin = createClient(url, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!);
+    const { error: deleteError } = await admin.auth.admin.deleteUser(user_id);
+    if (deleteError) return json({ error: `Access removed, but the login could not be deleted: ${deleteError.message}` }, 500);
 
-    // Verify caller is master_admin
-    const { data: roles } = await admin.from("user_roles").select("role").eq("user_id", callerId);
-    const isMaster = (roles ?? []).some((r: any) => r.role === "master_admin");
-    if (!isMaster) return new Response(JSON.stringify({ error: "Forbidden" }), { status: 403, headers: { ...corsHeaders, "content-type": "application/json" } });
-
-    const { user_id, email } = await req.json();
-    if (!user_id) return new Response(JSON.stringify({ error: "user_id required" }), { status: 400, headers: { ...corsHeaders, "content-type": "application/json" } });
-    if (user_id === callerId) return new Response(JSON.stringify({ error: "Cannot delete yourself" }), { status: 400, headers: { ...corsHeaders, "content-type": "application/json" } });
-
-    await admin.from("user_roles").delete().eq("user_id", user_id);
-    await admin.from("profiles").delete().eq("user_id", user_id);
-    const { error: delErr } = await admin.auth.admin.deleteUser(user_id);
-    if (delErr) return new Response(JSON.stringify({ error: delErr.message }), { status: 500, headers: { ...corsHeaders, "content-type": "application/json" } });
-
-    await admin.from("audit_log").insert({
-      id: crypto.randomUUID(),
-      action: "USER_HARD_DELETED",
-      entity_type: "user",
-      entity_id: user_id,
-      user_id: callerId,
-      details: `Permanently deleted ${email ?? user_id}`,
+    const { error: auditError } = await admin.from('audit_log').insert({
+      id: crypto.randomUUID(), action: 'USER_HARD_DELETED', entity_type: 'user', entity_id: user_id,
+      user_id: auth.user.id, details: `Permanently deleted ${email ?? user_id}`,
     });
-
-    return new Response(JSON.stringify({ ok: true }), { headers: { ...corsHeaders, "content-type": "application/json" } });
+    if (auditError) console.error('Deletion audit failed', auditError.message);
+    return json({ ok: true });
   } catch (e) {
-    return new Response(JSON.stringify({ error: (e as Error).message }), { status: 500, headers: { ...corsHeaders, "content-type": "application/json" } });
+    return json({ error: e instanceof Error ? e.message : 'Deletion failed' }, 500);
   }
 });

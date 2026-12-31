@@ -18,7 +18,8 @@ import { useAuth } from '@/context/AuthContext';
 import { KeyRound } from 'lucide-react';
 import GuestsTab from '@/components/GuestsTab';
 import ApprovedUsersSection from '@/components/ApprovedUsersSection';
-import RoleBadge from '@/components/RoleBadge';
+import RoleBadge, { ROLE_LABELS } from '@/components/RoleBadge';
+import { approveUser, ASSIGNABLE_ROLES, assignableRole, LOWEST_ROLE, primaryRole, removeAccess, setUserRole } from '@/lib/userAccess';
 
 
 // Centralised editable UI labels for User Management.
@@ -33,12 +34,17 @@ const UM_LABELS = {
   colActions: 'Actions',
 };
 
+interface LoginProfile { user_id: string; status: string; role?: UserRole }
+const roleItems = ASSIGNABLE_ROLES.map(r => <SelectItem key={r} value={r}>{ROLE_LABELS[r]}</SelectItem>);
+/** Read Only is shared by banks and vendors, so the category decides which one a new contact is. */
+const organizationType = (category: UserCategory): 'vendor' | 'bank' => category === 'Vendor' ? 'vendor' : 'bank';
+
 const categoryOptions: UserCategory[] = ['Vendor', 'Syndicate', 'Buy Side', 'Legal', 'Guest', 'DCM', 'Sales'];
 
 export default function UserManagementPage() {
   const { users, currentUser, deals, messages, distributionLists, chatChannels, addUser, deleteUser, updateUser, addDistributionList, updateDistributionList, deleteDistributionList } = useScopedApp();
   const { toast } = useToast();
-  const { isAdmin, isMaster } = useAuth();
+  const { isAdmin, isMaster, authUser } = useAuth();
 
   const [activeTab, setActiveTab] = useState('users');
   const [showAddUser, setShowAddUser] = useState(false);
@@ -71,15 +77,6 @@ export default function UserManagementPage() {
       if (!cancelled) setLoginStatsLoading(false);
     };
     load();
-    return () => { cancelled = true; };
-  }, [isAdmin, currentUser.role]);
-
-  useEffect(() => {
-    if (!isAdmin && currentUser.role !== 'master_admin') return;
-    let cancelled = false;
-    supabase.from('profiles').select('email').eq('status', 'approved').then(({ data }) => {
-      if (!cancelled && data) setApprovedEmails(data.map((r: any) => String(r.email).toLowerCase()));
-    });
     return () => { cancelled = true; };
   }, [isAdmin, currentUser.role]);
 
@@ -117,21 +114,20 @@ export default function UserManagementPage() {
   const [newEmail, setNewEmail] = useState('');
   const [newPhone, setNewPhone] = useState('');
   const [newOrg, setNewOrg] = useState('');
-  const [newRole, setNewRole] = useState<UserRole>('syndicate_admin');
+  const [newRole, setNewRole] = useState<UserRole>(LOWEST_ROLE);
   const [newCategory, setNewCategory] = useState<UserCategory>('Syndicate');
 
   // Edit User state
   const [editingUser, setEditingUser] = useState<User | null>(null);
-  const [approvedEmails, setApprovedEmails] = useState<string[]>([]);
   const [revoking, setRevoking] = useState(false);
-  const [loginProfiles, setLoginProfiles] = useState<Record<string, { user_id: string; status: string }>>({});
+  const [loginProfiles, setLoginProfiles] = useState<Record<string, LoginProfile>>({});
   const [usersReloadKey, setUsersReloadKey] = useState(0);
   const [approving, setApproving] = useState(false);
   const [editName, setEditName] = useState('');
   const [editEmail, setEditEmail] = useState('');
   const [editPhone, setEditPhone] = useState('');
   const [editOrg, setEditOrg] = useState('');
-  const [editRole, setEditRole] = useState<UserRole>('syndicate_admin');
+  const [editRole, setEditRole] = useState<UserRole>(LOWEST_ROLE);
   const [editCategory, setEditCategory] = useState<UserCategory>('Syndicate');
 
   // Create List form state
@@ -148,8 +144,7 @@ export default function UserManagementPage() {
       toast({ title: 'Error', description: 'Please fill in all required fields', variant: 'destructive' });
       return;
     }
-    const orgType: 'vendor' | 'bank' = newRole === 'vendor_user' ? 'vendor' : 'bank';
-    addUser({ name: newName, email: newEmail, phone: newPhone, role: newRole, organization: newOrg, organizationType: orgType, category: newCategory });
+    addUser({ name: newName, email: newEmail, phone: newPhone, role: newRole, organization: newOrg, organizationType: organizationType(newCategory), category: newCategory });
     toast({ title: keepOpen ? 'Profile Saved' : 'User Created', description: `${newName} added to the Address Book (top of the list).` });
     setJustAddedEmail(newEmail.toLowerCase());
     setTimeout(() => setJustAddedEmail(null), 3500);
@@ -165,24 +160,39 @@ export default function UserManagementPage() {
     setEditEmail(u.email);
     setEditPhone(u.phone || '');
     setEditOrg(u.organization);
-    setEditRole(u.role);
+    const login = loginProfiles[u.email.toLowerCase()];
+    setEditRole(login ? assignableRole(login.status === 'approved' ? login.role : LOWEST_ROLE) : assignableRole(u.role));
     setEditCategory(u.category || 'Syndicate');
   };
 
-  const handleSaveEditUser = () => {
+  const editingLogin = editingUser ? loginProfiles[editingUser.email.toLowerCase()] : undefined;
+  const mayChangeRole = !editingLogin || (isMaster && editingLogin.user_id !== authUser?.id && editingLogin.role !== 'master_admin');
+
+  const handleSaveEditUser = async () => {
     if (!editingUser) return;
     if (!editName || !editEmail || !editOrg) {
       toast({ title: 'Error', description: 'Please fill in all required fields', variant: 'destructive' });
       return;
     }
-    const orgType: 'vendor' | 'bank' = editRole === 'vendor_user' ? 'vendor' : 'bank';
+    if (editingLogin?.status === 'approved' && mayChangeRole && editRole !== editingLogin.role) {
+      setApproving(true);
+      try {
+        await setUserRole(editingLogin.user_id, assignableRole(editRole));
+      } catch (e) {
+        return toast({ title: 'Role not changed', description: (e as Error).message, variant: 'destructive' });
+      } finally {
+        setApproving(false);
+      }
+    }
     updateUser(editingUser.id, {
-      name: editName, email: editEmail, phone: editPhone,
-      organization: editOrg, organizationType: orgType,
-      role: editRole, category: editCategory,
+      name: editName, email: editEmail, phone: editPhone, organization: editOrg,
+      organizationType: editCategory === editingUser.category ? editingUser.organizationType : organizationType(editCategory),
+      // A login's role is set only through approval or the role change above.
+      ...(mayChangeRole && editingLogin?.status !== 'pending' ? { role: editRole } : {}), category: editCategory,
     });
     toast({ title: 'User Updated', description: `${editName} has been saved` });
     setEditingUser(null);
+    setUsersReloadKey(k => k + 1);
   };
 
   const handleDeleteUser = (u: User) => {
@@ -193,32 +203,28 @@ export default function UserManagementPage() {
   const handleRevokeAccess = async (u: User) => {
     if (!confirm(`Revoke login access for ${u.email}? They will move back to Pending Approvals.`)) return;
     setRevoking(true);
-    const { data: prof } = await supabase.from('profiles').select('user_id').eq('email', u.email).maybeSingle();
-    if (!prof) { setRevoking(false); return toast({ title: 'Not found', description: 'No login account for this email.', variant: 'destructive' }); }
-    const { error: e1 } = await supabase.from('profiles').update({ status: 'rejected' }).eq('user_id', prof.user_id);
-    const { error: e2 } = await supabase.from('user_roles').delete().eq('user_id', prof.user_id);
+    const entry = loginProfiles[u.email.toLowerCase()];
+    try {
+      if (!entry) throw new Error('No login account for this email.');
+      await removeAccess(entry.user_id);
+      toast({ title: 'Access revoked', description: `${u.email} moved back to Pending Approvals.` });
+    } catch (e) {
+      toast({ title: 'Failed', description: (e as Error).message, variant: 'destructive' });
+    }
     setRevoking(false);
-    if (e1 || e2) return toast({ title: 'Failed', description: (e1 || e2)?.message, variant: 'destructive' });
-    await supabase.from('audit_log').insert({
-      id: crypto.randomUUID(),
-      action: 'USER_REVOKED',
-      entity_type: 'user',
-      entity_id: prof.user_id,
-      user_id: 'admin',
-      details: `Revoked access for ${u.email}`,
-    });
-    setApprovedEmails(prev => prev.filter(e => e !== u.email.toLowerCase()));
-    toast({ title: 'Access revoked', description: `${u.email} moved back to Pending Approvals.` });
-    setLoginProfiles(prev => ({ ...prev, [u.email.toLowerCase()]: { user_id: prof.user_id, status: 'rejected' } }));
     setUsersReloadKey(k => k + 1);
   };
 
   const loadLoginProfiles = async () => {
-    const { data } = await supabase.from('profiles').select('user_id, email, status');
-    const map: Record<string, { user_id: string; status: string }> = {};
-    (data ?? []).forEach((p: any) => { map[String(p.email).toLowerCase()] = { user_id: p.user_id, status: p.status }; });
+    const [{ data }, { data: roleRows }] = await Promise.all([
+      supabase.from('profiles').select('user_id, email, status'),
+      supabase.from('user_roles').select('user_id, role'),
+    ]);
+    const map: Record<string, LoginProfile> = {};
+    (data ?? []).forEach(p => {
+      map[p.email.toLowerCase()] = { user_id: p.user_id, status: p.status, role: primaryRole((roleRows ?? []).filter(r => r.user_id === p.user_id).map(r => r.role)) };
+    });
     setLoginProfiles(map);
-    setApprovedEmails(Object.entries(map).filter(([, v]) => v.status === 'approved').map(([e]) => e));
   };
 
   const canManageUsers = isAdmin || currentUser.role === 'master_admin';
@@ -243,24 +249,16 @@ export default function UserManagementPage() {
     const entry = loginProfiles[u.email.toLowerCase()];
     if (!entry) return toast({ title: 'Not found', description: 'No registration for this email.', variant: 'destructive' });
     setApproving(true);
-    const { error } = await supabase.from('profiles').update({ status }).eq('user_id', entry.user_id);
-    if (!error && status === 'rejected') {
-      await supabase.from('user_roles').delete().eq('user_id', entry.user_id);
-    }
-    if (!error && status === 'approved') {
-      await supabase.from('user_roles').insert({ user_id: entry.user_id, role: (u.role as any) }).then(() => {}, () => {});
+    try {
+      if (status === 'approved') {
+        await approveUser(entry.user_id, assignableRole(editRole));
+        updateUser(u.id, { role: editRole });
+      } else await removeAccess(entry.user_id);
+      toast({ title: status === 'approved' ? 'User approved' : 'Registration rejected', description: u.email });
+    } catch (e) {
+      toast({ title: 'Failed', description: (e as Error).message, variant: 'destructive' });
     }
     setApproving(false);
-    if (error) return toast({ title: 'Failed', description: error.message, variant: 'destructive' });
-    await supabase.from('audit_log').insert({
-      id: crypto.randomUUID(),
-      action: status === 'approved' ? 'USER_APPROVED' : 'USER_REJECTED',
-      entity_type: 'user',
-      entity_id: entry.user_id,
-      user_id: 'admin',
-      details: `Registration ${status} for ${u.email}`,
-    });
-    toast({ title: status === 'approved' ? 'User approved' : 'Registration rejected', description: u.email });
     setUsersReloadKey(k => k + 1);
   };
 
@@ -519,7 +517,7 @@ export default function UserManagementPage() {
                     setNewEmail(email);
                     setNewPhone('');
                     setNewOrg(organization || '');
-                    setNewRole('syndicate_admin');
+                    setNewRole(LOWEST_ROLE);
                     setNewCategory('Syndicate');
                     setShowAddUser(true);
                     toast({ title: 'No Address Book entry', description: `Complete the blank profile below to add ${email}.` });
@@ -557,12 +555,7 @@ export default function UserManagementPage() {
                     <Select value={newRole} onValueChange={v => setNewRole(v as UserRole)}>
                       <SelectTrigger className="mt-2 bg-background border-border"><SelectValue /></SelectTrigger>
                       <SelectContent>
-                        <SelectItem value="syndicate_admin">Syndicate Admin</SelectItem>
-                        <SelectItem value="dcm">DCM</SelectItem><SelectItem value="issuer_legal">Issuer legal</SelectItem><SelectItem value="counsel">Deal counsel</SelectItem>
-                        <SelectItem value="vendor_user">Read Only</SelectItem>
-                        <SelectItem value="syndicate_readonly">Syndicate – Read Only</SelectItem>
-                        <SelectItem value="sales_readonly">Sales – Read Only</SelectItem>
-                        <SelectItem value="guest_readonly">Guest Read Only</SelectItem>
+                        {roleItems}
                       </SelectContent>
                     </Select>
                   </div>
@@ -651,17 +644,12 @@ export default function UserManagementPage() {
               <div className="grid grid-cols-2 gap-4">
                 <div>
                   <Label className="text-xs uppercase tracking-wider text-muted-foreground">User Role</Label>
-                  <Select value={editRole} onValueChange={v => setEditRole(v as UserRole)}>
-                    <SelectTrigger className="mt-2 bg-background border-border"><SelectValue /></SelectTrigger>
+                  {!mayChangeRole ? <div className="mt-3"><RoleBadge role={editingLogin?.role ?? editingUser.role} /></div> : <Select value={editRole} onValueChange={v => setEditRole(v as UserRole)}>
+                    <SelectTrigger aria-label="User Role" className="mt-2 bg-background border-border"><SelectValue /></SelectTrigger>
                     <SelectContent>
-                      <SelectItem value="syndicate_admin">Syndicate Admin</SelectItem>
-                      <SelectItem value="dcm">DCM</SelectItem><SelectItem value="issuer_legal">Issuer legal</SelectItem><SelectItem value="counsel">Deal counsel</SelectItem>
-                      <SelectItem value="vendor_user">Read Only</SelectItem>
-                      <SelectItem value="syndicate_readonly">Syndicate – Read Only</SelectItem>
-                      <SelectItem value="sales_readonly">Sales – Read Only</SelectItem>
-                      <SelectItem value="guest_readonly">Guest Read Only</SelectItem>
+                      {roleItems}
                     </SelectContent>
-                  </Select>
+                  </Select>}
                 </div>
                 <div>
                   <Label className="text-xs uppercase tracking-wider text-muted-foreground">Category</Label>
@@ -797,7 +785,7 @@ export default function UserManagementPage() {
                   <Trash2 className="h-4 w-4 text-destructive" />
                 </Button>
                 <div className="flex gap-2">
-                  {loginProfiles[editingUser.email.toLowerCase()]?.status === 'pending' && (
+                  {isMaster && editingLogin?.status === 'pending' && (
                     <>
                       <Button
                         variant="outline"
@@ -815,17 +803,17 @@ export default function UserManagementPage() {
                       </Button>
                     </>
                   )}
-                  {approvedEmails.includes(editingUser.email.toLowerCase()) && (
+                  {isMaster && editingLogin?.status === 'approved' && (
                     <Button
                       variant="outline"
-                      disabled={revoking || editingUser.id === currentUser.id}
+                      disabled={revoking || editingLogin.user_id === authUser?.id}
                       onClick={() => handleRevokeAccess(editingUser)}
                     >
                       Revoke access
                     </Button>
                   )}
                   <Button variant="outline" onClick={() => setEditingUser(null)}>Cancel</Button>
-                  <Button onClick={handleSaveEditUser}>Save Changes</Button>
+                  <Button disabled={approving} onClick={handleSaveEditUser}>Save Changes</Button>
                 </div>
               </div>
             </div>

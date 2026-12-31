@@ -42,5 +42,6 @@
 - Regulatory capital ticks: deal_regcap_confirmations via set_regcap_confirmation only (who/when/audit server-side), never deal_workspace — table Save must not overwrite them.
 - Deal-term editors share useDealAutoSave and SaveModeControl: one per-deal session mode, serialized debounced writes and visible failure/retry; DeferredEntryReview keeps pricing text for Deal Checker without bypassing permissions or publication approval.
 
+- Roles and approval change only through the audited admin_* / appoint_master_admin functions (client: src/lib/userAccess.ts); triggers guard user_roles, profiles and auth.users for every caller incl. service role, so never write those tables directly. Access tests: src/test/access, scripts/access; rollback: db/rollback.
 - Microsoft uses the Lovable OAuth broker with own credentials only, a release switch (off = withdrawn) plus provider availability, server-side identity anti-linking and signup completion/alert ledger; roles remain admin-assigned to prevent email-based takeover.
 - The signed-out IssuePort front page is the approved world-clock design: WorldClockFront and worldClock wrap the existing AuthPage forms without changing authentication. Map images are NASA Blue Marble Next Generation (October 2004) and NASA Black Marble 2016; the NASA credit must stay.

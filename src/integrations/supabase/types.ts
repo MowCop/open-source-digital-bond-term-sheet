@@ -10,7 +10,7 @@ export type Database = {
   // Allows to automatically instantiate createClient with right options
   // instead of createClient<Database, { PostgrestVersion: 'XX' }>(URL, KEY)
   __InternalSupabase: {
-    PostgrestVersion: "14.18"
+    PostgrestVersion: "16.7"
   }
   public: {
     Tables: {
@@ -1964,10 +1964,19 @@ export type Database = {
       [_ in never]: never
     }
     Functions: {
-      admin_set_actor_role: {
+      admin_approve_user: {
+        Args: { _role?: Database["public"]["Enums"]["app_role"]; _user: string }
+        Returns: undefined
+      }
+      admin_prepare_user_deletion: { Args: { _user: string }; Returns: string }
+      admin_set_user_role: {
+        Args: { _role: Database["public"]["Enums"]["app_role"]; _user: string }
+        Returns: undefined
+      }
+      admin_set_user_status: {
         Args: {
-          _legacy: string
-          _role: Database["public"]["Enums"]["app_role"]
+          _status: Database["public"]["Enums"]["profile_status"]
+          _user: string
         }
         Returns: undefined
       }
@@ -1983,6 +1992,12 @@ export type Database = {
           last_call: string
         }[]
       }
+      appoint_master_admin: { Args: { _user: string }; Returns: undefined }
+      assert_assignable_role: {
+        Args: { _role: Database["public"]["Enums"]["app_role"] }
+        Returns: undefined
+      }
+      assert_other_master: { Args: { _user: string }; Returns: undefined }
       assign_deal_actor: {
         Args: {
           _deal: string
@@ -1990,6 +2005,25 @@ export type Database = {
           _user: string
         }
         Returns: undefined
+      }
+      begin_access_change: {
+        Args: { _user: string }
+        Returns: {
+          created_at: string
+          email: string
+          legacy_user_id: string | null
+          name: string | null
+          organization: string | null
+          status: Database["public"]["Enums"]["profile_status"]
+          updated_at: string
+          user_id: string
+        }
+        SetofOptions: {
+          from: "*"
+          to: "profiles"
+          isOneToOne: true
+          isSetofReturn: false
+        }
       }
       can_access_deal: { Args: { _deal_id: string }; Returns: boolean }
       claim_signup_alert: {
@@ -2109,6 +2143,15 @@ export type Database = {
       is_admin: { Args: { _user_id: string }; Returns: boolean }
       is_approved: { Args: { uid: string }; Returns: boolean }
       is_deal_actor: { Args: { _user: string }; Returns: boolean }
+      is_owner_maintenance: {
+        Args: Record<PropertyKey, never>
+        Returns: boolean
+      }
+      is_usable_master: { Args: { _user: string }; Returns: boolean }
+      lock_role_changes: {
+        Args: Record<PropertyKey, never>
+        Returns: undefined
+      }
       own_microsoft_signup_required: {
         Args: Record<PropertyKey, never>
         Returns: boolean
@@ -2116,6 +2159,10 @@ export type Database = {
       prune_ignored_edgar_records: {
         Args: { _cutoff: string }
         Returns: number
+      }
+      record_access_change: {
+        Args: { _action: string; _details: Json; _user: string }
+        Returns: undefined
       }
       record_signup_alert_delivery: {
         Args: { delivery: string; subject_id: string; token: string }

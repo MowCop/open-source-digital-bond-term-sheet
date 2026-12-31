@@ -9,6 +9,9 @@
 - This iteration is fixed-rate single tranche only. No coupon-type switcher.
 
 ## Tasks
+- [x] Admin roles stage 1 (0033): role and approval changes only through audited server functions, last master admin protected on every route, own role/status locked, Read Only default, real audit actor, deal teams grant no app-wide role. Database, screen, direct API (160 checks) and browser checks passed.
+- [ ] Admin roles stage 2: trusted banks — waiting on Karl's approval and the name of his own bank.
+- [ ] Admin roles stage 3: deal access on every route — waiting on stage 2 and Karl's confirmation of the unassigned lists.
 - [x] Microsoft sign-in draft: hidden release switch, completion step, protected once-only alerts, identity anti-linking safeguard and guarded bootstrap removal (0030–0032). All 774 tests passed; desktop/mobile completion and pending reload, hidden button, signup preview removal and cancellation verified with intercepted emails. Real Microsoft OAuth waits on owner credentials in the main project.
 - [ ] Microsoft go-live — release switch opened 31 Dec 2026 (provider on, tenant `organizations`, safeguards live). Waiting on Karl: test with real work accounts in preview (new, returning, cancelled, personal, existing-password address), then publish.
 - [x] Default Auto Save across tranche table, All fields, individual tranche editors and structure dialog; green/yellow mode toggle, separate Save now in manual mode, deferred pricing entry review and visible failure/retry. 752 tests passed; signed-in desktop/1111px checks with intercepted writes verified mode switching, saving, reload and on-demand Deal Checker. No real Sasol terms changed or messages sent; permissions and publication approvals preserved.

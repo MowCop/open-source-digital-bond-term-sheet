@@ -1,6 +1,6 @@
-import React, { createContext, useContext, useState, useCallback, useEffect, useRef } from 'react';
+import React, { createContext, useContext, useState, useCallback, useEffect, useRef, useMemo } from 'react';
 import { Deal, Message, User, AuditLogEntry, Notification, DealStage, MessageStatus, DistributionList, ChatChannel, ChatMessage, UserRole, UserCategory } from '@/types/bond';
-import { mockUsers } from '@/data/mockData';
+import { primaryRole } from '@/lib/userAccess';
 import { extractBorrowerName } from '@/lib/alertParsing';
 import { supabase } from '@/integrations/supabase/client';
 import { useAuth } from '@/context/AuthContext';
@@ -89,6 +89,8 @@ export function resetDemoData() {
   window.location.reload();
 }
 
+const NO_USER: User = { id: '', name: '', email: '', role: 'guest_readonly', organization: '', organizationType: 'bank' };
+
 interface AppContextType {
   currentUser: User;
   setCurrentUser: (user: User) => void;
@@ -137,13 +139,15 @@ const appGlobal = globalThis as typeof globalThis & { __vdrAppContext?: React.Co
 const AppContext = appGlobal.__vdrAppContext ?? (appGlobal.__vdrAppContext = createContext<AppContextType | null>(null));
 
 export function AppProvider({ children }: { children: React.ReactNode }) {
-  const [currentUser, setCurrentUser] = usePersistedState<User>('bondvdr.currentUser', mockUsers[0]);
+  const [storedUser, setCurrentUser] = usePersistedState<User>('bondvdr.currentUser', NO_USER);
   const { profileOrg, profileName, authUser, roles } = useAuth();
-  useEffect(() => {
-    if (!authUser || !roles.length) return;
-    const role = (['master_admin','syndicate_admin','dcm','issuer_legal','counsel','syndicate_readonly','sales_readonly','vendor_user'] as UserRole[]).find(r => roles.includes(r)) ?? 'guest_readonly';
-    setCurrentUser(previous => ({ ...previous, id:authUser.id, email:authUser.email??previous.email, name:profileName??previous.name, organization:profileOrg??previous.organization, role }));
-  },[authUser?.id,roles.join(','),profileName,profileOrg]);
+  // The role always comes from the signed-in account, never from browser storage or sample data.
+  const roleKey = roles.join(',');
+  const currentUser = useMemo<User>(() => authUser ? {
+    ...storedUser, id: authUser.id, email: authUser.email ?? storedUser.email,
+    name: profileName ?? storedUser.name, organization: profileOrg ?? storedUser.organization,
+    role: primaryRole(roleKey.split(',')) ?? 'guest_readonly',
+  } : { ...storedUser, role: 'guest_readonly' }, [storedUser, authUser?.id, authUser?.email, profileName, profileOrg, roleKey]);
   // Effective sender id for RLS-protected inserts (messages, chat_messages):
   // these policies require sender_id = auth.uid()::text, so we must use the
   // Supabase auth UUID, not the legacy mock-user id. Falls back to mock id

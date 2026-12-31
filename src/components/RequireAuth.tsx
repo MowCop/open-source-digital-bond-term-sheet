@@ -41,7 +41,7 @@ export default function RequireAuth({ children }: { children: React.ReactNode })
     );
   }
 
-  if (session && profileStatus === 'rejected') {
+  if (session && (profileStatus === 'rejected' || profileStatus === 'disabled')) {
     return (
       <div className="min-h-screen flex items-center justify-center p-6">
         <Card className="max-w-md">

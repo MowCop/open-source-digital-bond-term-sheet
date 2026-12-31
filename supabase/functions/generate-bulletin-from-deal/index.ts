@@ -45,8 +45,7 @@ Deno.serve(async (req) => {
     }
     const userId = claimsData.claims.sub as string;
 
-    const { data: roles } = await supabase.from('user_roles').select('role').eq('user_id', userId);
-    const isAdmin = (roles ?? []).some(r => r.role === 'master_admin' || r.role === 'syndicate_admin');
+    const { data: isAdmin } = await supabase.rpc('is_admin', { _user_id: userId });
     if (!isAdmin) return jsonResponse({ error: 'forbidden' }, 403);
 
     let input: unknown;

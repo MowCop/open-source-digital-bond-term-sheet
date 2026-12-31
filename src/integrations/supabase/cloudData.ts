@@ -54,10 +54,6 @@ export async function insertUser(u: User) {
   if (error) throw error;
 }
 export async function updateUserRow(id: string, updates: Partial<User>) {
-  if (updates.role && ['dcm','issuer_legal','counsel'].includes(updates.role)) {
-    const { error } = await supabase.rpc('admin_set_actor_role', { _legacy:id, _role:updates.role as 'dcm'|'issuer_legal'|'counsel' });
-    if (error) throw error;
-  }
   const patch: Record<string, unknown> = {};
   if (updates.name !== undefined) patch.name = updates.name;
   if (updates.email !== undefined) patch.email = updates.email;

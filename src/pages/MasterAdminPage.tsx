@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { approveUser, LOWEST_ROLE, removeAccess, setUserRole } from '@/lib/userAccess';
 import { useAuth } from '@/context/AuthContext';
 import { supabase } from '@/integrations/supabase/client';
 import { Card, CardContent } from '@/components/ui/card';
@@ -20,9 +21,10 @@ type Row = {
   email: string;
   name: string | null;
   organization: string | null;
-  status: 'pending' | 'approved' | 'rejected';
+  status: 'pending' | 'approved' | 'rejected' | 'disabled';
   created_at: string;
   syndicate_admin: boolean;
+  master_admin: boolean;
 };
 
 export default function MasterAdminPage() {
@@ -34,21 +36,21 @@ export default function MasterAdminPage() {
   const [busy, setBusy] = useState<string | null>(null);
 
   const load = async () => {
-    setLoading(true);
     const [{ data, error }, { data: roleRows, error: roleErr }] = await Promise.all([
       supabase
       .from('profiles')
       .select('user_id, email, name, organization, status, created_at')
         .order('name', { ascending: true, nullsFirst: false }),
-      supabase.from('user_roles').select('user_id, role').eq('role', 'syndicate_admin'),
+      supabase.from('user_roles').select('user_id, role').in('role', ['syndicate_admin', 'master_admin']),
     ]);
     if (error || roleErr) {
       toast({ title: 'Failed to load users', description: (error || roleErr)?.message, variant: 'destructive' });
     } else {
-      const synSet = new Set((roleRows ?? []).map((r: { user_id: string }) => r.user_id));
-      const merged = (data ?? []).map((r: Omit<Row, 'syndicate_admin'>) => ({
+      const holds = (id: string, role: string) => (roleRows ?? []).some(r => r.user_id === id && r.role === role);
+      const merged = (data ?? []).map(r => ({
         ...r,
-        syndicate_admin: synSet.has(r.user_id),
+        syndicate_admin: holds(r.user_id, 'syndicate_admin'),
+        master_admin: holds(r.user_id, 'master_admin'),
       }));
       setRows(merged as Row[]);
     }
@@ -68,69 +70,22 @@ export default function MasterAdminPage() {
     );
   }
 
-  const toggle = async (row: Row, active: boolean) => {
-    const newStatus = active ? 'approved' : 'rejected';
+  const change = async (row: Row, title: string, run: () => Promise<void>) => {
     setBusy(row.user_id);
-    const { error } = await supabase
-      .from('profiles')
-      .update({ status: newStatus })
-      .eq('user_id', row.user_id);
-    setBusy(null);
-    if (error) {
-      toast({ title: 'Update failed', description: error.message, variant: 'destructive' });
-      return;
-    }
-    setRows(prev => prev.map(r => r.user_id === row.user_id ? { ...r, status: newStatus } : r));
-    // Master Admin–only audit entry (RLS hides this from everyone but Master Admin)
     try {
-      await supabase.from('audit_log').insert({
-        id: `ma_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
-        action: active ? 'MASTER_USER_ACTIVATED' : 'MASTER_USER_DEACTIVATED',
-        entity_type: 'master_admin',
-        entity_id: row.user_id,
-        user_id: authUser?.id ?? 'master-admin',
-        details: `${active ? 'Activated' : 'Deactivated'} ${row.email}`,
-      });
+      await run();
+      toast({ title, description: row.email });
     } catch (e) {
-      console.warn('[MasterAdmin] audit insert failed', e);
+      toast({ title: 'Update failed', description: (e as Error).message, variant: 'destructive' });
     }
-    toast({ title: active ? 'User activated' : 'User deactivated', description: row.email });
-  };
-
-  const toggleSyndicate = async (row: Row, grant: boolean) => {
-    setBusy(row.user_id);
-    let error;
-    if (grant) {
-      ({ error } = await supabase
-        .from('user_roles')
-        .upsert({ user_id: row.user_id, role: 'syndicate_admin' }, { onConflict: 'user_id,role' }));
-    } else {
-      ({ error } = await supabase
-        .from('user_roles')
-        .delete()
-        .eq('user_id', row.user_id)
-        .eq('role', 'syndicate_admin'));
-    }
+    await load();
     setBusy(null);
-    if (error) {
-      toast({ title: 'Role update failed', description: error.message, variant: 'destructive' });
-      return;
-    }
-    setRows(prev => prev.map(r => r.user_id === row.user_id ? { ...r, syndicate_admin: grant } : r));
-    try {
-      await supabase.from('audit_log').insert({
-        id: `ma_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
-        action: grant ? 'MASTER_ROLE_GRANTED' : 'MASTER_ROLE_REVOKED',
-        entity_type: 'master_admin',
-        entity_id: row.user_id,
-        user_id: authUser?.id ?? 'master-admin',
-        details: `${grant ? 'Granted' : 'Revoked'} syndicate_admin for ${row.email}`,
-      });
-    } catch (e) {
-      console.warn('[MasterAdmin] role audit insert failed', e);
-    }
-    toast({ title: grant ? 'Syndicate Admin granted' : 'Syndicate Admin revoked', description: row.email });
   };
+  const toggle = (row: Row, active: boolean) => active
+    ? change(row, 'User activated', () => approveUser(row.user_id))
+    : change(row, 'User deactivated', () => removeAccess(row.user_id));
+  const toggleSyndicate = (row: Row, grant: boolean) =>
+    change(row, grant ? 'Syndicate Admin granted' : 'Syndicate Admin revoked', () => setUserRole(row.user_id, grant ? 'syndicate_admin' : LOWEST_ROLE));
 
   const filtered = rows.filter(r => {
     const q = filter.trim().toLowerCase();
@@ -213,7 +168,8 @@ export default function MasterAdminPage() {
                       <TableCell className="text-center">
                         <Switch
                           checked={r.syndicate_admin}
-                          disabled={isSelf || busy === r.user_id}
+                          aria-label={`Syndicate Admin: ${r.email}`}
+                          disabled={isSelf || r.master_admin || !active || busy === r.user_id}
                           onCheckedChange={(v) => toggleSyndicate(r, v)}
                         />
                       </TableCell>
@@ -221,6 +177,7 @@ export default function MasterAdminPage() {
                         <div className="flex items-center justify-end gap-2">
                           {busy === r.user_id && <Loader2 className="h-3 w-3 animate-spin text-muted-foreground" />}
                           <Switch
+                            aria-label={`Active: ${r.email}`}
                             checked={active}
                             disabled={isSelf || busy === r.user_id}
                             onCheckedChange={(v) => toggle(r, v)}

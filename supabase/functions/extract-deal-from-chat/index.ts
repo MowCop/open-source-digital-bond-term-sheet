@@ -138,15 +138,11 @@ Deno.serve(async (req) => {
     const userId = claimsData.claims.sub as string;
 
     // Admin-only (mirror DB policy that restricts deal writes to admins)
-    const { data: roles, error: rolesErr } = await supabase
-      .from('user_roles')
-      .select('role')
-      .eq('user_id', userId);
+    const { data: isAdmin, error: rolesErr } = await supabase.rpc('is_admin', { _user_id: userId });
     if (rolesErr) {
       console.error('roles lookup failed:', rolesErr.message);
       return jsonResponse({ error: 'forbidden' }, 403);
     }
-    const isAdmin = (roles ?? []).some(r => r.role === 'master_admin' || r.role === 'syndicate_admin');
     if (!isAdmin) return jsonResponse({ error: 'forbidden' }, 403);
 
     // ── Rate limit ───────────────────────────────────────────────────────
