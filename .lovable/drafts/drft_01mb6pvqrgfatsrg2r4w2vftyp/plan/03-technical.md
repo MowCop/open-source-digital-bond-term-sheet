@@ -11,10 +11,9 @@
 | `src/lib/microsoftSignIn.ts` | New: release switch, provider check, return path storage, error mapping |
 | `src/integrations/lovable/index.ts`, `package.json` | Add Lovable's sign-in library, `@lovable.dev/cloud-auth-js` |
 | `supabase/functions/notify-author-on-signup/index.ts` | Saved-profile data and once-only claim |
-| `src/test/` | Tests listed above |
-| `AGENTS.md` | One rule: Microsoft identities never auto-link by email |
+| `src/test/`, `AGENTS.md` | Tests above; rule that Microsoft never auto-links by email |
 
-Generated database types update automatically. `handle_new_user`, guest login, deal visibility policies and `oauthReturnPath` are unchanged.
+`handle_new_user`, guest login, deal visibility policies and `oauthReturnPath` are unchanged.
 
 ### Migrations
 
@@ -32,7 +31,3 @@ Trigger permission on `auth.identities` is present on both the draft and the liv
 - The validated `next` path is kept in `sessionStorage` during the round trip; Microsoft returns people to `/auth`, which finishes sign-in or shows the error.
 - The Microsoft check uses server-controlled provider data, not user-editable metadata.
 - The alert function claims the row atomically before sending, releases it on failure, and keeps the existing per-user email idempotency keys. The pending screen retries an unsent alert.
-
-## Optional idea
-
-The rule letting users create their own profile row does not restrict its status. Every login already gets a pending profile, so this is not normally reachable, but limiting it to `pending` would be sensible hardening.

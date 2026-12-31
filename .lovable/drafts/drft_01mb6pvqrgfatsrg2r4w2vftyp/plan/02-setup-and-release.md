@@ -14,7 +14,6 @@
 | Published site | `https://bond-beacon-workspace.lovable.app/~oauth/callback` |
 | Main custom domain | `https://issueport.com/~oauth/callback` |
 
-- Preview addresses need no entry of their own: their callback forwards to the shared one.
 - `www.issueport.com`, `eurobondmarkets.com` and `www.eurobondmarkets.com` all forward to `issueport.com`, so sign-in starts there. If the Microsoft settings page lists them, leave them unticked unless you also register them in the same `/~oauth/callback` form.
 - I cannot see that settings page from here. Its **Redirect URL(s)** list is the final authority: compare it exactly before saving, and tick only URLs registered in Azure.
 
@@ -33,12 +32,11 @@ Please do not enable Microsoft before step 2 is complete.
 ## Testing
 
 **Automated**
-- Button hidden when the switch is off, the provider is off, or the check fails.
-- Success clears the guest session and honours `next`; unsafe `next` values go home; cancel and failure show the right message and keep the guest session.
-- Details step appears only for the right users, prefills the name, requires both fields and never returns.
-- Database: new Microsoft user is pending with no role; same-email linking, unverified email and personal accounts are refused; a returning Microsoft user is accepted.
-- Alert: two simultaneous calls produce one alert; another person's ID in the request is ignored; a failed send can be retried.
-- Admin rule: migration stops with no usable admin; otherwise roles are identical before and after, and a new profile with the formerly hard-coded address stays pending.
+- Button gating, guest clearing, safe and unsafe `next` paths, cancel and failure messages.
+- Details step: right users only, name prefilled, both fields required, never returns.
+- Database: new Microsoft user is pending with no role; same-email, unverified and personal accounts refused; returning user accepted.
+- Alert: simultaneous calls send one; another person's ID is ignored; a failure can be retried.
+- Admin rule: stops with no usable admin; roles identical before and after; the formerly hard-coded address stays pending.
 - Password login, Sign up, Guest and the full existing suite.
 
 **In the browser, in this draft:** all three tabs, the details step and the pending screen, at desktop and small sizes, with the Microsoft response simulated and emails intercepted.

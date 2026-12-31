@@ -42,7 +42,7 @@
 **If we did nothing:** on the current live settings, accounts would link automatically by matching email address.
 
 - **Basis:** the service normally requires a verified email. It accepts a Microsoft email as verified unless Microsoft explicitly says otherwise, and with automatic confirmation on it skips even that.
-- **Risk A, impersonation:** someone running their own Microsoft tenant could present your address and enter your account, including `master_admin`. Microsoft removes unverified addresses by default for new multi-tenant registrations, but that should not be the only barrier.
+- **Risk A, impersonation:** someone running their own Microsoft tenant could present your address and enter your account, including `master_admin`. Microsoft's defaults for new registrations reduce this, but should not be the only barrier.
 - **Risk B, planted account:** someone could sign up now with a banker's address and their own password. When the real banker later used Microsoft, both would share one account.
 
 **What I propose:** never link automatically. If the address already has an IssuePort account, Microsoft sign-in is refused and the person uses their password. The existing account and its roles are unchanged.
