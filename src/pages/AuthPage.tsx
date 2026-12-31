@@ -24,6 +24,7 @@ import {
 import { Textarea } from '@/components/ui/textarea';
 import { supabase } from '@/integrations/supabase/client';
 import { oauthReturnPath } from '@/lib/oauth-return-path';
+import WorldClockFront from '@/components/WorldClockFront';
 
 const supportSchema = z.object({
   name: z.string().trim().min(1, 'Name is required').max(100),
@@ -146,12 +147,7 @@ export default function AuthPage() {
   };
 
   return (
-    <div className="min-h-screen flex items-center justify-center p-6 bg-background">
-      <div className="w-full max-w-md space-y-6">
-        <div className="text-center space-y-1">
-          <h1 className="text-3xl font-bold tracking-tight">IssuePort</h1>
-          <p className="text-sm text-muted-foreground">Secure access</p>
-        </div>
+    <WorldClockFront onSelect={setMode}>
 
         <Card className="card-elevated">
           <CardContent className="p-6 space-y-6">
@@ -331,7 +327,6 @@ export default function AuthPage() {
             </form>
           </DialogContent>
         </Dialog>
-      </div>
-    </div>
+    </WorldClockFront>
   );
 }
