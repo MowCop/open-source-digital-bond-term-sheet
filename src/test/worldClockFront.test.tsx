@@ -46,6 +46,11 @@ describe('shouldOpenPanel', () => {
 });
 
 describe('IssuePort front page', () => {
+  it('shows the NASA imagery credit', () => {
+    open('/auth');
+    expect(screen.getByText('Imagery: NASA Earth Observatory')).toBeVisible();
+  });
+
   it.each(['Log in', 'Sign up', 'Guest'])('opens the %s tab', async (label) => {
     open('/auth');
     fireEvent.click(screen.getByRole('button', { name: label }));

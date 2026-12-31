@@ -41,7 +41,7 @@ void main(){vec2 g=c+v*r;vec2 q=vec2(g.x/360.+.5,.5-g.y/180.);
  vec3 d=texture2D(D,q).rgb,n=texture2D(N,q).rgb;
  d=pow(d,vec3(.78))*1.12;
  float m=(n.r+n.g)*.5;
- vec3 night=d*vec3(.09,.13,.24)+vec3(.012,.022,.05)+vec3(1.,.78,.42)*smoothstep(.12,.6,m)*1.5;
+ vec3 night=d*vec3(.09,.13,.24)+vec3(.012,.022,.05)+vec3(1.,.78,.42)*smoothstep(.22,.65,m)*1.5;
  float a=radians(g.y),b=radians(s.y),alt=sin(a)*sin(b)+cos(a)*cos(b)*cos(radians(g.x-s.x));
  vec3 o=mix(night,d,smoothstep(-.21,.05,alt));
  o+=vec3(1.,.55,.2)*.13*exp(-pow((alt-.01)/.05,2.));
