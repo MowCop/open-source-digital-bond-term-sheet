@@ -19,8 +19,8 @@
 .wc-pin b{display:block;font-size:13px;font-weight:400}
 .wc-sun{position:absolute;left:0;top:0;width:30px;height:30px;margin:-15px;border-radius:50%;background:#fbbf24;box-shadow:0 0 0 7px #fbbf2440,0 0 44px 16px #fbbf2466}
 .wc header{position:absolute;top:46px;left:0;right:0;padding:16px max(3vw,16px);display:flex;justify-content:space-between;align-items:center;pointer-events:none}
-.wc-logo{font-size:28px;font-weight:600;letter-spacing:-.01em;text-shadow:0 0 12px #0a111e}
-.wc nav{display:flex;gap:8px;pointer-events:auto}
+.wc-logo{position:absolute;left:50%;transform:translateX(-50%);font-size:28px;font-weight:600;letter-spacing:-.01em;text-shadow:0 0 12px #0a111e}
+.wc nav{display:flex;gap:8px;margin-left:auto;pointer-events:auto}
 .wc nav button{min-height:44px;padding:0 18px;border-radius:6px;border:1px solid #ffffff38;background:#0a111ecc;color:inherit;font:inherit;font-weight:500;cursor:pointer}
 .wc nav button:hover{border-color:#fff}
 .wc nav .wc-go{background:#fbbf24;border-color:#fbbf24;color:#0a111e;font-weight:600}
@@ -33,6 +33,11 @@
 .wc-credit{display:block;margin-top:2px;font-size:13px;color:#a9b4c6}
 .wc-panel{font-family:"IBM Plex Sans","Helvetica Neue",Arial,sans-serif}
 .wc-panel .card-elevated{border:0;background:transparent;box-shadow:none}
+@media(max-width:760px){
+ .wc header{flex-direction:column;align-items:center;gap:8px}
+ .wc-logo{position:static;transform:none}
+ .wc nav{margin-left:0}
+}
 @media(max-width:640px){
  .wc header{padding-top:12px}
  .wc-logo{font-size:23px}
