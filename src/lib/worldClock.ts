@@ -1,5 +1,6 @@
 import dayUrl from '@/assets/world-day.webp';
 import nightUrl from '@/assets/world-night.webp';
+import { createFlatMap } from '@/lib/worldClockFlat';
 
 const R = Math.PI / 180;
 const DAY = 864e5;
@@ -83,6 +84,7 @@ export function mountWorldClock(root: HTMLElement): () => void {
   let centre = window.innerWidth < 641 ? 13 : 33;
   let width = 0, height = 0, scale = 1, centreLat = 7;
   let gl: WebGLRenderingContext | null = null;
+  let flat: ReturnType<typeof createFlatMap> | null = null;
   let uniforms: Record<string, WebGLUniformLocation | null> = {};
   let loaded = 0, sweepFrom = 0, swept = false, dirty = true, last = 0, frame = 0;
   let back: ReturnType<typeof setTimeout> | undefined;
@@ -92,7 +94,7 @@ export function mountWorldClock(root: HTMLElement): () => void {
     height = window.innerHeight;
     scale = Math.max(width / 360, height / 165);
     centreLat = Math.max(-90 + height / scale / 2, Math.min(90 - height / scale / 2, 7));
-    const d = Math.min(window.devicePixelRatio || 1, 2);
+    const d = gl ? Math.min(window.devicePixelRatio || 1, 2) : 1;
     canvas.width = width * d;
     canvas.height = height * d;
     gl?.viewport(0, 0, canvas.width, canvas.height);
@@ -101,9 +103,34 @@ export function mountWorldClock(root: HTMLElement): () => void {
   const x = (lon: number) => width / 2 + (mod(lon - centre + 180, 360) - 180) * scale;
   const y = (lat: number) => height / 2 - (lat - centreLat) * scale;
 
+  const load = async (url: string) => {
+    const image = new Image();
+    image.src = url;
+    await image.decode();
+    return image;
+  };
+  const startFlat = async () => {
+    const context = canvas.getContext('2d');
+    if (!context) return;
+    try {
+      const [day, night] = await Promise.all([load(dayUrl), load(nightUrl)]);
+      if (stop.signal.aborted) return;
+      flat = createFlatMap(context, day, night);
+      // Skip the opening sweep on machines too slow to play it smoothly.
+      const paint = performance.now();
+      flat(sunAt(Date.now() - DAY / 2), { width, height, scale, centre, centreLat });
+      context.getImageData(0, 0, 1, 1);
+      const cost = performance.now() - paint;
+      if (!still && cost < 80) sweepFrom = performance.now();
+      dirty = true;
+    } catch (error) {
+      console.error('World map image did not load', error);
+    }
+  };
+
   const start = () => {
     gl = canvas.getContext('webgl', { antialias: false });
-    if (!gl) return;
+    if (!gl) { void startFlat(); return; }
     const g = gl;
     loaded = 0;
     const program = g.createProgram()!;
@@ -123,9 +150,7 @@ export function mountWorldClock(root: HTMLElement): () => void {
     uniforms = Object.fromEntries(['c', 'r', 's', 'D', 'N'].map(n => [n, g.getUniformLocation(program, n)]));
     [dayUrl, nightUrl].forEach(async (url, i) => {
       try {
-        const image = new Image();
-        image.src = url;
-        await image.decode();
+        const image = await load(url);
         if (stop.signal.aborted) return;
         let source: TexImageSource = image;
         if (g.getParameter(g.MAX_TEXTURE_SIZE) < 4096) {
@@ -174,6 +199,8 @@ export function mountWorldClock(root: HTMLElement): () => void {
         gl.uniform1i(uniforms.D, 0);
         gl.uniform1i(uniforms.N, 1);
         gl.drawArrays(gl.TRIANGLES, 0, 3);
+      } else if (flat) {
+        flat(s, { width, height, scale, centre, centreLat });
       }
       marks.forEach((mark, h) => {
         mark.style.transform = `translateX(${x((h - utc) * 15)}px)`;
