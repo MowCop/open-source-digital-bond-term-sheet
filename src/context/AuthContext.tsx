@@ -1,4 +1,4 @@
-import React, { createContext, useContext, useEffect, useState, useCallback } from 'react';
+import React, { createContext, useContext, useEffect, useRef, useState, useCallback } from 'react';
 import { supabase } from '@/integrations/supabase/client';
 import { lovableAuth } from '@/integrations/lovable';
 import { MICROSOFT_RELEASED, rememberMicrosoftReturn, takeMicrosoftReturn, microsoftError } from '@/lib/microsoftSignIn';
@@ -59,13 +59,29 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [microsoftSignupRequired, setMicrosoftSignupRequired] = useState(false);
   const [loading, setLoading] = useState(true);
 
+  // Who the state below belongs to. `generation` moves on every user change or
+  // sign-out, so answers that arrive late for a previous user are dropped.
+  const activeUser = useRef<string | null>(null);
+  const loadedUser = useRef<string | null>(null);
+  const firstLoadPending = useRef(false);
+  const generation = useRef(0);
+  const requests = useRef(0);
+  const committedRequest = useRef(0);
+
   const loadProfile = useCallback(async (uid: string) => {
+    const startedIn = generation.current;
+    const request = ++requests.current;
     const [{ data: profile, error: profileError }, { data: roleRows, error: roleError }, { data: needsDetails, error: detailsError }] = await Promise.all([
       supabase.from('profiles').select('status, name, organization').eq('user_id', uid).maybeSingle(),
       supabase.from('user_roles').select('role').eq('user_id', uid),
       supabase.rpc('own_microsoft_signup_required'),
     ]);
+    if (startedIn !== generation.current || uid !== activeUser.current) return;
     if (profileError || roleError || detailsError) throw profileError || roleError || detailsError;
+    // A slower, older refresh must not overwrite a newer answer.
+    if (request < committedRequest.current) return;
+    committedRequest.current = request;
+    loadedUser.current = uid;
     setMicrosoftSignupRequired(needsDetails === true);
     setProfileStatus((profile?.status as ProfileStatus) ?? 'pending');
     setProfileName(profile?.name ?? null);
@@ -74,35 +90,90 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   useEffect(() => {
-    // Set up listener BEFORE getSession
-    const { data: sub } = supabase.auth.onAuthStateChange((_event, sess) => {
-      setSession(sess);
-      setAuthUser(sess?.user ?? null);
-      if (sess?.user) {
-        // defer to avoid deadlock
-        setLoading(true);
-        setTimeout(() => { void (async () => {
-          const { data, error } = await supabase.auth.getUser();
-          if (error || !data.user || data.user.id !== sess.user.id) { setSession(null); setAuthUser(null); return; }
-          await loadProfile(data.user.id);
-        })().catch(() => { setProfileStatus('pending'); setRoles([]); setMicrosoftSignupRequired(false); }).finally(() => setLoading(false)); }, 0);
-      } else {
-        setProfileStatus(null);
-        setRoles([]);
-        setMicrosoftSignupRequired(false);
+    const resetProfile = () => {
+      generation.current++;
+      loadedUser.current = null;
+      setProfileStatus(null);
+      setProfileName(null);
+      setProfileOrg(null);
+      setRoles([]);
+      setMicrosoftSignupRequired(false);
+    };
+
+    const clearUser = () => {
+      resetProfile();
+      activeUser.current = null;
+      firstLoadPending.current = false;
+      setSession(null);
+      setAuthUser(null);
+      setLoading(false);
+    };
+
+    const verifyAndLoad = async (uid: string, startedIn: number, firstLoad: boolean) => {
+      try {
+        if (startedIn !== generation.current) return;
+        const { data, error } = await supabase.auth.getUser();
+        if (startedIn !== generation.current) return;
+        if (error || data.user?.id !== uid) throw error ?? new Error('Session could not be verified');
+        await loadProfile(uid);
+      } catch {
+        // Fail closed until this user has loaded once; afterwards keep what is known.
+        if (startedIn === generation.current && loadedUser.current !== uid) {
+          setProfileStatus('pending');
+          setRoles([]);
+          setMicrosoftSignupRequired(false);
+        }
+      } finally {
+        if (firstLoad && startedIn === generation.current) {
+          firstLoadPending.current = false;
+          setLoading(false);
+        }
       }
-    });
+    };
 
-    supabase.auth.getUser().then(async ({ data: { user } }) => {
-      const { data } = await supabase.auth.getSession();
-      const sess = user ? data.session : null;
+    const adoptSession = (sess: Session) => {
+      const uid = sess.user.id;
+      const userChanged = activeUser.current !== uid;
+      if (userChanged) {
+        resetProfile();
+        activeUser.current = uid;
+        firstLoadPending.current = true;
+        setLoading(true);
+      }
       setSession(sess);
-      setAuthUser(sess?.user ?? null);
-      if (sess?.user) loadProfile(sess.user.id).catch(() => { setProfileStatus('pending'); setRoles([]); }).finally(() => setLoading(false));
-      else setLoading(false);
+      setAuthUser(sess.user);
+      if (!userChanged && firstLoadPending.current) return;
+      const startedIn = generation.current;
+      // defer to avoid deadlock
+      setTimeout(() => { void verifyAndLoad(uid, startedIn, userChanged); }, 0);
+    };
+
+    // Set up listener BEFORE getSession
+    const { data: sub } = supabase.auth.onAuthStateChange((event, sess) => {
+      if (sess?.user) adoptSession(sess);
+      // An empty INITIAL_SESSION is not a sign-out; the getSession call below settles it.
+      else if (event !== 'INITIAL_SESSION') clearUser();
     });
 
-    return () => sub.subscription.unsubscribe();
+    const startedIn = generation.current;
+    void (async () => {
+      let restored: Session | null = null;
+      try {
+        restored = (await supabase.auth.getSession()).data.session;
+      } catch { /* no readable session: continue to login */ }
+      // A listener event already took over, and owns the loading state.
+      if (startedIn !== generation.current) return;
+      if (restored?.user) adoptSession(restored);
+      else setLoading(false);
+    })();
+
+    return () => {
+      sub.subscription.unsubscribe();
+      generation.current++;
+      activeUser.current = null;
+      loadedUser.current = null;
+      firstLoadPending.current = false;
+    };
   }, [loadProfile]);
 
   const clearGuestSession = useCallback(() => { localStorage.removeItem(GUEST_KEY); setGuest(null); }, []);
