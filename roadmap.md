@@ -1,3 +1,8 @@
+## Current draft — deal list, contrast and phone header (1 Jan 2027)
+- [x] Remove the Digital Term Sheet segment/stage band; ignore legacy `?segment=` links and keep the list newest first.
+- [x] Use readable destructive text tokens on dark and light surfaces without changing red action backgrounds.
+- [x] Wrap the Digital Term Sheet header below 1024px so both actions fit at phone width.
+
 # Roadmap — Digital Term Sheet (ICMA BDT 2.0)
 
 ## Agreed architecture

@@ -19,7 +19,7 @@ import { Input } from '@/components/ui/input';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from '@/components/ui/dialog';
 import { Label } from '@/components/ui/label';
-import { Deal, DealStage, BookrunnerRole, UserRole, Message } from '@/types/bond';
+import { Deal, BookrunnerRole, UserRole, Message } from '@/types/bond';
 import { format } from 'date-fns';
 import { Plus, ChevronRight, ChevronDown, ChevronUp, X, Trash2, Megaphone, FileText, Loader2, Undo2, Maximize2, Minimize2, Save } from 'lucide-react';
 import {
@@ -68,7 +68,6 @@ import { parseAmount } from '@/lib/bdt-bridge';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
 import { useAuth } from '@/context/AuthContext';
 import { setCopilotFocus, getCopilotFocus } from '@/lib/copilot/focus';
-import { ISSUER_SEGMENTS, inSegment, segmentFromCode } from '@/lib/issuerSegments';
 
 function BdtXmlPanel({ deal, override }: { deal: Deal; override?: BdtState }) {
   const state = useMemo(() => { const s = JSON.parse(JSON.stringify(externalState(override ?? dealToBdtState(deal)))); refreshAuto(s); return s; }, [deal, override]);
@@ -97,11 +96,6 @@ function BdtXmlPanel({ deal, override }: { deal: Deal; override?: BdtState }) {
 
 const NEW_DEAL_CURRENCIES = ['EUR', 'USD', 'GBP', 'CHF', 'multi currency'];
 const NEW_DEAL_LAWS: [string, string][] = [['ENGLISH_LAW', 'English Law'], ['NEW_YORK_LAW', 'New York Law'], ['GERMAN_LAW', 'German Law'], ['FRENCH_LAW', 'French Law']];
-const STAGES: DealStage[] = ['Mandate', 'Announced', 'Launched', 'Books Open', 'Books Closed', 'Priced', 'Settled'];
-const stageColors: Record<string, string> = {
-  Mandate: 'stage-mandate', Announced: 'stage-mandate', Launched: 'stage-launched',
-  'Books Open': 'stage-launched', 'Books Closed': 'stage-launched', Priced: 'stage-priced', Settled: 'stage-closed',
-};
 const roleColors: Record<string, string> = {
   active: 'bg-green-100 text-green-800',
   passive: 'bg-gray-100 text-gray-700',
@@ -347,7 +341,7 @@ export default function DealsPage() {
   const { isAdmin: authenticatedAdmin, roles: authenticatedRoles, authUser } = useAuth();
   const { deals, messages, createDeal, updateDeal, deleteDeal, undoExtraction, publishBulletinFromDeal, saveBulletinDraft, currentUser, addAuditEntry } = useScopedApp();
   const fullApp = useApp();
-  const [searchParams, setSearchParams] = useSearchParams();
+  const [searchParams] = useSearchParams();
   const [demoBusy, setDemoBusy] = useState(false);
   const demoDeal = deals.find(isDemoDeal);
   const loadDemo = async () => {
@@ -414,10 +408,9 @@ export default function DealsPage() {
     return m;
   }, [messages]);
 
-  const segmentFilter = segmentFromCode(searchParams.get('segment')) ?? 'all';
   const sortedDeals = useMemo(
-    () => deals.filter(d => inSegment(dealToBdtState(d), segmentFilter)).sort((a, b) => b.updatedAt.getTime() - a.updatedAt.getTime()),
-    [deals, segmentFilter]
+    () => [...deals].sort((a, b) => b.updatedAt.getTime() - a.updatedAt.getTime()),
+    [deals]
   );
 
   const dropSource = (k: string) => setIntakeSources(v => { if (!(k in v)) return v; const n = { ...v }; delete n[k]; return n; });
@@ -580,19 +573,18 @@ export default function DealsPage() {
 
   return (
     <div className="space-y-6">
-      <div className="flex items-center justify-between">
-        <div>
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="w-full lg:w-auto">
           <h1 className="text-2xl font-bold">Digital Term Sheet</h1>
           <p className="text-muted-foreground text-sm">Track bond deals from Mandate to Settled · ICMA Bond Data Taxonomy aligned</p>
         </div>
         {canManageDeals && (
-          <Button variant="outline" className="ml-auto mr-2" onClick={loadDemo} disabled={demoBusy}>
-            {demoBusy && <Loader2 className="h-4 w-4 mr-2 animate-spin" />}
-            {demoDeal ? 'Open demo deal' : 'Load demo deal'}
-          </Button>
-        )}
-        {canManageDeals && (
-          <Dialog open={showCreate} onOpenChange={setShowCreate}>
+          <div className="flex w-full flex-wrap items-center gap-2 lg:ml-auto lg:w-auto lg:flex-nowrap">
+            <Button variant="outline" onClick={loadDemo} disabled={demoBusy}>
+              {demoBusy && <Loader2 className="h-4 w-4 mr-2 animate-spin" />}
+              {demoDeal ? 'Open demo deal' : 'Load demo deal'}
+            </Button>
+            <Dialog open={showCreate} onOpenChange={setShowCreate}>
             <DialogTrigger asChild>
               <Button size="lg" className="font-semibold"><Plus className="h-5 w-5 mr-2" />Create New Deal</Button>
             </DialogTrigger>
@@ -706,37 +698,14 @@ export default function DealsPage() {
               </div>}
             </DialogContent>
           </Dialog>
-        )}
-      </div>
-
-      <div className="flex justify-end">
-        <Select value={segmentFilter} onValueChange={value => setSearchParams(prev => {
-          const next = new URLSearchParams(prev);
-          if (value === 'all') next.delete('segment'); else next.set('segment', value);
-          return next;
-        }, { replace: true })}>
-          <SelectTrigger aria-label="Issuer segment filter" className="h-8 w-56 text-xs"><SelectValue /></SelectTrigger>
-          <SelectContent>
-            <SelectItem value="all">All segments</SelectItem>
-            {ISSUER_SEGMENTS.map(s => <SelectItem key={s.id} value={s.id}>{s.label}</SelectItem>)}
-          </SelectContent>
-        </Select>
-      </div>
-
-      {/* Deal Pipeline */}
-      <div className="grid grid-cols-7 gap-2">
-        {STAGES.map(stage => (
-          <div key={stage} className="text-center">
-            <div className={`text-xs font-medium px-2 py-1 rounded ${stageColors[stage]}`}>{stage}</div>
-            <div className="text-lg font-bold mt-1">{deals.filter(d => d.stage === stage).length}</div>
           </div>
-        ))}
+        )}
       </div>
 
       {/* Headline list */}
       <div className="space-y-2">
         {sortedDeals.length === 0 && (
-          <div className="text-center py-12 text-sm text-muted-foreground">{deals.length ? 'No matching deals' : 'No deals yet'}</div>
+          <div className="text-center py-12 text-sm text-muted-foreground">No deals yet</div>
         )}
         {sortedDeals.map(deal => {
           const expanded = expandedDealId === deal.id;
