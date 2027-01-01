@@ -559,7 +559,7 @@ export default function AIDraftPage() {
       attachments: uploaded,
       aiSuggestions: aiFields ? { headline, borrowerDetails: '', dealSummary: '', keyTerms: aiFields, confidence: aiConfidence } : undefined,
     });
-    toast({ title: 'Draft Saved', description: 'Issue saved as draft in New Issue Board.' });
+    toast({ title: 'Draft Saved', description: 'Issue saved as draft in My New Issues.' });
   };
 
   const pendingDiffCount = useMemo(

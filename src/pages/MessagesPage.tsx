@@ -860,7 +860,7 @@ export default function MessagesPage() {
     <div className="space-y-2">
       {/* Header */}
       <div className="flex flex-col items-start gap-3 sm:flex-row sm:items-center sm:justify-between">
-        <h1 className="text-2xl font-bold whitespace-nowrap">New Issue Board</h1>
+        <h1 className="text-2xl font-bold whitespace-nowrap">My New Issues</h1>
         <div className="flex w-full min-w-0 items-center gap-2 overflow-x-auto pb-1 sm:w-auto sm:gap-3 sm:flex-wrap sm:overflow-visible sm:pb-0">
           {canManageMessages && (
               <Button

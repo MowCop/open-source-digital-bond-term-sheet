@@ -18,7 +18,7 @@ import GlobalSearch from '@/components/GlobalSearch';
 import AgentBrowserTools from '@/components/AgentBrowserTools';
 
 const navItems: { path: string; label: string; icon: typeof Settings; adminOnly?: boolean; masterOnly?: boolean }[] = [
-  { path: '/messages', label: 'New Issue Board', icon: BellIcon },
+  { path: '/messages', label: 'My New Issues', icon: BellIcon },
   { path: '/deals', label: 'Digital Term Sheet', icon: FileText },
   // My Deal Chats hidden from the menu (page still reachable at /inbox).
   { path: '/settings', label: 'Settings', icon: Sparkles },

@@ -770,7 +770,7 @@ export default function DealsPage() {
                         variant="outline"
                         size="icon"
                         aria-label="Bulletin published"
-                        title="Bulletin published — view on New Issue Board"
+                        title="Bulletin published — view on My New Issues"
                         className="m-2 h-9 w-9 opacity-50 text-muted-foreground"
                         onClick={e => { e.stopPropagation(); navigate(`/messages?dealId=${deal.id}`); }}
                       >
@@ -986,7 +986,7 @@ function GenerateBulletinDialog({
         onClose();
       } else {
         const msg = await publish(deal.id, { subject: subject.trim(), body }, draft?.id);
-        toast.success('Bulletin published to New Issue Board');
+        toast.success('Bulletin published to My New Issues');
         onPublished(msg.id);
       }
     } catch (e) {
@@ -1038,7 +1038,7 @@ function GenerateBulletinDialog({
                 <Save className="h-4 w-4 mr-1" /> Save as Draft
               </Button>
               <Button disabled={saving} onClick={() => void handleSave(false)} className="bg-success text-success-foreground hover:bg-success/90">
-                <Megaphone className="h-4 w-4 mr-1" /> Publish to New Issue Board
+                <Megaphone className="h-4 w-4 mr-1" /> Publish to My New Issues
               </Button>
             </div>
           </div>
