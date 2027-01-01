@@ -217,13 +217,13 @@ function DealDetail({ deal, canManage, fromBoard, openReview, requestedStage, re
       />, checkerSlot)}
 
 
-          <div className="flex w-full min-w-0 items-center gap-1 rounded-[10px] border border-[#26344F] bg-[#1A2233] p-1.5">
-            {formViewsExpanded ? <TabsList className="h-auto min-w-0 flex-1 flex-wrap justify-start gap-1 bg-transparent p-0 text-[#8A97AD]">
-              <TabsTrigger value="sheets" className="h-10 rounded-lg px-4 py-0 text-sm font-medium text-[#8A97AD] hover:text-[#C9D3E3] data-[state=active]:bg-[#0B1120] data-[state=active]:text-[#E8EDF5] data-[state=active]:shadow-none">Deal term sheets</TabsTrigger>
-              <TabsTrigger value="view" className="h-10 rounded-lg px-4 py-0 text-sm font-medium text-[#8A97AD] hover:text-[#C9D3E3] data-[state=active]:bg-[#0B1120] data-[state=active]:text-[#E8EDF5] data-[state=active]:shadow-none">Standard text</TabsTrigger>
-              <TabsTrigger value="xml" className="h-10 rounded-lg px-4 py-0 text-sm font-medium text-[#8A97AD] hover:text-[#C9D3E3] data-[state=active]:bg-[#0B1120] data-[state=active]:text-[#E8EDF5] data-[state=active]:shadow-none">XML</TabsTrigger>
-              <TabsTrigger value="dlt" className="h-10 rounded-lg px-4 py-0 text-sm font-medium text-[#8A97AD] hover:text-[#C9D3E3] data-[state=active]:bg-[#0B1120] data-[state=active]:text-[#E8EDF5] data-[state=active]:shadow-none">DLT</TabsTrigger>
-              <TabsTrigger value="fill" className="h-10 rounded-lg px-4 py-0 text-sm font-medium text-[#8A97AD] hover:text-[#C9D3E3] data-[state=active]:bg-[#0B1120] data-[state=active]:text-[#E8EDF5] data-[state=active]:shadow-none">All fields</TabsTrigger>
+          <div className="flex w-full min-w-0 items-center gap-1 rounded-[10px] border border-border bg-secondary p-1.5">
+            {formViewsExpanded ? <TabsList className="h-auto min-w-0 flex-1 flex-wrap justify-start gap-1 bg-transparent p-0 text-muted-foreground">
+              <TabsTrigger value="sheets" className="h-10 rounded-lg px-4 py-0 text-sm font-medium text-muted-foreground hover:text-[#C9D3E3] data-[state=active]:bg-background data-[state=active]:text-[#E8EDF5] data-[state=active]:shadow-none">Deal term sheets</TabsTrigger>
+              <TabsTrigger value="view" className="h-10 rounded-lg px-4 py-0 text-sm font-medium text-muted-foreground hover:text-[#C9D3E3] data-[state=active]:bg-background data-[state=active]:text-[#E8EDF5] data-[state=active]:shadow-none">Standard text</TabsTrigger>
+              <TabsTrigger value="xml" className="h-10 rounded-lg px-4 py-0 text-sm font-medium text-muted-foreground hover:text-[#C9D3E3] data-[state=active]:bg-background data-[state=active]:text-[#E8EDF5] data-[state=active]:shadow-none">XML</TabsTrigger>
+              <TabsTrigger value="dlt" className="h-10 rounded-lg px-4 py-0 text-sm font-medium text-muted-foreground hover:text-[#C9D3E3] data-[state=active]:bg-background data-[state=active]:text-[#E8EDF5] data-[state=active]:shadow-none">DLT</TabsTrigger>
+              <TabsTrigger value="fill" className="h-10 rounded-lg px-4 py-0 text-sm font-medium text-muted-foreground hover:text-[#C9D3E3] data-[state=active]:bg-background data-[state=active]:text-[#E8EDF5] data-[state=active]:shadow-none">All fields</TabsTrigger>
             </TabsList> : <span className="flex min-h-10 min-w-0 flex-1 items-center px-4 text-sm text-[#C9D3E3]">{tab==='sheets'?'Deal term sheets':tab==='view'?'Standard text':tab==='xml'?'XML':tab==='dlt'?'DLT':'All fields'}</span>}
             <Button type="button" size="icon" variant="ghost" aria-expanded={formViewsExpanded} aria-label={formViewsExpanded?'Hide deal form views':'Show deal form views'} onClick={()=>setFormViewsExpanded(v=>!v)} className="h-10 w-10 shrink-0 text-[#C9D3E3] hover:bg-transparent hover:text-[#C9D3E3]"><ChevronUp className={`h-4 w-4 transition-transform ${formViewsExpanded?'':'rotate-180'}`}/></Button>
           </div>

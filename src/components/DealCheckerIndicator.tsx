@@ -29,7 +29,7 @@ export default function DealCheckerIndicator() {
   const look = LOOK[light];
   return (
     <>
-      <span aria-hidden="true" className="h-6 w-px shrink-0 bg-[#26344F]" />
+      <span aria-hidden="true" className="h-6 w-px shrink-0 bg-border" />
       <button
         type="button"
         onClick={() => openDealChecker(dealId)}
@@ -38,7 +38,7 @@ export default function DealCheckerIndicator() {
         className="inline-flex h-11 shrink-0 items-center gap-2 rounded-full border px-3 transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#E8EDF5]"
         style={{ borderColor: look.border, backgroundColor: look.background }}
       >
-        <span aria-hidden="true" className="flex h-[34px] w-[14px] shrink-0 flex-col items-center justify-center gap-[2px] rounded-full border border-[#26344F] bg-[#05080F]">
+        <span aria-hidden="true" className="flex h-[34px] w-[14px] shrink-0 flex-col items-center justify-center gap-[2px] rounded-full border border-border bg-[#05080F]">
           {LIGHTS.map((l) => (
             <span key={l} className="h-[7px] w-[7px] rounded-full" style={{ backgroundColor: l === light ? LOOK[l].dot : '#1E2A40' }} />
           ))}

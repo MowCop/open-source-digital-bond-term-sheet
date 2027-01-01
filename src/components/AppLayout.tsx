@@ -131,7 +131,7 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
       </aside>
       {/* Main */}
       <div className="min-w-0 flex-1 flex flex-col overflow-hidden">
-        <header aria-label="App toolbar" className={`relative z-40 min-h-16 border-b border-[#1E2A40] grid grid-cols-[minmax(0,1fr)_auto] sm:grid-cols-[minmax(0,1fr)_minmax(0,2fr)_auto] items-center gap-2 px-2 sm:px-4 bg-[#0E1626] shrink-0 ${navOpen ? '' : 'md:pl-12'}`}>
+        <header aria-label="App toolbar" className={`relative z-40 min-h-16 border-b border-border grid grid-cols-[minmax(0,1fr)_auto] sm:grid-cols-[minmax(0,1fr)_minmax(0,2fr)_auto] items-center gap-2 px-2 sm:px-4 bg-sidebar shrink-0 ${navOpen ? '' : 'md:pl-12'}`}>
           <div className="flex min-w-0 items-center gap-2">
           <Sheet open={mobileMenuOpen} onOpenChange={setMobileMenuOpen}>
             <SheetTrigger asChild>
@@ -184,7 +184,7 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
             <button type="button" onClick={handleBellClick}
               className="relative inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-md hover:bg-accent/50 transition-colors"
               title={hasChatInvite ? 'Pending chat invite — open My Deal Chats' : 'Notifications'} aria-label="Notifications">
-              <Bell className={`h-5 w-5 ${hasChatInvite ? 'text-primary animate-pulse' : 'text-[#8A97AD]'}`} />
+              <Bell className={`h-5 w-5 ${hasChatInvite ? 'text-primary animate-pulse' : 'text-muted-foreground'}`} />
               {unreadCount > 0 && <Badge className="absolute top-1 right-1 h-4 w-4 p-0 flex items-center justify-center text-[10px] bg-destructive">{unreadCount}</Badge>}
             </button>
             <CopilotLauncher focus={copilotFocusLabel} align="center">
@@ -196,7 +196,7 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
             <ReminderWatcher />
           </div>
           <div className="col-span-2 sm:col-span-1 flex min-w-0 items-center justify-end gap-1 sm:gap-2">
-            <Button asChild variant="ghost" size="icon" className="h-11 w-11 shrink-0 text-[#8A97AD]">
+            <Button asChild variant="ghost" size="icon" className="h-11 w-11 shrink-0 text-muted-foreground">
               <Link to="/settings" aria-label="Personal Profile settings" title="Personal Profile settings"><User className="h-5 w-5" /></Link>
             </Button>
             <div id="deal-actions-slot" className="flex shrink-0 items-center gap-2 empty:hidden" />

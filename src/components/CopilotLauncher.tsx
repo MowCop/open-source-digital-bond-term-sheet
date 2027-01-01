@@ -50,7 +50,7 @@ export default function CopilotLauncher({ focus, children, align = "left" }: { f
       >
         <Radar className={`h-5 w-5 shrink-0 text-[#F2C14E] ${open ? "" : "animate-pulse"}`} />
         <span className="hidden sm:inline font-semibold">Co-Pilot</span>
-        {focus && <span className="truncate text-xs text-[#8A97AD]">Focus: {focus}</span>}
+        {focus && <span className="truncate text-xs text-muted-foreground">Focus: {focus}</span>}
       </Button>
       <div
         hidden={!open}

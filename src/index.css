@@ -6,33 +6,33 @@
 
 @layer base {
   :root {
-    --background: 222 47% 8%;
+    --background: 228 60% 13%;
     --foreground: 210 40% 92%;
-    --card: 222 41% 11%;
+    --card: 227 58% 17%;
     --card-foreground: 210 40% 92%;
-    --popover: 222 41% 11%;
+    --popover: 227 58% 17%;
     --popover-foreground: 210 40% 92%;
     --primary: 43 96% 56%;
     --primary-foreground: 222 47% 8%;
     --entry-auto: 135 58% 78%;
     --entry-auto-foreground: 145 48% 13%;
-    --secondary: 217 33% 17%;
+    --secondary: 225 54% 25%;
     --secondary-foreground: 210 40% 85%;
-    --muted: 217 30% 15%;
-    --muted-foreground: 215 20% 55%;
-    --accent: 217 33% 20%;
+    --muted: 226 52% 22%;
+    --muted-foreground: 218 32% 72%;
+    --accent: 224 54% 30%;
     --accent-foreground: 210 40% 92%;
     --destructive: 0 72% 51%;
     --destructive-foreground: 210 40% 98%;
-    --border: 217 30% 18%;
+    --border: 223 48% 34%;
     --active-panel-border: 0 0% 55%;
-    --input: 217 30% 18%;
+    --input: 223 48% 34%;
     --ring: 43 96% 56%;
     --radius: 0.5rem;
 
-    --role-admin: 217 33% 17%;
+    --role-admin: 225 54% 25%;
     --role-admin-foreground: 0 0% 100%;
-    --role-admin-hover: 217 33% 22%;
+    --role-admin-hover: 224 54% 31%;
 
     --warning: 38 92% 50%;
     --warning-foreground: 222 47% 8%;
@@ -41,20 +41,20 @@
     --info: 210 80% 55%;
     --info-foreground: 0 0% 100%;
 
-    --sidebar-background: 222 44% 9%;
-    --sidebar-foreground: 210 25% 75%;
+    --sidebar-background: 228 60% 14%;
+    --sidebar-foreground: 214 35% 82%;
     --sidebar-primary: 43 96% 56%;
     --sidebar-primary-foreground: 222 47% 8%;
-    --sidebar-accent: 217 33% 15%;
+    --sidebar-accent: 226 54% 23%;
     --sidebar-accent-foreground: 210 40% 92%;
-    --sidebar-border: 217 30% 16%;
+    --sidebar-border: 223 48% 30%;
     --sidebar-ring: 43 96% 56%;
 
     --timestamp: 0 0% 100%;
 
     --gold-glow: 43 96% 56%;
-    --navy-deep: 222 47% 6%;
-    --navy-light: 217 33% 22%;
+    --navy-deep: 228 60% 10%;
+    --navy-light: 224 54% 31%;
 
     --toolbar-btn-border: 0 0% 100%;
     --drop-panel-border: 0 0% 100%;
@@ -180,7 +180,7 @@
 }
 .card-elevated {
   box-shadow: 0 4px 24px -4px hsl(222 47% 4% / 0.5),
-              0 0 0 1px hsl(217 30% 18% / 0.5);
+              0 0 0 1px hsl(var(--border) / 0.5);
 }
 .text-glow {
   text-shadow: 0 0 16px rgba(255, 255, 255, 0.75);

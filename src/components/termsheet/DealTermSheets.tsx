@@ -480,7 +480,7 @@ export default function DealTermSheets({ deal, canEdit, canEditField, onOpenAllF
       <span className="sr-only" aria-live="polite" data-testid="current-field">{slotColumn ? `${slotColumn.label}, ${slotIndex + 1} of ${slot.length}` : 'No unpinned fields'}</span>
       {canEdit && (
         <div className="flex flex-wrap items-center gap-2">
-          <Button type="button" size="sm" variant="outline" className="border-dashed border-[#3A4A68] text-[#F2C14E] bg-transparent" disabled={d.tranches.length >= 10} onClick={() => setD(cur => addTranche(cur))}><Plus className="h-3.5 w-3.5 mr-1" />Add tranche</Button>
+          <Button type="button" size="sm" variant="outline" className="border-dashed border-muted-foreground/50 text-[#F2C14E] bg-transparent" disabled={d.tranches.length >= 10} onClick={() => setD(cur => addTranche(cur))}><Plus className="h-3.5 w-3.5 mr-1" />Add tranche</Button>
           <div className="ml-auto flex items-center gap-2">
             {dirty && !autosave.automatic && <Button size="sm" variant="outline" onClick={discard}>Cancel</Button>}
             <SaveModeControl control={autosave} dirty={dirty} />

@@ -26,6 +26,8 @@
 .wc-date{display:block;font-size:15px}
 .wc-credit{display:block;margin-top:2px;font-size:13px;color:#a9b4c6}
 .wc-panel{font-family:"IBM Plex Sans","Helvetica Neue",Arial,sans-serif}
+/* The front page dialogs keep these colours; the signed-in workspace uses the brighter blue in index.css. */
+.wc-panel,.wc-support{--background:222 47% 8%;--card:222 41% 11%;--popover:222 41% 11%;--secondary:217 33% 17%;--muted:217 30% 15%;--accent:217 33% 20%;--border:217 30% 18%;--input:217 30% 18%;--muted-foreground:215 20% 55%;--role-admin:217 33% 17%;--role-admin-hover:217 33% 22%;--sidebar-background:222 44% 9%;--sidebar-accent:217 33% 15%;--sidebar-border:217 30% 16%;--sidebar-foreground:210 25% 75%;--navy-deep:222 47% 6%;--navy-light:217 33% 22%}
 .wc-panel .card-elevated{border:0;background:transparent;box-shadow:none}
 @media(max-width:760px){
  .wc header{flex-direction:column;align-items:center;gap:8px}

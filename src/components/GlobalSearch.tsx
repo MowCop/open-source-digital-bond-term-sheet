@@ -233,7 +233,7 @@ export default function GlobalSearch() {
         aria-expanded={open}
         title="Search (⌘K)"
       >
-        <Search className="h-5 w-5 text-[#8A97AD]" />
+        <Search className="h-5 w-5 text-muted-foreground" />
       </button>
       {open && (
         <div className="absolute left-0 top-full mt-2 z-50 w-[min(92vw,30rem)] rounded-md border bg-popover text-popover-foreground shadow-lg overflow-hidden">

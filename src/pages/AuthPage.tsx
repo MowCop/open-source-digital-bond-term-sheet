@@ -269,7 +269,7 @@ export default function AuthPage() {
         </div>
 
         <Dialog open={supportOpen} onOpenChange={setSupportOpen}>
-          <DialogContent className="sm:max-w-lg">
+          <DialogContent className="wc-support sm:max-w-lg">
             <DialogHeader>
               <DialogTitle>Contact support</DialogTitle>
               <DialogDescription>
