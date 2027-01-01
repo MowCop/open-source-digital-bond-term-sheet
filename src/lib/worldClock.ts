@@ -54,7 +54,6 @@ const DATE = new Intl.DateTimeFormat('en-GB', { timeZone: 'UTC', weekday: 'long'
 export function mountWorldClock(root: HTMLElement): () => void {
   const el = <T extends HTMLElement>(name: string) => root.querySelector<T>(`[data-wc="${name}"]`)!;
   const canvas = el<HTMLCanvasElement>('map');
-  const hours = el('hours');
   const pins = el('pins');
   const sun = el('sun');
   const clock = el('utc');
@@ -73,12 +72,6 @@ export function mountWorldClock(root: HTMLElement): () => void {
     pins.append(pin);
     return { lat, lon, side, pin, time, format: new Intl.DateTimeFormat('en-GB', { timeZone, hour: '2-digit', minute: '2-digit', weekday: 'short', hourCycle: 'h23' }) };
   });
-  const marks = Array.from({ length: 24 }, (_, h) => {
-    const mark = document.createElement('span');
-    mark.textContent = String(h);
-    hours.append(mark);
-    return mark;
-  });
 
   let offset = 0; // ms away from the present while the map is being moved
   let centre = window.innerWidth < 641 ? 13 : 33;
@@ -87,7 +80,6 @@ export function mountWorldClock(root: HTMLElement): () => void {
   let flat: ReturnType<typeof createFlatMap> | null = null;
   let uniforms: Record<string, WebGLUniformLocation | null> = {};
   let loaded = 0, sweepFrom = 0, swept = false, dirty = true, last = 0, frame = 0;
-  let back: ReturnType<typeof setTimeout> | undefined;
 
   const size = () => {
     width = window.innerWidth;
@@ -191,7 +183,6 @@ export function mountWorldClock(root: HTMLElement): () => void {
       last = now;
       const t = Date.now() + offset;
       const s = sunAt(t);
-      const utc = mod(t / 36e5, 24);
       if (gl && loaded === 2) {
         gl.uniform2f(uniforms.c, centre, centreLat);
         gl.uniform2f(uniforms.r, width / scale / 2, height / scale / 2);
@@ -202,10 +193,6 @@ export function mountWorldClock(root: HTMLElement): () => void {
       } else if (flat) {
         flat(s, { width, height, scale, centre, centreLat });
       }
-      marks.forEach((mark, h) => {
-        mark.style.transform = `translateX(${x((h - utc) * 15)}px)`;
-        mark.className = h === 12 ? 'wc-noon' : h > 5 && h < 19 ? 'wc-day' : '';
-      });
       sun.style.transform = `translate(${x(s.lon)}px,${y(s.lat)}px)`;
       for (const city of cities) {
         const part = Object.fromEntries(city.format.formatToParts(t).map(q => [q.type, q.value]));
@@ -220,8 +207,6 @@ export function mountWorldClock(root: HTMLElement): () => void {
       const hhmm = new Date(t).toISOString().slice(11, 16);
       clock.textContent = `${hhmm} UTC`;
       date.textContent = DATE.format(t);
-      hours.setAttribute('aria-valuenow', utc.toFixed(2));
-      hours.setAttribute('aria-valuetext', `${hhmm} UTC`);
     }
     frame = requestAnimationFrame(draw);
   };
@@ -241,21 +226,6 @@ export function mountWorldClock(root: HTMLElement): () => void {
   };
   drag(canvas, dx => { centre = mod(centre - dx / scale + 180, 360) - 180; });
 
-  // Moving the hour strip shows another time; the map returns to the present by itself.
-  const shift = (ms: number) => {
-    sweepFrom = 0;
-    offset += ms;
-    dirty = true;
-    clearTimeout(back);
-    back = setTimeout(() => { offset = 0; dirty = true; }, 4000);
-  };
-  drag(hours, dx => shift((-dx / scale / 15) * 36e5));
-  hours.addEventListener('keydown', e => {
-    const step = e.key === 'ArrowRight' ? 1 : e.key === 'ArrowLeft' ? -1 : 0;
-    if (!step) return;
-    e.preventDefault();
-    shift(step * 9e5);
-  }, on);
   window.addEventListener('resize', size, on);
   canvas.addEventListener('webglcontextlost', e => { e.preventDefault(); loaded = 0; }, on);
   canvas.addEventListener('webglcontextrestored', () => { start(); size(); }, on);
@@ -267,8 +237,6 @@ export function mountWorldClock(root: HTMLElement): () => void {
   return () => {
     stop.abort();
     cancelAnimationFrame(frame);
-    clearTimeout(back);
     cities.forEach(city => city.pin.remove());
-    marks.forEach(mark => mark.remove());
   };
 }

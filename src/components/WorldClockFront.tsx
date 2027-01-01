@@ -22,7 +22,6 @@ export default function WorldClockFront({ onSelect, children }: { onSelect: (mod
       <canvas data-wc="map" className="wc-map" role="img" aria-label="World map showing where it is day and night now" />
       <div className="wc-veil" />
       <div data-wc="pins" className="wc-pins"><div data-wc="sun" className="wc-sun" /></div>
-      <div data-wc="hours" className="wc-hours" role="slider" tabIndex={0} aria-label="Time of day, UTC" aria-valuemin={0} aria-valuemax={24} aria-valuenow={0} />
       <header>
         <div className="wc-logo">IssuePort</div>
         <nav aria-label="Account">

@@ -8,7 +8,7 @@ describe('worldClock without WebGL', () => {
     document.body.innerHTML = '';
   });
 
-  it('uses a 2d context and cleans up pins and hour marks', async () => {
+  it('uses a 2d context and cleans up pins without an hour strip', async () => {
     const contexts: { setTransform: ReturnType<typeof vi.fn> }[] = [];
     const makeContext = (canvas: HTMLCanvasElement) => {
       const setTransform = vi.fn();
@@ -39,7 +39,6 @@ describe('worldClock without WebGL', () => {
     document.body.innerHTML = `<div id="root">
       <canvas data-wc="map"></canvas>
       <div data-wc="pins"><div data-wc="sun"></div></div>
-      <div data-wc="hours"></div>
       <span data-wc="utc"></span><span data-wc="date"></span>
     </div>`;
     const root = document.getElementById('root')!;
@@ -49,10 +48,11 @@ describe('worldClock without WebGL', () => {
     expect(getContext).toHaveBeenCalledWith('2d');
     await vi.waitFor(() => expect(contexts[0]?.setTransform).toHaveBeenCalled());
     expect(root.querySelectorAll('.wc-pin')).toHaveLength(14);
-    expect(root.querySelectorAll('[data-wc="hours"] span')).toHaveLength(24);
+    expect(root.querySelector('[data-wc="hours"]')).toBeNull();
+    expect(root.querySelector('.wc-hours')).toBeNull();
 
     cleanup();
     expect(root.querySelectorAll('.wc-pin')).toHaveLength(0);
-    expect(root.querySelectorAll('[data-wc="hours"] span')).toHaveLength(0);
+    expect(root.querySelector('[data-wc="hours"]')).toBeNull();
   });
 });

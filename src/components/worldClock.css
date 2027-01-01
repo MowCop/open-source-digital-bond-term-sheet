@@ -3,12 +3,6 @@
 .wc-map{position:absolute;inset:0;width:100%;height:100%;cursor:grab;touch-action:none}
 .wc-map:active{cursor:grabbing}
 .wc-veil{position:absolute;inset:0;pointer-events:none;background:linear-gradient(0deg,#0a111ef2 0,#0a111ea6 20%,#0a111e00 48%)}
-.wc-hours{position:absolute;inset:0 0 auto;height:46px;overflow:hidden;background:#0a111ed9;border-bottom:1px solid #ffffff2e;cursor:ew-resize;touch-action:none}
-.wc-hours span{position:absolute;left:0;top:0;width:44px;margin-left:-22px;text-align:center;line-height:42px;font-size:15px;font-weight:500;color:#a9b4c6;user-select:none;will-change:transform}
-.wc-hours span::after{content:"";position:absolute;left:50%;bottom:0;height:7px;border-left:1px solid #ffffff80}
-.wc-hours .wc-day{color:#eef2f8}
-.wc-hours .wc-noon{color:#0a111e;font-weight:700;z-index:1}
-.wc-hours .wc-noon::before{content:"";position:absolute;inset:7px 6px;border-radius:16px;background:#fbbf24;z-index:-1}
 .wc-pins{position:absolute;inset:0;overflow:hidden;pointer-events:none}
 .wc-pin{position:absolute;left:0;top:0;will-change:transform}
 .wc-pin i{position:absolute;left:-4px;top:-4px;width:8px;height:8px;border-radius:50%;background:#fff;box-shadow:0 0 0 2px #0a111eb3}
@@ -18,7 +12,7 @@
 .wc-pin.wc-below p{left:0;top:7px;transform:translateX(-50%);text-align:center}
 .wc-pin b{display:block;font-size:13px;font-weight:400}
 .wc-sun{position:absolute;left:0;top:0;width:30px;height:30px;margin:-15px;border-radius:50%;background:#fbbf24;box-shadow:0 0 0 7px #fbbf2440,0 0 44px 16px #fbbf2466}
-.wc header{position:absolute;top:46px;left:0;right:0;padding:16px max(3vw,16px);display:flex;justify-content:space-between;align-items:center;pointer-events:none}
+.wc header{position:absolute;top:0;left:0;right:0;padding:16px max(3vw,16px);display:flex;justify-content:space-between;align-items:center;pointer-events:none}
 .wc-logo{position:absolute;left:50%;transform:translateX(-50%);font-size:28px;font-weight:600;letter-spacing:-.01em;text-shadow:0 0 12px #0a111e}
 .wc nav{display:flex;gap:8px;margin-left:auto;pointer-events:auto}
 .wc nav button{min-height:44px;padding:0 18px;border-radius:6px;border:1px solid #ffffff38;background:#0a111ecc;color:inherit;font:inherit;font-weight:500;cursor:pointer}
@@ -28,7 +22,7 @@
 .wc footer{position:absolute;left:0;right:0;bottom:0;padding:0 max(3vw,16px) 24px;display:flex;justify-content:space-between;align-items:flex-end;gap:24px;pointer-events:none}
 .wc h1{margin:0;max-width:13em;font-family:"Source Serif 4",Georgia,serif;font-size:clamp(32px,4vw,52px);line-height:1.1;font-weight:500;letter-spacing:-.01em;text-wrap:balance}
 .wc-clock{flex:none;text-align:right}
-.wc-utc{display:block;font-size:clamp(32px,4vw,52px);line-height:1.1}
+.wc-utc{display:block;font-size:28px;line-height:1.1}
 .wc-date{display:block;font-size:15px}
 .wc-credit{display:block;margin-top:2px;font-size:13px;color:#a9b4c6}
 .wc-panel{font-family:"IBM Plex Sans","Helvetica Neue",Arial,sans-serif}
@@ -45,5 +39,5 @@
  .wc nav button{padding:0 11px;font-size:15px}
  .wc footer{display:block;padding-bottom:16px}
  .wc-clock{margin-top:14px;text-align:left}
- .wc-utc{font-size:28px}
+ .wc-utc{font-size:23px}
 }
