@@ -56,8 +56,8 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
       {/* Sidebar */}
       {!navOpen && <Button size="icon" variant="ghost" aria-label="Open main menu" title="Open main menu" onClick={() => setNavOpen(true)} className="hidden md:inline-flex fixed top-1.5 left-1.5 z-50 h-9 w-9"><PanelLeftOpen className="h-5 w-5" /></Button>}
       <aside className={`${navOpen ? 'md:flex' : ''} hidden w-60 bg-sidebar text-sidebar-foreground flex-col shrink-0 relative`}>
-        <Button size="icon" variant="ghost" aria-label="Close main menu" title="Close main menu" onClick={() => setNavOpen(false)} className="absolute top-2 right-2 h-8 w-8 text-sidebar-foreground hover:bg-sidebar-accent"><PanelLeftClose className="h-4 w-4" /></Button>
-        <div className="flex items-center border-b border-sidebar-border px-4 pt-[72px] pb-4">
+        <Button size="icon" variant="ghost" aria-label="Close main menu" title="Close main menu" onClick={() => setNavOpen(false)} className="absolute top-8 right-2 -translate-y-1/2 h-8 w-8 text-sidebar-foreground hover:bg-sidebar-accent"><PanelLeftClose className="h-4 w-4" /></Button>
+        <div className="flex h-16 shrink-0 items-center border-b border-border px-4">
           <div className="flex items-center gap-2">
             <div className="flex items-center justify-center w-8 h-8 bg-emerald-500 rounded-sm shrink-0">
               <div className="w-3.5 h-3.5 bg-sidebar rotate-45" />
@@ -131,7 +131,7 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
       </aside>
       {/* Main */}
       <div className="min-w-0 flex-1 flex flex-col overflow-hidden">
-        <header aria-label="App toolbar" className={`relative z-40 min-h-16 border-b border-border grid grid-cols-[minmax(0,1fr)_auto] sm:grid-cols-[minmax(0,1fr)_minmax(0,2fr)_auto] items-center gap-2 px-2 sm:px-4 bg-sidebar shrink-0 ${navOpen ? '' : 'md:pl-12'}`}>
+        <header aria-label="App toolbar" className={`relative z-40 min-h-16 md:h-16 border-b border-border grid grid-cols-[minmax(0,1fr)_auto] sm:grid-cols-[minmax(0,1fr)_minmax(0,2fr)_auto] items-center gap-2 px-2 sm:px-4 bg-sidebar shrink-0 ${navOpen ? '' : 'md:pl-12'}`}>
           <div className="flex min-w-0 items-center gap-2">
           <Sheet open={mobileMenuOpen} onOpenChange={setMobileMenuOpen}>
             <SheetTrigger asChild>
