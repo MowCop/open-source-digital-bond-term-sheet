@@ -34,6 +34,6 @@ export function useCopilotFocus() {
 
 /** The text block the Co-Pilot receives describing the focused item. */
 export function focusPrompt(f: Pick<CopilotFocus, "kind" | "label" | "context">) {
-  const what = f.kind === "deal" ? "Digital Term Sheet" : "New Issue Board update";
+  const what = f.kind === "deal" ? "Digital Term Sheet" : "My New Issues update";
   return `The user is looking at this ${what}: "${f.label}". Answer with this item as your focus, alongside the deal's term sheet and documents.\n---\n${f.context}\n---`;
 }
