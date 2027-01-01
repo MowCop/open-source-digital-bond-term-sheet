@@ -8,7 +8,7 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Message, DealStage, MessageStatus } from '@/types/bond';
 import { format } from 'date-fns';
-import { ChevronRight, ChevronDown, Plus, MessageSquare, Edit2, BookOpen, FileText, Paperclip, ShieldCheck, Save, Send, RotateCcw, Trash2, Sparkles } from 'lucide-react';
+import { ChevronRight, ChevronDown, MessageSquare, Edit2, BookOpen, FileText, Paperclip, ShieldCheck, Save, Send, RotateCcw, Trash2, Sparkles } from 'lucide-react';
 import FloatingChatPanel from '@/components/FloatingChatPanel';
 import ChatModalDialog from '@/components/ChatModalDialog';
 import AlertHistoryCard from '@/components/AlertHistoryCard';
@@ -862,15 +862,6 @@ export default function MessagesPage() {
       <div className="flex flex-col items-start gap-3 sm:flex-row sm:items-center sm:justify-between">
         <h1 className="text-2xl font-bold whitespace-nowrap">My New Issues</h1>
         <div className="flex w-full min-w-0 items-center gap-2 overflow-x-auto pb-1 sm:w-auto sm:gap-3 sm:flex-wrap sm:overflow-visible sm:pb-0">
-          {canManageMessages && (
-              <Button
-                onClick={() => navigate('/ai-draft')}
-                className="px-3 py-1 h-auto rounded text-xs font-medium bg-accent hover:bg-accent/90 text-accent-foreground"
-              >
-                <Plus className="h-3.5 w-3.5 mr-1.5" />
-                Create New Issue
-              </Button>
-            )}
             {/* Publish status filter — primary partition between Pre-Published and Published */}
             <div className="flex shrink-0 items-center gap-1 bg-card rounded-lg p-1 border border-border">
               {(['all', 'pre_published', 'published', 'retracted'] as const).map(s => {
