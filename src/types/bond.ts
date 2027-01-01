@@ -145,7 +145,7 @@ export interface StageTransition {
  * Persisted whenever a Master Admin overrides a blocking Deal Checker error.
  * Store in your audit log collection, tagged with entityType: 'deal_checker_override'.
  *
- * Usage in AIDraftPage or wherever DealChecker is mounted:
+ * Usage wherever DealChecker is mounted:
  *
  *   <DealChecker
  *     ...

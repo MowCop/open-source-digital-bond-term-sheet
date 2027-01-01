@@ -9,8 +9,8 @@ import { runModel, pickModel } from '../_shared/ai-model.ts';
  * Output : { keyTerms: Record<string,string>, bookrunners: Bookrunner[] }
  *
  * Uses Lovable AI (Gemini) with JSON-mode to extract ICMA-style bond deal
- * terms from a document. The keyTerms keys match what AIDraftPage / DealChecker
- * consume today (see src/lib/alertParsing.ts -> simulateAIExtraction).
+ * terms from a document. The keyTerms keys match the deal-intake and DealChecker
+ * consumers (see src/lib/alertParsing.ts -> simulateAIExtraction).
  * ─────────────────────────────────────────────────────────────────────────────
  */
 

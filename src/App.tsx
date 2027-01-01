@@ -13,7 +13,6 @@ import AppLayout from "@/components/AppLayout";
 import DealsPage from "@/pages/DealsPage";
 import MessagesPage from "@/pages/MessagesPage";
 import InboxPage from "@/pages/InboxPage";
-import AIDraftPage from "@/pages/AIDraftPage";
 import UserManagementPage from "@/pages/UserManagementPage";
 import AuditLogPage from "@/pages/AuditLogPage";
 import SyncAuditLogPage from "@/pages/SyncAuditLogPage";
@@ -51,7 +50,7 @@ const App = () => (
                       <Route path="/bond-console" element={<GuestBlock><BondConsolePage /></GuestBlock>} />
                       <Route path="/messages" element={<MessagesPage />} />
                       <Route path="/inbox" element={<InboxPage />} />
-                      <Route path="/ai-draft" element={<GuestBlock><AIDraftPage /></GuestBlock>} />
+                      <Route path="/ai-draft" element={<GuestBlock><Navigate to="/deals" replace /></GuestBlock>} />
                       <Route path="/admin" element={<GuestBlock><UserManagementPage /></GuestBlock>} />
                       <Route path="/audit-log" element={<GuestBlock><AuditLogPage /></GuestBlock>} />
                       <Route path="/sync-log" element={<GuestBlock><SyncAuditLogPage /></GuestBlock>} />

@@ -35,7 +35,7 @@ Rules:
 
 Return JSON only:
 {"answer":string,"links":[{"label":string,"path":string}],"reminder":null|{"deal_id":string|null,"label":string,"trigger_kind":"stage_reached"|"date","trigger_stage":string|null,"due_at":string|null},"cancel_ids":[string]}
-links.path must be an app path like /messages, /deals, /inbox, /ai-draft, /admin, /bond-console, /master-admin, /audit-log, /settings. Max 4 links.`;
+links.path must be an app path like /messages, /deals, /inbox, /admin, /bond-console, /master-admin, /audit-log, /settings. Max 4 links.`;
 
 Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: corsHeaders });
