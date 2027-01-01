@@ -31,7 +31,7 @@ export default function WorldClockFront({ onSelect, children }: { onSelect: (mod
         </nav>
       </header>
       <footer>
-        <h1>Digital Term Sheet workspace for new bond issues</h1>
+        <h1>New Issue Workspace for Live Bond Syndication</h1>
         <div className="wc-clock"><span data-wc="utc" className="wc-utc" /><span data-wc="date" className="wc-date" /><span className="wc-credit">Imagery: NASA Earth Observatory</span></div>
       </footer>
       <Dialog open={open} onOpenChange={setOpen}>

@@ -21,7 +21,9 @@ it('adds the login button but removes signup previews without removing existing 
  fireEvent.mouseDown(screen.getByRole('tab',{name:'Sign up'}));fireEvent.click(screen.getByRole('tab',{name:'Sign up'}));
  await screen.findByRole('button',{name:'Create account'});
  expect(screen.queryByText('Link accounts')).not.toBeInTheDocument();
- expect(screen.getByRole('tab',{name:'Guest'})).toBeInTheDocument();
+ expect(screen.getByRole('tab',{name:'Log in'})).toBeInTheDocument();
+ expect(screen.getByRole('tab',{name:'Sign up'})).toBeInTheDocument();
+ expect(screen.queryByRole('tab',{name:'Guest'})).not.toBeInTheDocument();
 });
 it('leaves the button hidden when not released',()=>{mocks.released=false;page();expect(screen.queryByRole('button',{name:'Continue with Microsoft'})).not.toBeInTheDocument();});
 it('popup success honours next and cancellation shows an error',async()=>{
