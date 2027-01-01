@@ -10,7 +10,7 @@ import { Label } from '@/components/ui/label';
 import { Card, CardContent } from '@/components/ui/card';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { useToast } from '@/hooks/use-toast';
-import { Loader2, KeyRound, Shield, LifeBuoy } from 'lucide-react';
+import { Loader2, Shield, LifeBuoy } from 'lucide-react';
 import { useQuery } from '@tanstack/react-query';
 import { MICROSOFT_RELEASED, microsoftAvailable, microsoftError, microsoftReturnPending, takeMicrosoftReturn } from '@/lib/microsoftSignIn';
 import {
@@ -25,6 +25,7 @@ import { Textarea } from '@/components/ui/textarea';
 import { supabase } from '@/integrations/supabase/client';
 import { oauthReturnPath } from '@/lib/oauth-return-path';
 import WorldClockFront from '@/components/WorldClockFront';
+import { isGuestPasscodeShape } from '@/lib/guestPasscode';
 
 const supportSchema = z.object({
   name: z.string().trim().min(1, 'Name is required').max(100),
@@ -64,16 +65,12 @@ export default function AuthPage() {
     }
   }, [loading, session, navigate, nextPath, clearGuestSession]);
 
-  const [mode, setMode] = useState<'login' | 'signup' | 'guest'>('login');
+  const [mode, setMode] = useState<'login' | 'signup'>('login');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [name, setName] = useState('');
   const [organization, setOrganization] = useState('');
   const [busy, setBusy] = useState(false);
-
-  const [guestEmail, setGuestEmail] = useState('');
-  const [passcode, setPasscode] = useState('');
-  const [guestBusy, setGuestBusy] = useState(false);
 
   const [supportOpen, setSupportOpen] = useState(false);
   const supportForm = useForm<SupportValues>({
@@ -111,11 +108,49 @@ export default function AuthPage() {
     e.preventDefault();
     setBusy(true);
     if (mode === 'login') {
-      const { error } = await signIn(email, password);
-      setBusy(false);
-      if (error) return toast({ title: 'Login failed', description: error, variant: 'destructive' });
-      navigate(nextPath);
-    } else {
+      try {
+        let signInError: string | undefined;
+        try {
+          ({ error: signInError } = await signIn(email, password));
+        } catch (error) {
+          signInError = error instanceof Error ? error.message : 'Login failed';
+        }
+
+        if (!signInError) {
+          navigate(nextPath);
+          return;
+        }
+
+        const entry = password.trim();
+        if (!isGuestPasscodeShape(entry)) {
+          toast({ title: 'Login failed', description: signInError, variant: 'destructive' });
+          return;
+        }
+
+        let guestError: string | undefined;
+        try {
+          ({ error: guestError } = await loginAsGuest(email, entry.toUpperCase()));
+        } catch (error) {
+          guestError = error instanceof Error ? error.message : 'Invalid email or passcode';
+        }
+
+        if (!guestError) {
+          toast({ title: 'Welcome', description: 'Read-only guest access granted.' });
+          navigate('/messages');
+          return;
+        }
+
+        toast({
+          title: 'Login failed',
+          description: /too many attempts/i.test(guestError) ? guestError : 'Invalid email, password or passcode.',
+          variant: 'destructive',
+        });
+      } finally {
+        setBusy(false);
+      }
+      return;
+    }
+
       if (!name || !organization) {
         setBusy(false);
         return toast({ title: 'Missing fields', description: 'Name and organization are required.', variant: 'destructive' });
@@ -133,17 +168,6 @@ export default function AuthPage() {
       if (error) return toast({ title: 'Signup failed', description: error, variant: 'destructive' });
       toast({ title: 'Account created', description: 'Your account is pending approval. The project author has been notified.' });
       navigate('/');
-    }
-  };
-
-  const submitGuest = async (e: React.FormEvent) => {
-    e.preventDefault();
-    setGuestBusy(true);
-    const { error } = await loginAsGuest(guestEmail, passcode);
-    setGuestBusy(false);
-    if (error) return toast({ title: 'Guest access failed', description: error, variant: 'destructive' });
-    toast({ title: 'Welcome', description: 'Read-only guest access granted.' });
-    navigate('/messages');
   };
 
   return (
@@ -151,11 +175,10 @@ export default function AuthPage() {
 
         <Card className="card-elevated">
           <CardContent className="p-6 space-y-6">
-            <Tabs value={mode} onValueChange={(v) => setMode(v as 'login' | 'signup' | 'guest')}>
-              <TabsList className="grid w-full grid-cols-3">
+            <Tabs value={mode} onValueChange={(v) => setMode(v as 'login' | 'signup')}>
+              <TabsList className="grid w-full grid-cols-2">
                 <TabsTrigger value="login"><Shield className="h-4 w-4 mr-2" />Log in</TabsTrigger>
                 <TabsTrigger value="signup">Sign up</TabsTrigger>
-                <TabsTrigger value="guest"><KeyRound className="h-4 w-4 mr-2" />Guest</TabsTrigger>
               </TabsList>
 
               <TabsContent value="login" className="mt-5">
@@ -165,7 +188,7 @@ export default function AuthPage() {
                     <Input type="email" value={email} onChange={e => setEmail(e.target.value)} required autoComplete="email" />
                   </div>
                   <div>
-                    <Label>Password</Label>
+                    <Label>Password or passcode</Label>
                     <Input type="password" value={password} onChange={e => setPassword(e.target.value)} required autoComplete="current-password" />
                   </div>
                   <Button type="submit" className="w-full" disabled={busy}>
@@ -228,27 +251,6 @@ export default function AuthPage() {
                 </form>
               </TabsContent>
 
-              <TabsContent value="guest" className="mt-5">
-                <div className="space-y-4">
-                  <p className="text-xs text-muted-foreground">
-                    Use the email and passcode provided by your syndicate administrator to view specific deals (read-only).
-                  </p>
-                  <form onSubmit={submitGuest} className="space-y-3">
-                    <div>
-                      <Label>Email</Label>
-                      <Input type="email" value={guestEmail} onChange={e => setGuestEmail(e.target.value)} required />
-                    </div>
-                    <div>
-                      <Label>Passcode</Label>
-                      <Input value={passcode} onChange={e => setPasscode(e.target.value.toUpperCase())} required placeholder="e.g. K7XP-9QM2" />
-                    </div>
-                    <Button type="submit" variant="outline" className="w-full" disabled={guestBusy}>
-                      {guestBusy && <Loader2 className="h-4 w-4 mr-2 animate-spin" />}
-                      Enter as guest
-                    </Button>
-                  </form>
-                </div>
-              </TabsContent>
             </Tabs>
           </CardContent>
         </Card>

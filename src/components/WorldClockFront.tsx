@@ -3,7 +3,7 @@ import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/compone
 import { mountWorldClock } from '@/lib/worldClock';
 import './worldClock.css';
 
-export type AuthMode = 'login' | 'signup' | 'guest';
+export type AuthMode = 'login' | 'signup';
 
 /** Someone sent here by a link into the app, or coming back from a sign-in provider, goes straight to the form. */
 export function shouldOpenPanel(search: string, hash: string) {
@@ -26,7 +26,6 @@ export default function WorldClockFront({ onSelect, children }: { onSelect: (mod
       <header>
         <div className="wc-logo">IssuePort</div>
         <nav aria-label="Account">
-          <button type="button" onClick={() => show('guest')}>Guest</button>
           <button type="button" onClick={() => show('signup')}>Sign up</button>
           <button type="button" className="wc-go" onClick={() => show('login')}>Log in</button>
         </nav>
@@ -38,7 +37,7 @@ export default function WorldClockFront({ onSelect, children }: { onSelect: (mod
       <Dialog open={open} onOpenChange={setOpen}>
         <DialogContent className="wc-panel max-w-md max-h-[92dvh] overflow-y-auto bg-card px-2 pb-4 pt-10">
           <DialogTitle className="sr-only">IssuePort account</DialogTitle>
-          <DialogDescription className="sr-only">Log in, sign up or enter as a guest</DialogDescription>
+          <DialogDescription className="sr-only">Log in or sign up</DialogDescription>
           {children}
         </DialogContent>
       </Dialog>
